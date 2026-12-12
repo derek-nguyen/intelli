@@ -1,0 +1,210 @@
+<div id="filing-inbox" aria-label="Filing desk sample workspace">
+  <nav class="workspace" aria-label="Workspace">
+    <div class="brand"><span class="workspace-icon">F</span>Filing desk</div>
+    <div class="nav-group">
+      <button data-view="review" type="button" aria-pressed="true"><span class="nav-icon" aria-hidden="true"><i data-lucide="inbox"></i><span>▱</span></span>Inbox <small>4</small></button>
+      <button data-view="saved" type="button"><span class="nav-icon" aria-hidden="true"><i data-lucide="star"></i><span>☆</span></span>Shortlist <small id="fi-count">0</small></button>
+    </div>
+    <div class="nav-group"><div class="nav-head">Workspace</div>
+      <button id="fi-source-toggle" type="button" aria-expanded="false" aria-controls="fi-sources"><span class="nav-icon" aria-hidden="true"><i data-lucide="files"></i><span>▤</span></span>Source filings</button>
+    </div>
+    <div class="nav-group scan-group"><div class="nav-head">Scans</div><div class="scan-name"><span class="project-icon" aria-hidden="true">B</span>Beverage brands</div></div>
+    <span class="sample">Sample scan</span>
+  </nav>
+  <div class="surface">
+    <aside class="queue" aria-label="Findings">
+      <header class="topline"><h2 id="fi-queue-title">Inbox</h2><span class="quiet" id="fi-queue-count"></span></header>
+      <div id="fi-list"></div>
+      <label class="mobile-picker" hidden>Finding<select id="fi-picker"></select></label>
+    </aside>
+    <main class="reader">
+      <header class="topline crumb"><span class="nav-icon quiet" aria-hidden="true"><i data-lucide="folder"></i><span>▣</span></span><span>Beverage brands</span><span class="quiet" aria-hidden="true">›</span><span id="fi-number"></span><button id="fi-save" type="button" class="star" aria-label="Shortlist finding"></button></header>
+      <section id="fi-sources" hidden aria-label="Source filings"></section>
+      <div id="fi-detail"></div>
+    </main>
+  </div>
+  <span class="announce" id="fi-status" aria-live="polite"></span>
+</div>
+<style>
+#filing-inbox {
+  --chrome:light-dark(#f3f3f3,#202124); --surface:light-dark(#fdfdfd,#18191b); --ink:light-dark(#232427,#f0f0f1);
+  --muted:light-dark(#606168,#adaeb6); --line:light-dark(#e7e7e9,#37383c); --active:light-dark(#ededee,#303135);
+  --accent:light-dark(#636bc0,#b7baff); --link:light-dark(#41485f,#d4daf4); --leaf:light-dark(#078259,#166950);
+  color:var(--ink); background:var(--chrome); font:13px/1.45 Inter,"Segoe UI",Arial,sans-serif;
+  display:grid; grid-template-columns:16% minmax(0,1fr); padding:6px 6px 6px 0; border:1px solid var(--line); border-radius:9px; min-width:0;
+}
+#filing-inbox *,#filing-inbox *::before,#filing-inbox *::after{box-sizing:border-box}
+#filing-inbox [hidden]{display:none!important}
+#filing-inbox :is(h1,h2,h3,p,ul){margin:0} #filing-inbox button,#filing-inbox select{font:inherit;color:inherit}
+#filing-inbox button{border:0;background:transparent;cursor:pointer;text-align:left}
+#filing-inbox button:focus-visible,#filing-inbox a:focus-visible,#filing-inbox select:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+#filing-inbox button:hover{background:var(--active)} #filing-inbox a{color:var(--link);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+#filing-inbox a:hover{text-decoration-color:currentColor}
+#filing-inbox .workspace{display:flex;flex-direction:column;gap:22px;padding:6px 9px 12px;min-width:0}
+#filing-inbox .brand{display:flex;align-items:center;gap:7px;font-weight:650;padding:4px 3px;font-size:14px;letter-spacing:-.025em}
+#filing-inbox .workspace-icon,#filing-inbox .project-icon{display:inline-grid;place-content:center;color:#fff;background:var(--leaf);width:20px;height:20px;flex-shrink:0;border-radius:6px;font-size:12px}
+#filing-inbox .project-icon{width:15px;height:15px;background:light-dark(#536893,#455c92);font-size:10px;border-radius:4px}
+#filing-inbox .nav-group{display:grid;gap:3px} #filing-inbox .nav-head{color:var(--muted);padding:0 7px 4px;font-size:11px;font-weight:500}
+#filing-inbox .nav-group button,#filing-inbox .scan-name{display:flex;align-items:center;gap:8px;padding:6px 7px;border-radius:6px;font-size:12px}
+#filing-inbox .nav-group button[aria-pressed=true]{background:var(--active);font-weight:600}
+#filing-inbox .nav-icon{font:17px/1 Arial,sans-serif;width:15px;display:inline-grid;place-items:center} #filing-inbox .nav-icon svg{width:15px;height:15px;stroke-width:1.7} #filing-inbox .nav-icon svg+span{display:none} #filing-inbox small,#filing-inbox .quiet{color:var(--muted);font-size:11px;font-weight:400}
+#filing-inbox .nav-group small{margin-left:auto;font-variant-numeric:tabular-nums}
+#filing-inbox .sample{margin-top:auto;color:var(--muted);font-size:11px;padding:4px 7px}
+#filing-inbox .surface{display:grid;grid-template-columns:31% minmax(0,1fr);background:var(--surface);border:1px solid var(--line);border-radius:9px;min-height:520px;box-shadow:0 1px 2px #00000008;overflow:hidden}
+#filing-inbox .queue{border-right:1px solid var(--line);min-width:0}
+#filing-inbox .topline{min-height:39px;display:flex;align-items:center;gap:9px;padding:5px 12px;border-bottom:1px solid var(--line);font-size:12px}
+#filing-inbox .topline h2{font-size:13px;font-weight:600}
+#fi-queue-count{margin-left:auto} #fi-list{padding:7px 4px}
+#filing-inbox .pick{width:100%;display:grid;align-items:center;grid-template-columns:26px minmax(0,1fr) 9px;gap:8px;padding:9px 7px;border-radius:6px}
+#filing-inbox .pick[aria-pressed=true]{background:var(--active)}
+#filing-inbox .avatar{display:grid;place-content:center;background:light-dark(#30343c,#d8d9de);color:light-dark(#fff,#242527);width:26px;height:26px;border-radius:50%;font:600 10px/1 Arial,sans-serif;letter-spacing:-.025em}
+#filing-inbox .pick strong,#filing-inbox .pick .summary{display:block}
+#filing-inbox .pick strong{font-size:12px;font-weight:550;line-height:1.35} #filing-inbox .pick .summary{margin-top:2px;color:var(--muted);font-size:11px}
+#filing-inbox .dot{display:inline-block;width:9px;height:9px;border:1.5px solid var(--accent);border-radius:50%;flex-shrink:0}
+#filing-inbox .dot.check{border-color:light-dark(#966a13,#e3bd66)} #filing-inbox .dot.resolved{background:var(--muted);border-color:var(--muted)}
+#filing-inbox .reader{min-width:0} #filing-inbox .crumb{flex-wrap:wrap;gap:7px} #fi-number{color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+#filing-inbox .star{display:grid;place-items:center;padding:0 4px;color:var(--muted);font:21px/1 Arial,sans-serif;min-height:26px;border-radius:5px}
+#filing-inbox .star[aria-pressed=true]{color:light-dark(#946111,#edbd62)}
+#fi-sources{display:grid;gap:5px;padding:12px 16px;border-bottom:1px solid var(--line);font-size:12px}
+#filing-inbox .record{display:grid;grid-template-columns:minmax(0,1fr) 34%;gap:12px;padding:22px 9px 22px 16px}
+#filing-inbox .body{min-width:0} #filing-inbox h1{font-size:clamp(19px,2.1vw,25px);font-weight:650;letter-spacing:-.035em;line-height:1.18}
+#filing-inbox .lead{margin-top:14px;color:var(--muted);font-size:13px;line-height:1.55}
+#filing-inbox .reading{margin-top:22px;border-top:1px solid var(--line);padding-top:16px}
+#filing-inbox .reading h2{font-size:14px;font-weight:600;margin-bottom:12px}
+#filing-inbox .entry{position:relative;padding:0 0 15px 16px;border-left:1px solid var(--line);margin-left:4px}
+#filing-inbox .entry:last-child{border-color:transparent;padding-bottom:0}
+#filing-inbox .entry::before{content:"";position:absolute;left:-4px;top:5px;width:7px;height:7px;border-radius:100%;background:var(--surface);border:1.5px solid var(--muted)}
+#filing-inbox .entry h3,#filing-inbox .properties h2{font-size:12px;font-weight:550} #filing-inbox .entry p{margin-top:3px;font-size:12px}
+#filing-inbox .entry a{display:inline-block;font-size:11px;margin-top:3px}
+#filing-inbox .note{font-size:11px;color:var(--muted);margin:8px 0}
+#filing-inbox .properties{display:flex;flex-direction:column;gap:7px;min-width:0}
+#filing-inbox .properties section{padding:10px 9px;border:1px solid var(--line);border-radius:8px;box-shadow:0 1px 2px #00000007}
+#filing-inbox .properties h2{margin-bottom:6px;color:var(--muted);font-weight:500}
+#filing-inbox .prop,#filing-inbox .section-choice{min-height:24px;display:flex;align-items:center;gap:6px;line-height:1.35;font-size:12px}
+#filing-inbox .prop .mark{color:var(--muted);width:11px;text-align:center;font-size:12px}
+#filing-inbox .section-choice{width:100%;padding:3px 5px;border-radius:4px}
+#filing-inbox .section-choice[aria-pressed=true]{background:var(--active);font-weight:550}
+#filing-inbox .section-choice::before{content:"";width:5px;height:5px;flex-shrink:0;border-radius:50%;background:var(--muted)}
+#filing-inbox .section-choice[aria-pressed=true]::before{background:var(--accent)}
+#filing-inbox .label{display:inline-block;border:1px solid var(--line);border-radius:20px;padding:2px 6px;font-size:11px}
+#filing-inbox .mobile-picker{display:none} #filing-inbox .zero{padding:24px 18px} #filing-inbox .zero button{margin-top:10px;padding:5px 8px;border:1px solid var(--line);border-radius:5px} #filing-inbox .zero p{margin-top:10px;color:var(--muted)}
+#filing-inbox .announce{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+@media(max-width:820px) and (min-width:641px){
+  #filing-inbox{grid-template-columns:130px minmax(0,1fr)} #filing-inbox .surface{grid-template-columns:30% minmax(0,1fr)}
+  #filing-inbox .record{display:flex;flex-direction:column;padding:15px} #filing-inbox .properties{order:-1;display:block}
+  #filing-inbox .properties{display:contents} #filing-inbox .properties .project{display:none}
+  #filing-inbox .properties .brief-sections{order:-1}
+  #filing-inbox .properties .brief-sections{display:flex;flex-wrap:wrap;gap:2px;padding:3px} #filing-inbox .brief-sections h2{display:none} #filing-inbox .section-choice{width:auto}
+}
+@media(max-width:640px){
+  #filing-inbox{display:block;padding:0;background:var(--surface)} #filing-inbox .workspace{padding:8px;display:flex;flex-direction:row;align-items:center;gap:4px;flex-wrap:wrap;background:var(--chrome);border-radius:9px 9px 0 0}
+  #filing-inbox .workspace .brand{padding:3px 6px} #filing-inbox .nav-group{display:flex;gap:2px} #filing-inbox .nav-head,#filing-inbox .scan-group,#filing-inbox .workspace .sample{display:none}
+  #filing-inbox .workspace .nav-group button{gap:4px;padding:5px} #filing-inbox .surface{display:block;border:0;border-radius:0;min-height:0}
+  #filing-inbox .queue{border-right:0;padding:7px 12px;border-bottom:1px solid var(--line)}
+  #filing-inbox .queue .topline,#fi-list{display:none} #filing-inbox .mobile-picker:not([hidden]){display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px}
+  #filing-inbox select{min-width:0;max-width:100%;background:var(--surface);border:1px solid var(--line);border-radius:5px;padding:5px}
+  #filing-inbox .record{display:flex;flex-direction:column;padding:12px;gap:12px}
+  #filing-inbox .properties{display:contents} #filing-inbox .brief-sections{order:-1;display:flex;flex-wrap:wrap;gap:4px} #filing-inbox .properties .brief-sections{padding:3px} #filing-inbox .brief-sections h2{display:none}
+  #filing-inbox .section-choice{width:auto} #filing-inbox .properties .project{display:none} #filing-inbox .lead{margin-top:8px}
+}
+@media(pointer:coarse){#filing-inbox button,#filing-inbox select{min-height:44px}}
+</style>
+<script>
+(() => {
+  const root = document.getElementById('filing-inbox');
+  const get = id => root.querySelector('#fi-' + id);
+  const sources = {
+    annual:['Vita Coco · FY2025 10-K','https://www.sec.gov/Archives/edgar/data/1482981/000148298126000022/coco-20251231.htm'],
+    quarter:['Vita Coco · Q3 2026 10-Q','https://www.sec.gov/Archives/edgar/data/1482981/000148298126000185/coco-20260930.htm'],
+    zevia:['Zevia · FY2025 10-K','https://www.sec.gov/Archives/edgar/data/1854139/000143774926005601/zvia20251231_10k.htm'],
+    operator:['Dream Pops · controller interview','https://www.govividly.com/blog/vividly-dream-pops-navigate-trade-spend-management'],
+    vendor:['Vividly · product features','https://www.govividly.com/trade-spend-analysis']
+  };
+  const findings = [
+    {id:'promos',name:'Retail promotion accruals',title:'Promotion invoices can arrive after close',meta:'Finance · Month-end close',tag:'Investigate',tone:'go',lead:'Vita Coco estimates retailer promotion costs before the invoices arrive. A product to test would match later charges to those estimates and flag differences for the controller.',
+     evidence:[['Filing evidence','$22.05M in accrued promotions and marketing combined at year-end 2025. This measures an obligation. The filing gives no estimate of avoidable losses.','annual'],['Operator evidence','Dream Pops’ controller described reviewing promotions in spreadsheets and sending questionable charges to sales. Vividly published the customer account.','operator'],['Counterevidence','Zevia says its promotional estimates have historically been close to actual costs. The better question is how much staff time reconciliation takes.','zevia']],
+     test:[['Likely buyer','Controller at an independent food or beverage brand that sells through retailers.'],['First test','For one retailer and one closed month, match the promotion agreement, accrual ledger and later deductions. Show the controller only unmatched or wrong-period entries.'],['Measure','Compare time to close, confirmed exceptions and the effort needed to repeat next month. Ask what the current system already resolves.'],['Existing alternative','Vividly offers promotion matching, live accruals and proposed reversals. A paid test needs to uncover a gap.','vendor']],
+     fit:[['Illustrative economics','500 brands paying $20,000 a year would generate $10M in revenue. A 20% net margin would leave $2M. Both the price and the reachable buyer count need testing.'],['Staffing','Time the human review for each retailer during month-end close. At 500 brands, can nine people handle the same deadline?'],['Concentration','At equal prices, each independent brand would represent 0.2% of revenue. Group brands by parent and check how many depend on the same retailer feed.'],['Growth to test','Controller-led referrals could work if a single-retailer audit uncovers a repeatable saving. Test self-serve adoption by asking the next controller to run it unaided.']],related:'Grocery promotion verification · Retail deduction recovery'},
+    {id:'region',name:'Lost retail regions',title:'Retailers reassigned private-label regions',meta:'Commercial · Retail accounts',tag:'Needs buyer evidence',tone:'check',lead:'Americas private-label sales fell $27.2M in FY2025. Vita Coco attributed the decline to lower volume after losing regions with key retailers.',
+     evidence:[['Filing evidence','The $27.2M decline was 30.2% of prior-year Americas private-label sales. The company reported the figure for the segment.','annual'],['Later development','One significant customer requested supply again in one lost region in early 2026. Two customers accounted for 45% of company sales in the first nine months.','quarter'],['Open question','How much warning did the supplier get, and which purchasing or inventory decisions could have changed?']],
+     test:[['Likely buyer','Commercial planning lead at a private-label manufacturer.'],['First test','Replay a lost region with a buyer using dated retailer notices, forecasts and open supply commitments.'],['Measure','Days of additional warning and purchase orders a planner could actually have adjusted.']],
+     fit:[['Revenue and margin','Frequency of regional changes and willingness to subscribe are unknown.'],['Staffing','Check whether notices can be interpreted consistently across retailer formats.'],['Concentration','The issuer’s 45% exposure describes its customers. Obtain the proposed product’s own buyer mix.']],related:''},
+    {id:'freight',name:'Domestic logistics costs',title:'Outbound shipping costs rose',meta:'Operations · Freight',tag:'Needs cost data',tone:'check',lead:'Outbound shipping and handling rose from $13.10M in FY2024 to $17.42M in FY2025. The filings give only part of the explanation.',
+     evidence:[['Filing evidence','Note 2 reports the annual outbound distribution expense. Changes in shipment volume or mix could explain part of the increase.','annual'],['Later development','Lower ocean freight helped gross margin over the first nine months of 2026, while higher domestic logistics costs offset part of the benefit.','quarter'],['Missing evidence','Comparable shipments, contracted rates, billed amounts and units shipped by route.']],
+     test:[['Likely buyer','Logistics manager at a beverage brand shipping to multiple retailers.'],['First test','Compare similar shipments on one lane. Reconcile carrier invoices against the agreed rates and actual volume.'],['Measure','Verified billing differences and hours spent investigating them.']],
+     fit:[['Revenue and margin','Access to repeat shipments and verified errors determines the value per account.'],['Staffing','Measure analyst minutes per invoice exception.'],['Concentration','Group subsidiaries under the paying parent and check carrier data dependencies.']],related:'Freight invoice auditing'},
+    {id:'tariff',name:'Tariff refund claims',title:'Refunds covered all submitted claims',meta:'Finance · Import duties',tag:'Resolved',tone:'',lead:'Vita Coco received $15.6M in Q2 2026 after submitting refund claims for eligible tariffs paid in earlier periods.',
+     evidence:[['Filing evidence','The September quarterly filing says the Q2 payment covered every claim the company submitted.','quarter'],['Disposition','Treat repeat mentions as one completed recovery. The filing identifies no remaining unpaid submitted claim.']],
+     test:[['Research decision','Archive this event unless another importer identifies a recurring, unresolved job.'],['Evidence to reopen','A buyer with new eligible filings, a documented delay and a budget for help.']],
+     fit:[['Revenue and margin','A completed one-time recovery provides no recurring revenue evidence.'],['Staffing and customers','A repeatable service and a reachably diverse customer base have yet to be established.']],related:''}
+  ];
+  const sections = {evidence:'Evidence',test:'Buyer test',fit:'Ownership fit'};
+  const ids = findings.map(f => f.id);
+  let state = {id:ids[0],view:'review',section:'evidence',saved:[],sources:false};
+  function restore(snapshot) {
+    const v = snapshot?.privateContent;
+    if (!v || !['filing-desk-v1','filing-inbox-v1'].includes(v.kind)) return;
+    state = {id:ids.includes(v.id)?v.id:ids[0],view:v.view==='saved'?'saved':'review',section:Object.hasOwn(sections,v.section)?v.section:'evidence',saved:ids.filter(id=>Array.isArray(v.saved)&&v.saved.includes(id)),sources:v.sources===true};
+  }
+  const code = id => 'COCO-' + String(ids.indexOf(id) + 1).padStart(2,'0');
+  const tone = f => f.tone || 'resolved';
+  const sourceLink = key => '<a target="_blank" rel="noopener noreferrer" href="'+sources[key][1]+'">'+sources[key][0]+' ↗</a>';
+  function record(f) {
+    const [department,topic] = f.meta.split(' · ');
+    const items = f[state.section].map(([label,body,source])=>'<div class="entry"><h3>'+label+'</h3><p>'+body+'</p>'+(source?sourceLink(source):'')+'</div>').join('');
+    const choices = Object.entries(sections).map(([key,label])=>'<button data-section="'+key+'" aria-pressed="'+(state.section===key)+'" class="section-choice" type="button">'+label+'</button>').join('');
+    const target = state.section==='fit'?'<p class="note">$10M annual revenue · ≥20% net margin · up to 9 people · diversified customers</p>':'';
+    const related = state.section==='test' && f.related?'<p class="note">Related ideas · '+f.related+'</p>':'';
+    return '<div class="record"><div class="body"><h1>'+f.title+'</h1><p class="lead">'+f.lead+'</p><section class="reading"><h2>'+sections[state.section]+'</h2>'+target+items+related+'</section></div>'+
+      '<aside class="properties" aria-label="Finding properties"><section class="property-summary"><h2>Properties</h2><div class="prop"><span class="dot '+tone(f)+'"></span>'+f.tag+'</div><div class="prop"><span class="mark" aria-hidden="true">▥</span>Vita Coco</div><div class="prop"><span class="mark" aria-hidden="true">◇</span>'+department+'</div></section>'+
+      '<section class="brief-sections" aria-label="Finding views"><h2>Review</h2>'+choices+'</section>'+
+      '<section class="project"><h2>Topic</h2><span class="label">'+topic+'</span></section></aside></div>';
+  }
+  function render() {
+    const rows = state.view==='review'?findings:findings.filter(f=>state.saved.includes(f.id));
+    if (rows.length && !rows.some(f=>f.id===state.id)) state.id=rows[0].id;
+    const f = rows.find(entry=>entry.id===state.id);
+    const saved = state.saved.includes(state.id);
+    get('count').textContent=state.saved.length;
+    root.querySelectorAll('nav [data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===state.view));
+    get('queue-title').textContent=state.view==='review'?'Inbox':'Shortlist';
+    get('queue-count').textContent=rows.length;
+    get('list').innerHTML=rows.map(x=>'<button type="button" class="pick" data-id="'+x.id+'" aria-pressed="'+(state.id===x.id)+'"><span class="avatar" aria-hidden="true">VC</span><span><strong>'+x.name+'</strong><span class="summary">'+code(x.id)+' · '+x.meta.split(' · ')[0]+'</span></span><span class="dot '+tone(x)+'" aria-label="'+x.tag+'"></span></button>').join('');
+    get('picker').parentElement.hidden=rows.length===0;
+    get('picker').innerHTML=rows.map(x=>'<option value="'+x.id+'">'+x.name+'</option>').join('');
+    get('picker').value=state.id;
+    get('number').textContent=f?code(f.id):'Shortlist';
+    get('save').hidden=!f;
+    get('save').textContent=saved?'★':'☆';
+    get('save').setAttribute('aria-pressed',saved);
+    get('save').setAttribute('aria-label',saved?'Remove finding from shortlist':'Shortlist finding');
+    get('sources').hidden=!state.sources;
+    get('source-toggle').setAttribute('aria-expanded',state.sources);
+    get('sources').innerHTML='<strong>Source filings</strong>'+['annual','quarter','zevia'].map(sourceLink).join('');
+    get('detail').innerHTML=f?record(f):'<section class="zero"><h1>Your shortlist is empty</h1><p>Star a finding to keep it here.</p><button type="button" data-view="review">Review findings</button></section>';
+  }
+  function update(label,focusSelector) {
+    render();
+    if(focusSelector) root.querySelector(focusSelector)?.focus({preventScroll:true});
+    get('status').textContent=label;
+    window.openai?.setWidgetState?.({modelContent:{finding:state.id,section:state.section,shortlisted:state.saved},privateContent:{...state,kind:'filing-inbox-v1'}})?.catch(()=>{});
+  }
+  root.addEventListener('click',event=>{
+    const b=event.target.closest('button');
+    if(!b)return;
+    if(b.dataset.view){state.view=b.dataset.view;update(state.view==='saved'?'Showing shortlist':'Showing inbox','nav [data-view="'+state.view+'"]');}
+    else if(b.dataset.id){state.id=b.dataset.id;state.section='evidence';update('Selected '+b.querySelector('strong').textContent,'[data-id="'+state.id+'"]');}
+    else if(b.dataset.section){state.section=b.dataset.section;update(sections[state.section],'[data-section="'+state.section+'"]');}
+    else if(b.id==='fi-save') {
+      const had=state.saved.includes(state.id);
+      state.saved=had?state.saved.filter(id=>id!==state.id):[...state.saved,state.id];
+      update(had?'Removed from shortlist':'Added to shortlist',had&&state.view==='saved'?'nav [data-view="saved"]':'#fi-save');
+    } else if(b.id==='fi-source-toggle'){state.sources=!state.sources;update(state.sources?'Showing filing sources':'Closed filing sources');}
+  });
+  get('picker').addEventListener('change',event=>{state.id=event.target.value;state.section='evidence';update('Selected '+findings.find(f=>f.id===state.id).name);});
+  window.addEventListener('openai:set_globals',event=>{if(event.detail?.globals?.widgetState){restore(event.detail.globals.widgetState);render();}});
+  restore(window.openai?.widgetState);
+  render();
+  globalThis.lucide?.createIcons?.({attrs:{width:15,height:15}});
+})();
+</script>

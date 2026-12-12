@@ -1,0 +1,21 @@
+.fd-intake{min-width:0;overflow-wrap:anywhere}
+.fd-intake .intake-note,.fd-intake .intake-info{color:var(--muted);font-size:12px;margin:5px 0 9px}
+.fd-intake form,.fd-intake label{display:grid;gap:6px}
+.fd-intake form{gap:11px;margin-top:14px}
+.fd-intake label{min-width:0;font-size:12px;font-weight:550}
+.fd-intake .intake-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr));gap:10px}
+.fd-intake input,.fd-intake textarea{width:100%;min-width:0;padding:7px 8px;color:var(--ink);background:var(--surface);font:inherit;font-weight:400;border:1px solid var(--line);border-radius:5px}
+.fd-intake textarea{resize:vertical;line-height:1.45}
+.fd-intake input::placeholder,.fd-intake textarea::placeholder{color:var(--muted)}
+.fd-intake input:focus-visible,.fd-intake textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#filing-inbox .fd-intake button,.fd-intake button{border:1px solid var(--line);border-radius:5px;padding:5px 8px;width:max-content;max-width:100%}
+#filing-inbox .fd-intake .intake-primary{background:var(--ink);color:var(--surface)}
+#filing-inbox .fd-intake .intake-inline{border:0;padding:0;text-decoration:underline}
+.fd-intake .intake-preview,.intake-preview{margin-top:20px}
+.fd-intake .intake-candidate{border-top:1px solid var(--line);padding:12px 0;min-width:0}
+.fd-intake .intake-candidate h3{font-size:13px}
+.fd-intake .intake-candidate p{margin:4px 0}
+.fd-intake blockquote{margin:8px 0;padding:1px 0 1px 9px;border-left:2px solid var(--line);white-space:pre-wrap;font-size:13px}
+.fd-intake .intake-candidate button{margin-top:4px}
+.intake-error{font-size:12px;color:var(--ink);font-weight:600}
+@media(pointer:coarse){.fd-intake input,.fd-intake textarea{font-size:16px}.fd-intake button,.fd-intake input{min-height:44px}}

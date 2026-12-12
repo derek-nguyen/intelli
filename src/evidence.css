@@ -1,0 +1,16 @@
+.fd-evidence{min-width:0;color:var(--ink);font-size:13px;line-height:1.5}
+.fd-evidence h3{font-size:15px;line-height:1.35;font-weight:600;margin:0 0 10px}
+.fd-evidence h4{font-size:12px;font-weight:600;margin:14px 0 4px}
+.fd-evidence dl{margin:0}
+.fd-evidence dt{font-size:11px;font-weight:600;color:var(--muted)}
+.fd-evidence dd{margin:2px 0 10px}
+.fd-evidence .ev-group{border-top:1px solid var(--line);padding:0}
+.fd-evidence .ev-group:last-child{border-bottom:1px solid var(--line)}
+.fd-evidence .ev-group summary{cursor:pointer;padding:8px 2px;font-size:12px;font-weight:550}
+.fd-evidence .ev-group summary small{margin-left:5px;color:var(--muted);font-weight:400}
+.fd-evidence .ev-source{padding:4px 2px 12px;overflow-wrap:anywhere}
+.fd-evidence .ev-source+.ev-source{padding-top:8px;border-top:1px dotted var(--line)}
+.fd-evidence .ev-source p{margin:4px 0 0}
+.fd-evidence .ev-origin,.fd-evidence .ev-locator{color:var(--muted);font-size:12px}
+.fd-evidence .ev-locator{font-size:11px}
+@media(pointer:coarse){.fd-evidence .ev-group summary{min-height:44px}}

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en" data-filing-standalone><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark"><title>Filing desk</title>
+<style>
+:root{color-scheme:light dark}body{margin:0;padding:12px;background:light-dark(#f3f3f3,#202124);font-family:Inter,"Segoe UI",Arial,sans-serif}
+#local-save-error{padding:8px;margin:0 0 8px;color:light-dark(#47320a,#f3dc91);background:light-dark(#fff5d6,#382e0d)}
+#filing-inbox{max-width:1500px;margin:0 auto} @media(max-width:640px){body{padding:0}}
+</style></head><body>
+<p id="local-save-error" role="alert" hidden>Your browser could not save these changes on this device. Export the research brief to keep a copy.</p>
+
+<script>
+(() => {
+  const key = 'filing-desk:workspace:v2';
+  let widgetState = null;
+  try { widgetState = JSON.parse(localStorage.getItem(key)); } catch {}
+  window.openai = {
+    widgetState,
+    async setWidgetState(next) {
+      this.widgetState = next;
+      try { localStorage.setItem(key, JSON.stringify(next)); }
+      catch (err) { document.getElementById('local-save-error').hidden = false; throw err; }
+    }
+  };
+})();
+</script>
+<!-- APP -->
+</body></html>

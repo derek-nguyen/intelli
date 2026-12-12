@@ -1,0 +1,10 @@
+{
+  "name": "intelli-filing-desk",
+  "private": true,
+  "scripts": {
+    "test:browser": "node --test tests/browser.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.0"
+  }
+}

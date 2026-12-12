@@ -1,0 +1,7 @@
+/sec-cache/
+/filings.json
+/replay.json
+/dist/
+node_modules/
+__pycache__/
+*.py[cod]

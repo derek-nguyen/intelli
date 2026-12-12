@@ -1,0 +1,40 @@
+<div id="filing-inbox" aria-label="Filing desk research workspace">
+  <nav class="workspace" aria-label="Workspace">
+    <div class="brand"><span class="workspace-icon">F</span>Filing desk</div>
+    <div class="nav-group">
+      <button data-view="review" type="button" aria-pressed="true"><span class="nav-icon" aria-hidden="true"><i data-lucide="inbox"></i><span>▱</span></span>Inbox <small id="fi-inbox-count"></small></button>
+      <button data-view="saved" type="button"><span class="nav-icon" aria-hidden="true"><i data-lucide="star"></i><span>☆</span></span>Shortlist <small id="fi-count">0</small></button>
+    </div>
+    <div class="nav-group"><div class="nav-head">Workspace</div>
+      <button data-view="intake" type="button"><span class="nav-icon" aria-hidden="true"><i data-lucide="text-search"></i><span>⌕</span></span>Scan a filing</button>
+      <button id="fi-source-toggle" type="button" aria-expanded="false" aria-controls="fi-sources"><span class="nav-icon" aria-hidden="true"><i data-lucide="files"></i><span>▤</span></span>Source filings</button>
+    </div>
+    <label class="scan-select">Inbox scan<select id="fi-scan" aria-label="Filter inbox by scan"></select></label>
+  </nav>
+  <div class="surface">
+    <aside class="queue" aria-label="Findings">
+      <header class="topline"><h2 id="fi-queue-title">Inbox</h2><span class="quiet" id="fi-queue-count"></span></header>
+      <div id="fi-list"></div>
+      <label class="mobile-picker" hidden>Finding<select id="fi-picker"></select></label>
+      <button id="fi-compare" type="button" hidden>Compare shortlist</button>
+    </aside>
+    <main class="reader">
+      <header class="topline crumb"><span class="nav-icon quiet" aria-hidden="true"><i data-lucide="folder"></i><span>▣</span></span><span id="fi-crumb">Beverage brands</span><span class="quiet" aria-hidden="true">›</span><span id="fi-number"></span><button id="fi-save" type="button" class="star" aria-label="Shortlist finding"></button><button id="fi-brief" type="button" hidden>Export brief</button></header>
+      <section id="fi-sources" hidden aria-label="Source filings"></section>
+      <div id="fi-undo" class="feedback removal" hidden>Excerpt removed. <button type="button" data-undo>Undo</button></div>
+      <div id="fi-detail"></div>
+      <section id="fi-intake" hidden aria-label="Scan a filing section"></section>
+    </main>
+  </div>
+  <span class="announce" id="fi-status" aria-live="polite"></span>
+</div>
+<style>
+/* STYLES */
+</style>
+<script>
+(() => {
+  const root = document.getElementById('filing-inbox');
+  const get = id => root.querySelector('#fi-' + id);
+/* SCRIPTS */
+})();
+</script>
