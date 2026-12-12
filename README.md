@@ -2,7 +2,7 @@
 
 Filing desk turns operating problems disclosed in SEC filings into source-linked business hypotheses you can compare and test with buyers. Download or clone this repository, then open [filing-desk.html](filing-desk.html) in a browser. The desk works offline. Your shortlist, linked ideas, source checks, excerpts and ownership scenarios stay in that browser. To keep a portable copy of a finding, choose **Export brief → Download .md**.
 
-For the packaged app and optional SEC downloader, [download the local release](https://github.com/derek-nguyen/intelli/releases/latest/download/filing-desk-local.zip).
+For the app and optional SEC downloader, [download the repository ZIP](https://github.com/derek-nguyen/intelli/archive/refs/heads/main.zip), extract it, and open the included `filing-desk.html`.
 
 ## Try the desk
 
