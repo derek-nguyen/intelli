@@ -1,4 +1,8 @@
-# Intelli · Filing desk
+# Intelli
+
+**Personal notebook.** An AI can capture a thought in your words, connect it to an open question, and propose an update. A private review page shows its reasoning and evidence so you can accept the change or send feedback. [Run the notebook and review the API](notebook-api.md) · [OpenAPI contract](notebook.openapi.json).
+
+## Filing desk
 
 Filing desk turns operating problems disclosed in SEC filings into source-linked business hypotheses you can compare and test with buyers. Download or clone this repository, then open [filing-desk.html](filing-desk.html) in a browser. The desk works offline. Your shortlist, linked ideas, source checks, excerpts and ownership scenarios stay in that browser. To keep a portable copy of a finding, choose **Export brief → Download .md**.
 
