@@ -1,0 +1,37 @@
+# Today briefing
+
+## Purpose
+
+Help the user decide what needs attention today while making gaps in the underlying information visible.
+
+## ADDED Requirements
+
+### Requirement: Read-only morning review
+Today SHALL open offline, label its data as sample data and show the device's local date, ordered priorities and remaining timed events for that date. It SHALL make no external requests or changes to saved data.
+
+#### Scenario: Check the day before starting work
+- **WHEN** the user opens Today offline at 09:00 with priorities in ranked order and sample events starting at 14:00, 08:00, 10:00 and tomorrow
+- **THEN** the page shows the local date, a visible sample label, priorities in supplied order and only the 10:00 and 14:00 events in that order
+- **AND** it neither contacts external services nor writes browser storage
+
+### Requirement: Source status
+Each section SHALL identify its source and display its last refresh time when available. It SHALL distinguish current, empty, outdated and unavailable information independently for each source.
+
+#### Scenario: No events remain
+- **WHEN** the calendar refreshed today and has no remaining events
+- **THEN** the calendar shows its refresh time and reports no upcoming events today
+
+#### Scenario: Calendar unavailable
+- **WHEN** calendar data is missing or unreadable but priorities are available
+- **THEN** the calendar shows an unavailable message and priorities remain visible
+
+#### Scenario: Yesterday's priorities
+- **WHEN** priorities were last refreshed before the current local day
+- **THEN** the priorities section shows an outdated warning and the last refresh time without presenting those items as current
+
+### Requirement: Preserve access to Filing Desk
+Today SHALL provide a keyboard-accessible link to the existing standalone Filing Desk and preserve its saved workspace.
+
+#### Scenario: Resume research
+- **WHEN** the user has a saved shortlist and follows the Filing Desk link from Today
+- **THEN** the existing desk opens with the same shortlist and its direct entry point still works

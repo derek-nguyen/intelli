@@ -41,6 +41,8 @@ The published catalog contains a dated snapshot of idea metadata. The source-not
 
 ## Development
 
+For feature planning, see the [OpenSpec workflow](AGENTS.md). OpenSpec is a development tool. The offline desk still runs directly in a browser.
+
 The editable interface is in [src](src/). Rebuild the standalone page and run the offline regression checks from the repository root.
 
 ```sh
