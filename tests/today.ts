@@ -15,7 +15,7 @@ for (const width of [320, 1280]) {
     const issues: string[] = [];
     page.on('pageerror', e => issues.push(e.message));
     page.on('request', req => { if (!req.url().startsWith('file:')) issues.push(req.url()); });
-    await page.goto(url('design/system'));
+    await page.goto(url('doc/design/system'));
     assert.equal(await page.locator('h1').evaluate(el => getComputedStyle(el).fontSize), width === 320 ? '22px' : '24px');
     const colors = await page.locator('#tokens .ruler > small').allTextContents();
     assert.ok(colors.includes('#01639A'));

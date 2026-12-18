@@ -2,6 +2,7 @@
 /filings.json
 /replay.json
 /dist/
+/doc/SESSION-HANDOFF.md
 node_modules/
 __pycache__/
 *.py[cod]

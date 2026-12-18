@@ -26,7 +26,7 @@ For example, restoring a saved shortlist after reload is a `fix`. Adding cross-d
 ## OpenSpec workflow
 
 - Check `npx --no-install openspec list` for work in progress and `npx --no-install openspec list --specs` for existing capabilities. Read the relevant change and specifications before editing.
-- Use `$openspec-propose` for a new change that requires OpenSpec. Keep proposed behavior under `openspec/changes/` until implemented. Use synthetic examples and keep credentials and personal records out of specs.
+- Use `$openspec-propose` for a new change that requires OpenSpec. Keep proposed behavior under [openspec/changes/](openspec/changes/) until implemented. Use synthetic examples and keep credentials and personal records out of specs.
 - For work that preserves the contract, test the original behavior without creating a new proposal. If tracking such work in OpenSpec, set `skip_specs: true` in the change's `.openspec.yaml` only when no requirement changes.
 - Use `$openspec-apply-change` when asked to implement. Check each scenario against the running app with `$openspec-verify-change` and the [repository tests](README.md#development). Archive completed changes with `$openspec-archive-change`.
 - Run `npx --no-install openspec validate --all --strict --no-interactive` after changing specs. This checks document structure. Test the behavior separately.
@@ -50,4 +50,4 @@ The PR preparation skill owns Intelli's PR template. Use its bundled asset for e
 
 Use strict TypeScript for app code, Storybook, Node scripts, and tests. Use `.tsx` for JSX and `.ts` elsewhere. Run `npm run typecheck` to check all of them.
 
-For Intelli UI work, follow [DESIGN.md](DESIGN.md) and reuse [the shared stylesheet](src/design-system.css). Develop new reusable components and states in [Storybook](src/ui/) and show them in the [offline guide](design/system.html). Rebuild the pages with `npm run build` and check desktop and phone layouts with `npm run test:browser`.
+For Intelli UI work, follow [DESIGN.md](doc/DESIGN.md) and reuse [the shared stylesheet](src/design-system.css). Develop new reusable components and states in [Storybook](src/ui/) and show them in the [offline guide](doc/design/system.html). Rebuild the pages with `npm run build` and check desktop and phone layouts with `npm run test:browser`.

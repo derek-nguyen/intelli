@@ -64,8 +64,9 @@ def build(hosted=False, version="development"):
         (output / "version.txt").write_text(version + "\n", encoding="utf-8")
     else:
         guide = insert(source("guide.html"), "/* SCRIPTS */", bundles["guide"])
-        (ROOT / "design").mkdir(exist_ok=True)
-        (ROOT / "design/system.html").write_text(guide, encoding="utf-8")
+        design = ROOT / "doc" / "design"
+        design.mkdir(parents=True, exist_ok=True)
+        (design / "system.html").write_text(guide, encoding="utf-8")
         (dist / "filing-workbench.html").write_bytes(fragment.encode("utf-8"))
     (output / "review.html").write_text(review, encoding="utf-8")
     (output / "today.html").write_text(today, encoding="utf-8")
