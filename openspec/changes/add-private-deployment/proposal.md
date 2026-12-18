@@ -23,4 +23,4 @@ None.
 
 ## Impact
 
-Adds a packaging target, release checks, a Compose template and operating instructions. A live rollout would require a dedicated private route and a personal Compose project. The [Today](../add-today-briefing/proposal.md) and [Intelli Ontology](../define-personal-ontology/proposal.md) proposals remain independently testable offline.
+Adds a packaging target, release checks, a Compose template and operating instructions. A live rollout would require a dedicated private route and a personal Compose project. The [Today](../archive/2026-12-18-add-today-briefing/proposal.md) and [Intelli Ontology](../archive/2026-12-18-define-personal-ontology/proposal.md) proposals remain independently testable offline.

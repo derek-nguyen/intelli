@@ -4,9 +4,9 @@
 
 The [proposal](proposal.md) asks how to decide where to spend the next week. Consider a synthetic example. A studio owner wants to replace employment income. Should they test a forecasting service, buy a small practice or take a project that builds the missing skill?
 
-Intelli is the personal operating system. The Intelli Ontology is its shared data model. [Today](../add-today-briefing/proposal.md) is the proposed command center across all five domains. Its first experiment is a read-only Daily Briefing.
+Intelli is the personal operating system. The Intelli Ontology is its shared data model. [Today](../2026-12-18-add-today-briefing/proposal.md) is the proposed command center across all five domains. Its first experiment is a read-only Daily Briefing.
 
-Within Business, the Market Research workspace includes the **SEC Filing Analysis** tool. It already links findings to ideas and stores the current review for each finding in [core.ts](../../../src/core.ts). [ownership.ts](../../../src/ownership.ts) evaluates a single saved build or buy case per finding using a fixed margin floor. Neither establishes a history of choices or cash received by a person. Keep the existing offline HTML paths and storage keys.
+Within Business, the Market Research workspace includes the **SEC Filing Analysis** tool. It already links findings to ideas and stores the current review for each finding in [core.ts](../../../../src/core.ts). [ownership.ts](../../../../src/ownership.ts) evaluates a single saved build or buy case per finding using a fixed margin floor. Neither establishes a history of choices or cash received by a person. Keep the existing offline HTML paths and storage keys.
 
 ### Interface names
 

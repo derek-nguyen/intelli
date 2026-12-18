@@ -26,4 +26,4 @@ None.
 
 ## Impact
 
-The proposed first implementation would use a small offline model and repeatable checks. It would preserve both builds of SEC Filing Analysis, all saved research and the scope of the separate [Today proposal](../add-today-briefing/proposal.md). No account connection, live write, deployment, database selection or migration is included.
+The proposed first implementation would use a small offline model and repeatable checks. It would preserve both builds of SEC Filing Analysis, all saved research and the scope of the separate [Today proposal](../2026-12-18-add-today-briefing/proposal.md). No account connection, live write, deployment, database selection or migration is included.
