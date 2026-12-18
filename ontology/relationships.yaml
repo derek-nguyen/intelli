@@ -1,0 +1,101 @@
+id: https://example.org/intelli
+name: intelli
+prefixes:
+  linkml: https://w3id.org/linkml/
+  intelli: https://example.org/intelli/
+default_prefix: intelli
+imports: [linkml:types]
+classes:
+  Record:
+    abstract: true
+    attributes:
+      id: {identifier: true}
+      label: {required: true}
+      source: {required: true}
+      effective: {range: date, required: true}
+      recorded: {range: date, required: true}
+      scope: {required: true}
+  Goal:
+    is_a: Record
+    attributes:
+      parents: {range: Goal, multivalued: true}
+  Metric: {is_a: Record}
+  Milestone:
+    is_a: Record
+    attributes:
+      goal: {range: Goal, required: true}
+      metric: {range: Metric, required: true}
+      supersedes: {range: Milestone}
+  Initiative:
+    is_a: Record
+    attributes:
+      goals: {range: Goal, multivalued: true, required: true}
+      implements: {range: Decision}
+  Commitment:
+    is_a: Record
+    attributes:
+      initiative: {range: Initiative, required: true}
+  Observation:
+    is_a: Record
+    attributes:
+      metric: {range: Metric, required: true}
+  IncomeEvent:
+    is_a: Record
+    attributes:
+      payer: {range: Organization}
+  Organization: {is_a: Record}
+  Opportunity:
+    is_a: Record
+    attributes:
+      goals: {range: Goal, multivalued: true}
+  Scenario:
+    is_a: Record
+    attributes:
+      opportunity: {range: Opportunity, required: true}
+      goal: {range: Goal, required: true}
+      organization: {range: Organization}
+      criteria: {range: Criterion, multivalued: true}
+      skills: {range: Skill, multivalued: true}
+  Criterion:
+    is_a: Record
+    attributes:
+      supersedes: {range: Criterion}
+  Role:
+    is_a: Record
+    attributes:
+      organization: {range: Organization}
+      skills: {range: Skill, multivalued: true}
+  Skill: {is_a: Record}
+  LearningActivity:
+    is_a: Record
+    attributes:
+      skills: {range: Skill, multivalued: true, required: true}
+  WorkSample:
+    is_a: Record
+    attributes:
+      initiative: {range: Initiative}
+      activity: {range: LearningActivity}
+      skills: {range: Skill, multivalued: true}
+      outcomes: {range: Outcome, multivalued: true}
+  Evidence:
+    is_a: Record
+    attributes:
+      scenario: {range: Scenario}
+      organization: {range: Organization}
+      opportunity: {range: Opportunity}
+  Decision:
+    is_a: Record
+    attributes:
+      goals: {range: Goal, multivalued: true, required: true}
+      alternatives: {range: Scenario, multivalued: true}
+      chosen: {range: Scenario}
+      criteria: {range: Criterion, multivalued: true}
+      milestone: {range: Milestone}
+      evidence: {range: Evidence, multivalued: true}
+      outcomes: {range: Outcome, multivalued: true}
+      supersedes: {range: Decision}
+  Outcome:
+    is_a: Record
+    attributes:
+      decision: {range: Decision, required: true}
+      observations: {range: Observation, multivalued: true}

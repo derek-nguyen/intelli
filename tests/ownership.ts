@@ -1,15 +1,13 @@
-const fs = require('node:fs');
-const vm = require('node:vm');
-const assert = require('node:assert/strict');
-const api = vm.runInNewContext(fs.readFileSync(require.resolve('../src/ownership.js'),'utf8') +
-  '\n;({ownerRestore,ownerSummary,ownerHTML,ownerChange,ownerNumber,ownerNet,ownerLines,ownerRecord,ownerMarginText,ownerDefaults})');
+import assert from 'node:assert/strict';
+import * as api from '../src/ownership.ts';
+
 const finding = {id:'promos'};
 const state = {id:'promos',ownership:api.ownerRestore(null)};
-function set(key,value) {
+function set(key: string, value: string) {
   const handled = api.ownerChange({target:{dataset:{ownerField:key},value}},state);
   assert.equal(handled,true);
 }
-function lines(data) {
+function lines(data: Record<string, unknown>) {
   return Object.fromEntries(api.ownerLines(finding,api.ownerRecord(data)));
 }
 assert.deepEqual(Object.keys(api.ownerRestore(null).byFinding),[]);
@@ -52,7 +50,7 @@ assert.match(api.ownerSummary(finding,state.ownership),/under \$2M annual revenu
 const other = api.ownerSummary({id:'region'},state.ownership);
 assert.match(other,/\(build, \$10M\+/); assert.match(other,/revenue unknown/);
 const legacyState = {id:'promos',ownership:api.ownerRestore(null)};
-const changeLegacy = (key,value,checked=false) => api.ownerChange({target:{dataset:{ownerField:key},value,checked}},legacyState);
+const changeLegacy = (key: string, value: string,checked=false) => api.ownerChange({target:{dataset:{ownerField:key},value,checked}},legacyState);
 changeLegacy('legacy','on',true);
 changeLegacy('people','9');
 assert.match(api.ownerSummary(finding,legacyState.ownership),/9 people\. Within/);
@@ -81,7 +79,7 @@ assert.equal(clean.byFinding.promos.mode,'build');
 assert.equal(clean.byFinding.promos.goal,'large');
 assert.equal(clean.byFinding.promos.remote,'unknown');
 assert.equal(clean.byFinding.promos.costs,'invalid');
-assert.equal(Object.prototype.x,undefined);
+assert.equal(Reflect.get(Object.prototype, 'x'),undefined);
 assert.equal(api.ownerChange({target:{dataset:{ownerField:'__proto__'},value:'x'}},state),false);
 assert.equal(api.ownerChange({target:{dataset:{}}},state),false);
 const ids=Object.fromEntries(Array.from({length:600},(_,i)=>['example-'+i,{revenue:1e8,tax:15}]));

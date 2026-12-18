@@ -1,0 +1,96 @@
+const root = getComputedStyle(document.documentElement);
+const token = (name: string) => root.getPropertyValue('--' + name).trim();
+const colors = {
+  ink: 'Primary text', muted: 'Supporting text', accent: 'Links, ranks and workspace mark',
+  selected: 'Active navigation', frame: 'Workspace frame', canvas: 'Page and panel backgrounds',
+  surface: 'List and panel headings',
+  line: 'Dividers', 'control-border': 'Select outline', 'rank-fill': 'Rank background',
+  fresh: 'Current or empty source', warning: 'Outdated or unavailable source', sample: 'Sample data',
+  'event-a': 'First event stripe', 'event-b': 'Alternating event stripe',
+  'logo-light': 'Wordmark detail', focus: 'Keyboard focus'
+};
+function add(parent: Element, tag: string, text: string, className?: string) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  node.textContent = text;
+  parent.append(node);
+  return node;
+}
+for (const [index, [name, use]] of Object.entries(colors).entries()) {
+  const hex = token(name).toUpperCase();
+  if (index < 6) {
+    const swatch = add(document.querySelector<HTMLElement>('#core')!, 'div', '', 'swatch');
+    add(swatch, 'i', '', index >= 3 ? 'light' : '').style.background = hex;
+    add(swatch, 'span', name[0].toUpperCase() + name.slice(1));
+    add(swatch, 'small', hex);
+  }
+  const row = add(document.querySelector<HTMLElement>('#tokens')!, 'div', '', 'ruler');
+  add(row, 'i', '').style.background = hex;
+  const label = add(row, 'div', '');
+  add(label, 'code', '--' + name);
+  add(label, 'br', '');
+  add(label, 'small', use);
+  add(row, 'small', hex);
+}
+for (const name of ['space-1','space-2','space-3','space-4','space-5','space-6','space-7','space-8','space-10',
+                    'radius-control','radius-group','radius-panel','rail','column','wide']) {
+  const row = add(document.querySelector<HTMLElement>('#scale')!, 'div', '', 'ruler');
+  const value = token(name);
+  const bar = add(row, 'i', '');
+  bar.style.width = 'min(100%, ' + value + ')';
+  if (name.startsWith('radius')) {
+    bar.style.height = '32px';
+    bar.style.width = '44px';
+    bar.style.borderRadius = value;
+  } else if (!name.startsWith('space')) bar.hidden = true;
+  add(row, 'code', '--' + name);
+  add(row, 'small', value);
+}
+const specimens = document.querySelectorAll('#type .specimen');
+function measure() {
+  for (const row of specimens) {
+    const style = getComputedStyle(row.firstElementChild!);
+    const label = row.lastElementChild as HTMLElement;
+    label.dataset.role ||= label.textContent;
+    label.textContent = label.dataset.role;
+    add(label, 'span', ' · ', 'separator');
+    add(label, 'span', style.fontSize + ' / ' + style.fontWeight);
+  }
+}
+measure();
+window.addEventListener('resize', measure);
+const calendar = document.querySelector<HTMLElement>('#calendar')!;
+const events = calendar.querySelector<HTMLElement>('.schedule')!;
+const sessions = [...events.children];
+const source = calendar.querySelector<HTMLElement>('.source')!;
+const messages: Record<string, string> = {
+  empty: 'No upcoming events today.',
+  outdated: 'Outdated source. Refresh needed for today’s review.',
+  unavailable: 'Calendar unavailable.'
+};
+const control = document.querySelector<HTMLSelectElement>('#state')!;
+control.addEventListener('change', () => {
+  const state = control.value;
+  source.dataset.state = state;
+  calendar.querySelector<HTMLElement>('.count')!.textContent = state === 'current' ? String(sessions.length) : '';
+  source.textContent = state === 'unavailable' ? 'Calendar' :
+    'Calendar · Refreshed ' + (state === 'outdated' ? 'yesterday, 9:00 AM' : '9:00 AM');
+  events.replaceChildren();
+  if (state === 'current') events.append(...sessions);
+  else add(events, 'li', messages[state], 'message');
+  showMarkup();
+});
+function showMarkup() {
+  for (const block of document.querySelectorAll('pre')) {
+    block.textContent = [...block.closest('section')!.querySelectorAll('.example')].map(node => node.innerHTML.trim()).join('\n');
+  }
+}
+showMarkup();
+function markLocation() {
+  for (const link of document.querySelectorAll<HTMLAnchorElement>('nav a')) {
+    if (link.hash === (location.hash || '#color')) link.setAttribute('aria-current', 'location');
+    else link.removeAttribute('aria-current');
+  }
+}
+window.addEventListener('hashchange', markLocation);
+markLocation();

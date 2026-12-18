@@ -1,0 +1,241 @@
+/* Intelli workspace. See DESIGN.md and design/system.html for live examples. */
+:root {
+  --canvas: #ffffff;
+  --frame: #f2f2f2;
+  --surface: #f9f9f9;
+  --ink: #191919;
+  --muted: #606268;
+  --line: #e9e9e9;
+  --control-border: #d4d4d4;
+  --accent: #01639a;
+  --selected: #ececec;
+  --rank-fill: #edf6fb;
+  --fresh: #148459;
+  --warning: #ac570a;
+  --sample: #cd8419;
+  --event-a: #2396cb;
+  --event-b: #8a79d2;
+  --logo-light: #aadefa;
+  --focus: #006199;
+
+  --font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --title: 24px;
+  --section: 15px;
+  --body: 14px;
+  --support: 14px;
+  --label: 14px;
+  --detail: 13px;
+  --caption: 12px;
+  --tracking: -.15px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --radius-control: 6px;
+  --radius-group: 8px;
+  --radius-panel: 10px;
+  --rail: 244px;
+  --column: 960px;
+  --wide: 1120px;
+  --section-gap: var(--space-6);
+  --gutter: var(--space-8);
+
+  color: var(--ink);
+  background: var(--canvas);
+  font: var(--body)/1.5 var(--font);
+  letter-spacing: var(--tracking);
+}
+
+* { box-sizing: border-box }
+body, h1, h2, h3, p, ol, ul { margin: 0 }
+h1, .page-title { font-size: var(--title); line-height: 1.25; letter-spacing: -.035em; font-weight: 620 }
+h2, .section-title { font-size: var(--section); letter-spacing: -.02em; font-weight: 600 }
+h3 { font-size: var(--body); font-weight: 600 }
+a, summary { color: var(--accent); font-weight: 500 }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px }
+.subtitle, .message { color: var(--muted); font-size: var(--support) }
+
+/* One frame for the app bar, workspace navigation and reading area. */
+.shell {
+  display: grid;
+  grid-template-columns: var(--rail) minmax(0, 1fr);
+  grid-template-rows: 48px 1fr;
+  min-height: 100vh;
+  padding: 0 var(--space-2) var(--space-2);
+  background: var(--frame);
+}
+.sidebar { display: contents }
+.brand {
+  grid-area: 1 / 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-left: var(--space-2);
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -.45px;
+}
+.brand svg {
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+  border-radius: var(--radius-control);
+  background: var(--accent);
+  fill: var(--canvas);
+}
+.brand path + path { fill: var(--logo-light) }
+.shell-note { grid-area: 1 / 2; justify-self: end; margin-right: var(--space-3) }
+.workspace-nav {
+  grid-area: 2 / 1;
+  display: flex;
+  flex-direction: column;
+  background: var(--canvas);
+  border-radius: var(--radius-panel) 0 0 var(--radius-panel);
+  border-right: 1px solid var(--line);
+  padding: var(--space-5) var(--space-3);
+  gap: var(--space-1);
+}
+.workspace-nav h2 { font-size: 17px; margin: 0 var(--space-2) var(--space-3) }
+.workspace-nav h3 { font-size: var(--detail); color: var(--muted); margin: var(--space-5) var(--space-2) var(--space-1) }
+.workspace-nav a {
+  display: flex;
+  align-items: center;
+  padding: var(--space-2);
+  gap: 10px;
+  color: inherit;
+  font-size: var(--label);
+  font-weight: 450;
+  text-decoration: none;
+  border-radius: var(--radius-control);
+}
+.workspace-nav a:hover { background: var(--surface) }
+.workspace-nav a[aria-current] { background: var(--selected); font-weight: 600 }
+.workspace-nav svg { width: 17px; height: 17px; flex: none }
+.workspace-nav a:has(small) svg:first-child { align-self: flex-start; margin-top: 2px }
+.workspace-nav .arrow { display: none }
+.workspace-nav b { font-weight: inherit }
+.workspace-nav small { display: block; color: var(--muted); font-size: var(--caption); margin-top: 2px; font-weight: 400 }
+.column {
+  grid-area: 2 / 2;
+  min-width: 0;
+  background: var(--canvas);
+  border-radius: 0 var(--radius-panel) var(--radius-panel) 0;
+  padding: 0 var(--gutter) var(--space-10);
+}
+.column > * { max-width: var(--column); margin-inline: auto }
+.column > section { margin-top: var(--section-gap) }
+.page-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  padding-block: var(--space-5);
+  border-bottom: 1px solid var(--line);
+  margin-bottom: var(--section-gap);
+}
+.page-bar h1 + .subtitle { margin-top: 2px }
+
+/* Color supports a visible status. Empty sources can still be fresh. */
+.heading, .source, .sample { display: flex; align-items: center }
+.heading {
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+  margin-bottom: var(--space-3);
+  flex-wrap: wrap;
+}
+.sample, .source { font-size: var(--caption); gap: 7px; color: var(--muted) }
+.sample::before, .source::before { content: ''; border-radius: 50%; flex: none; width: 6px; height: 6px }
+.sample::before { background: var(--sample) }
+.source::before { background: var(--fresh) }
+.source:is([data-state="outdated"], [data-state="unavailable"])::before { background: var(--warning) }
+.group, .panel { border: 1px solid var(--line); border-radius: var(--radius-group) }
+.group .heading, .panel :is(h2, .panel-title) {
+  padding: var(--space-3) var(--space-5);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  border-radius: var(--radius-group) var(--radius-group) 0 0;
+  margin: 0;
+  font-size: var(--section);
+}
+.count { font-size: var(--detail); font-weight: 450; margin-left: var(--space-1); color: var(--muted); font-variant-numeric: tabular-nums }
+
+/* Time and rank remain visible when the description wraps. */
+.schedule, .priorities { padding: 0; list-style: none }
+:is(.schedule, .priorities) > li + li { border-top: 1px solid var(--line) }
+:is(.schedule, .priorities) > li, :is(.session, .item) > div {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  overflow-wrap: anywhere;
+}
+:is(.schedule, .priorities) > li { padding: 14px var(--space-5) }
+:is(.session, .item) > div { flex: 1; min-width: 0; justify-content: space-between }
+:is(.session, .item) b { font-weight: 500 }
+:is(.session, .item) small { font-size: var(--detail); color: var(--muted) }
+.session > div { border-left: 3px solid var(--event-a); padding-left: var(--space-3) }
+.session:nth-child(even) > div { border-color: var(--event-b) }
+.session time, .rank { font-variant-numeric: tabular-nums; font-weight: 550; font-size: var(--detail); flex: none }
+.session time { white-space: nowrap; width: 70px }
+.rank {
+  color: var(--accent);
+  text-align: center;
+  background: var(--rank-fill);
+  line-height: var(--space-6);
+  width: var(--space-6);
+  border-radius: var(--radius-control);
+}
+
+.column:has(> .grid) > * { max-width: var(--wide) }
+.grid { display: grid; gap: var(--space-4); grid-template-columns: 1.12fr 1fr }
+@media (max-width: 1050px) {
+  .grid { grid-template-columns: 1fr }
+}
+
+/* A panel groups evidence for one decision. */
+.panel { min-width: 0; overflow-wrap: anywhere; padding-bottom: var(--space-5) }
+.panel > :not(h2, .panel-title) { margin-inline: var(--space-5) }
+.panel > :nth-child(2), .panel h3:not(.panel-title) { margin-top: var(--space-4) }
+.panel p, summary { font-size: var(--support) }
+.panel p { color: var(--muted); margin-top: var(--space-1) }
+.panel p + p, .panel details { margin-top: var(--space-2) }
+summary { cursor: pointer }
+.field { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; font-size: var(--detail) }
+select {
+  max-width: 100%;
+  color: var(--ink);
+  font: inherit;
+  background: var(--canvas);
+  border: 1px solid var(--control-border);
+  padding: var(--space-2);
+  border-radius: var(--radius-control);
+}
+
+@media (max-width: 1030px) {
+  :is(.session, .item) > div { flex-direction: column; align-items: flex-start; gap: 3px }
+  :root { --gutter: var(--space-5) }
+}
+@media (max-width: 760px) {
+  :root { --title: 22px; --section-gap: var(--space-4); --gutter: var(--space-4) }
+  .shell { grid-template-columns: 1fr auto; grid-template-rows: 48px auto 1fr; padding: 0 }
+  .shell-note { margin-right: var(--gutter) }
+  .brand { padding-left: var(--gutter) }
+  .column { grid-area: 2 / 1 / 3 / 3; border-radius: 0; padding-bottom: var(--space-6) }
+  .page-bar { padding-block: var(--space-4); gap: var(--space-1) }
+  .group .heading, .panel :is(h2, .panel-title) { padding: 10px var(--space-3) }
+  :is(.schedule, .priorities) > li { gap: var(--space-2); padding: var(--space-3) }
+  .session time { width: 62px; font-size: var(--caption) }
+  .session > div { padding-left: var(--space-2) }
+  .workspace-nav { grid-area: 3 / 1 / 4 / 3; border-top: 1px solid var(--line); border-right: 0; border-radius: 0; padding: var(--space-2) }
+  .workspace-nav h2, .workspace-nav h3, .workspace-nav [aria-current="page"] { display: none }
+  .workspace-nav .arrow { display: block; margin-left: auto }
+}
+@media (max-width: 480px) {
+  .page-bar, .group .heading { align-items: flex-start; flex-direction: column }
+}

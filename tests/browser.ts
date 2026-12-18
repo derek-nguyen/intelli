@@ -1,3 +1,4 @@
+import type { Browser, Page } from 'playwright-core';
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import {chromium} from 'playwright-core';
@@ -6,14 +7,14 @@ const entry = new URL('../filing-desk.html', import.meta.url).href;
 const annualURL = 'https://www.sec.gov/Archives/edgar/data/1482981/000148298126000022/coco-20251231.htm';
 const annualAccession = '0001482981-26-000022';
 const shippingExcerpt = 'Shipping and handling costs were $17,424, $13,100 and $13,261 for the years ended December 31, 2025, 2024, and 2023, respectively.';
-let browser;
+let browser: Browser;
 
 before(async () => {
   browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH || undefined});
 });
 after(async () => { await browser?.close(); });
 
-async function checkLayout(page, stage) {
+async function checkLayout(page: Page, stage: string) {
   const clipped = await page.locator('#filing-inbox').evaluate(root => {
     const width = document.documentElement.clientWidth;
     const controls = root.querySelectorAll('button, input, select, textarea, a, summary, h1, h2, section');
@@ -28,27 +29,27 @@ async function checkLayout(page, stage) {
   assert.deepEqual(clipped, {overflow: 0, elements: []}, stage);
 }
 
-async function selectFinding(page, id) {
+async function selectFinding(page: Page, id: string) {
   const picker = page.locator('#fi-picker');
   if (await picker.isVisible()) await picker.selectOption(id);
   else await page.locator(`#fi-list [data-id="${id}"]`).click();
 }
 
-async function selectSection(page, section) {
+async function selectSection(page: Page, section: string) {
   await page.locator(`#fi-detail [data-section="${section}"]`).click();
 }
 
-async function showView(page, view) {
+async function showView(page: Page, view: string) {
   await page.locator(`nav [data-view="${view}"]`).click();
 }
 
-async function enterDollars(page, key, value) {
+async function enterDollars(page: Page, key: string, value: string) {
   const input = page.locator(`[data-owner-field="${key}"]`);
   await input.fill(value);
   await input.press('Tab');
 }
 
-async function checkEvidenceAndCatalog(page) {
+async function checkEvidenceAndCatalog(page: Page) {
   const reader = page.locator('#fi-detail');
   await page.locator('#fi-scan').selectOption('beverage');
   await selectFinding(page, 'promos');
@@ -87,7 +88,7 @@ async function checkEvidenceAndCatalog(page) {
   assert.match(await reader.innerText(), /\$250/);
 }
 
-async function checkOwnershipAndExport(page) {
+async function checkOwnershipAndExport(page: Page) {
   const reader = page.locator('#fi-detail');
   await selectSection(page, 'fit');
   await enterDollars(page, 'revenue', '10000000');
@@ -134,7 +135,7 @@ async function checkOwnershipAndExport(page) {
   });
   await reader.locator('[data-copy]').click();
   assert.match(await page.locator('#fi-copy-status').innerText(), /selected/i);
-  assert.equal(await output.evaluate(el => el.selectionEnd - el.selectionStart), brief.length);
+  assert.equal(await output.evaluate(el => el instanceof HTMLTextAreaElement && el.selectionEnd - el.selectionStart), brief.length);
   await checkLayout(page, 'export');
   await reader.locator('[data-return]').click();
   await selectSection(page, 'catalog');
@@ -143,10 +144,10 @@ async function checkOwnershipAndExport(page) {
   assert.doesNotMatch(await page.locator('#fi-output').inputValue(), /Reviewer-linked idea:/);
 }
 
-async function checkIntake(page) {
+async function checkIntake(page: Page) {
   await showView(page, 'intake');
   const intake = page.locator('#fi-intake');
-  const field = name => intake.locator(`[name="${name}"]`);
+  const field = (name: string) => intake.locator(`[name="${name}"]`);
   const submit = intake.getByRole('button', {name: 'Find operating passages'});
   const quote = 'During the quarter, our shipping costs rose as we incurred higher freight charges on domestic shipments.';
   await field('ticker').fill('QA');
@@ -204,12 +205,12 @@ async function checkIntake(page) {
   await checkLayout(page, 'imported source brief');
 }
 
-for (const [width, colorScheme] of [[1056, 'light'], [320, 'light'], [768, 'light'], [1056, 'dark']]) {
+for (const [width, colorScheme] of [[1056, 'light'], [320, 'light'], [768, 'light'], [1056, 'dark']] as const) {
   test(`filing desk on a ${width}px ${colorScheme} viewport`, async () => {
     const context = await browser.newContext({viewport: {width, height: 900}, colorScheme, hasTouch: width === 320, offline: true});
     try {
       const page = await context.newPage();
-      const errors = [];
+      const errors: string[] = [];
       page.on('pageerror', error => errors.push(error.message));
       page.setDefaultTimeout(5000);
       await page.goto(entry);

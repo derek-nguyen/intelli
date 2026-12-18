@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Design system · Intelli</title>
+<link rel="stylesheet" href="../src/design-system.css">
+<style>
+/* Guide layout only. All specimens use the application stylesheet. */
+.column { min-width: 0 }
+.workspace-nav svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round }
+section { scroll-margin-top: var(--space-8) }
+.heading small, .measure, .swatch small, .ruler small { font-size: var(--detail); color: var(--muted) }
+.swatches { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-3) }
+.swatch { display: grid; gap: 2px; font-size: var(--label); font-weight: 550 }
+.swatch i { height: 84px; border-radius: var(--radius-control); margin-bottom: var(--space-1) }
+.swatch i.light { box-shadow: inset 0 0 0 1px var(--line) }
+.swatch small, .measure { font-variant-numeric: tabular-nums; font-weight: 400 }
+.specimen, .ruler { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; border-top: 1px solid var(--line) }
+.specimen:last-child { border-bottom: 1px solid var(--line) }
+.specimen .measure { text-align: end }
+.guide-details { margin-top: var(--space-4) }
+.guide-details summary { font-size: var(--label) }
+.guide-details[open] > summary { margin-bottom: var(--space-3) }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface); border-radius: var(--radius-group); padding: var(--space-4); font-size: var(--detail) }
+.ruler { grid-template-columns: 80px minmax(0, 1fr) auto }
+.ruler i:not([hidden]) { display: block; height: var(--space-3); background: var(--accent); border-radius: 2px }
+.ruler code { font-size: var(--detail) }
+#layout p + p, .example { margin-top: var(--space-4) }
+#agenda .field { font-size: var(--label); color: var(--muted) }
+@media (max-width: 1030px) {
+  .swatches { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+}
+@media (max-width: 760px) {
+  .workspace-nav { grid-area: 2 / 1 / 3 / 3; flex-direction: row; flex-wrap: wrap; padding: var(--space-2) var(--space-3) }
+  .workspace-nav a { padding: var(--space-2); font-size: var(--detail) }
+  .workspace-nav svg { display: none }
+  .column { grid-area: 3 / 1 / 4 / 3 }
+  .swatch i { height: 56px }
+  .specimen .measure { font-size: var(--caption); max-width: 100px }
+  .measure span { display: block; white-space: nowrap }
+  .measure .separator { display: none }
+  #agenda > .heading { display: flex }
+  .ruler { grid-template-columns: 48px 1fr auto }
+}
+</style>
+</head>
+<body class="shell">
+<div class="sidebar">
+  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 14 10 9v17l-8 5zM13 7l8-5v24l-8 5z"/><path d="m24 17 6-4v13l-6 4z"/></svg>Intelli</div>
+  <nav class="workspace-nav" aria-label="Design system">
+    <h2>Design system</h2>
+    <a href="#color" aria-current="location"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="6"/><circle cx="15" cy="15" r="6"/></svg>Color</a>
+    <a href="#type"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V4h16v3M12 4v16m-4 0h8"/></svg>Typography</a>
+    <a href="#layout"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m0-9h12"/></svg>Layout</a>
+    <a href="#agenda"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 2v6m10-6v6M3 11h18"/></svg>Agenda</a>
+    <a href="#review"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>Decision review</a>
+  </nav>
+</div>
+<span class="sample shell-note">Sample data</span>
+<main class="column">
+  <header class="page-bar">
+    <h1>Design system</h1>
+    <p class="subtitle">Intelli workspace</p>
+  </header>
+  <section id="color">
+    <div class="heading"><h2>Color</h2><small>Core palette</small></div>
+    <div class="swatches" id="core"></div>
+    <details class="guide-details">
+      <summary>All color tokens and uses</summary>
+      <div id="tokens"></div>
+    </details>
+  </section>
+  <section id="type">
+    <div class="heading"><h2>Typography</h2><small>System UI</small></div>
+    <div class="specimen"><span class="page-title">Today</span><span class="measure">Page title</span></div>
+    <div class="specimen"><span class="section-title">Top priorities</span><span class="measure">Section</span></div>
+    <div class="specimen"><span>Interview a potential buyer</span><span class="measure">Body</span></div>
+    <div class="specimen"><span class="message">No upcoming events today.</span><span class="measure">Supporting text</span></div>
+    <div class="specimen"><span class="sample">Sample data</span><span class="measure">Detail</span></div>
+    <div class="specimen"><span class="source" data-state="current">Calendar · Refreshed 9:00 AM</span><span class="measure">Source</span></div>
+  </section>
+  <section id="layout">
+    <div class="heading"><h2>Layout and spacing</h2><small>4 px base</small></div>
+    <p class="message">Keep the agenda in one column. Place related evidence side by side when space allows. On phones, move supporting details below each title.</p>
+    <details class="guide-details"><summary>Spacing, widths and corners</summary><div id="scale"></div></details>
+  </section>
+  <section id="agenda">
+    <div class="heading">
+      <h2>Agenda</h2>
+      <label class="field">Calendar state
+        <select id="state"><option value="current">Current</option><option value="empty">Empty</option><option value="outdated">Outdated</option><option value="unavailable">Unavailable</option></select>
+      </label>
+    </div>
+    <p class="message">Keep time and rank visible. When a source fails, explain the gap in its own section.</p>
+    <div class="example group" id="calendar" aria-live="polite">
+      <div class="heading"><h3 class="section-title">Up next <span class="count">2</span></h3><p class="source" data-state="current">Calendar · Refreshed 9:00 AM</p></div>
+      <ul class="schedule">
+        <li class="session"><time>10:00 AM</time><div><b>Buyer interview</b><small>30 min · Video call</small></div></li>
+        <li class="session"><time>2:00 PM</time><div><b>Forecasting workshop</b><small>60 min · Online</small></div></li>
+      </ul>
+    </div>
+    <div class="example group" id="tasks">
+      <div class="heading"><h3 class="section-title">Top priorities <span class="count">2</span></h3><p class="source" data-state="current">Tasks · Refreshed 9:00 AM</p></div>
+      <ol class="priorities">
+        <li class="item"><span class="rank">1</span><div><b>Interview a potential buyer</b><small>Business · Forecasting studio</small></div></li>
+        <li class="item"><span class="rank">2</span><div><b>Prepare a demand forecast</b><small>Learning · Operations portfolio</small></div></li>
+      </ol>
+    </div>
+    <details class="guide-details"><summary>Agenda HTML</summary><pre></pre></details>
+  </section>
+  <section id="review">
+    <div class="heading"><h2>Decision review</h2></div>
+    <p class="message">Lead with the decision. Keep the evidence that supports it one step away.</p>
+    <div class="example">
+      <div class="panel">
+        <h3 class="panel-title">Pause the service</h3>
+        <p>Delivery took seven hours. Test a smaller scope before accepting another project.</p>
+        <details>
+          <summary>What changed?</summary>
+          <p>The first project took three hours longer than the four-hour estimate.</p>
+        </details>
+      </div>
+    </div>
+    <details class="guide-details"><summary>Decision panel HTML</summary><pre></pre></details>
+  </section>
+</main>
+<script>
+(function(){var e=getComputedStyle(document.documentElement),t=t=>e.getPropertyValue(`--`+t).trim();function n(e,t,n,r){let i=document.createElement(t);return r&&(i.className=r),i.textContent=n,e.append(i),i}for(let[e,[r,i]]of Object.entries({ink:`Primary text`,muted:`Supporting text`,accent:`Links, ranks and workspace mark`,selected:`Active navigation`,frame:`Workspace frame`,canvas:`Page and panel backgrounds`,surface:`List and panel headings`,line:`Dividers`,"control-border":`Select outline`,"rank-fill":`Rank background`,fresh:`Current or empty source`,warning:`Outdated or unavailable source`,sample:`Sample data`,"event-a":`First event stripe`,"event-b":`Alternating event stripe`,"logo-light":`Wordmark detail`,focus:`Keyboard focus`}).entries()){let a=t(r).toUpperCase();if(e<6){let t=n(document.querySelector(`#core`),`div`,``,`swatch`);n(t,`i`,``,e>=3?`light`:``).style.background=a,n(t,`span`,r[0].toUpperCase()+r.slice(1)),n(t,`small`,a)}let o=n(document.querySelector(`#tokens`),`div`,``,`ruler`);n(o,`i`,``).style.background=a;let s=n(o,`div`,``);n(s,`code`,`--`+r),n(s,`br`,``),n(s,`small`,i),n(o,`small`,a)}for(let e of[`space-1`,`space-2`,`space-3`,`space-4`,`space-5`,`space-6`,`space-7`,`space-8`,`space-10`,`radius-control`,`radius-group`,`radius-panel`,`rail`,`column`,`wide`]){let r=n(document.querySelector(`#scale`),`div`,``,`ruler`),i=t(e),a=n(r,`i`,``);a.style.width=`min(100%, `+i+`)`,e.startsWith(`radius`)?(a.style.height=`32px`,a.style.width=`44px`,a.style.borderRadius=i):e.startsWith(`space`)||(a.hidden=!0),n(r,`code`,`--`+e),n(r,`small`,i)}var r=document.querySelectorAll(`#type .specimen`);function i(){for(let e of r){let t=getComputedStyle(e.firstElementChild),r=e.lastElementChild;r.dataset.role||=r.textContent,r.textContent=r.dataset.role,n(r,`span`,` · `,`separator`),n(r,`span`,t.fontSize+` / `+t.fontWeight)}}i(),window.addEventListener(`resize`,i);var a=document.querySelector(`#calendar`),o=a.querySelector(`.schedule`),s=[...o.children],c=a.querySelector(`.source`),l={empty:`No upcoming events today.`,outdated:`Outdated source. Refresh needed for today’s review.`,unavailable:`Calendar unavailable.`},u=document.querySelector(`#state`);u.addEventListener(`change`,()=>{let e=u.value;c.dataset.state=e,a.querySelector(`.count`).textContent=e===`current`?String(s.length):``,c.textContent=e===`unavailable`?`Calendar`:`Calendar · Refreshed `+(e===`outdated`?`yesterday, 9:00 AM`:`9:00 AM`),o.replaceChildren(),e===`current`?o.append(...s):n(o,`li`,l[e],`message`),d()});function d(){for(let e of document.querySelectorAll(`pre`))e.textContent=[...e.closest(`section`).querySelectorAll(`.example`)].map(e=>e.innerHTML.trim()).join(`
+`)}d();function f(){for(let e of document.querySelectorAll(`nav a`))e.hash===(location.hash||`#color`)?e.setAttribute(`aria-current`,`location`):e.removeAttribute(`aria-current`)}window.addEventListener(`hashchange`,f),f()})();
+</script>
+</body>
+</html>
