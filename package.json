@@ -5,6 +5,7 @@
     "test:browser": "node --test tests/browser.mjs"
   },
   "devDependencies": {
+    "@fission-ai/openspec": "2.4.1",
     "playwright-core": "1.66.0"
   }
 }
