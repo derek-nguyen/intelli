@@ -1,0 +1,515 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Intelli personal notebook",
+    "version": "1.0.0",
+    "description": "Local API for an agent and its human reviewer. Capture original thoughts, propose interpretations and review them. The MCP adapter can call the agent operations later."
+  },
+  "servers": [{"url": "/"}],
+  "paths": {
+    "/v1/session": {
+      "get": {
+        "operationId": "getSession",
+        "summary": "Check the permissions of the supplied token.",
+        "security": [{"agentToken": []}, {"reviewerToken": []}],
+        "responses": {
+          "200": {
+            "description": "Authenticated role",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Session"}}}
+          },
+          "default": {
+            "description": "HTTP error",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
+    "/v1/thoughts": {
+      "get": {
+        "operationId": "listThoughts",
+        "summary": "Search original thoughts or check the agent inbox.",
+        "security": [{"agentToken": []}, {"reviewerToken": []}],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {"type": "string", "minLength": 0, "maxLength": 300},
+            "description": "Literal substring of the stored text; SQLite case folding is ASCII."
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {"type": "integer", "minimum": 0, "maximum": 9223372036854775807, "default": 0},
+            "description": "Exclusive ID cursor. Start at 0 and follow next_after until null; a final page may be empty."
+          },
+          {
+            "name": "unfiled",
+            "in": "query",
+            "required": false,
+            "schema": {"type": "boolean", "default": false},
+            "description": "Only thoughts with no pending or approved proposal. Rejected-only citations return to the inbox."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThoughtPage"}}}
+          },
+          "default": {
+            "description": "HTTP error (400, 401, 403, 404, 405, 409, 413, 415, or 503).",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      },
+      "post": {
+        "operationId": "captureThought",
+        "summary": "Capture a verbatim thought. Reuse request_id for safe retries.",
+        "security": [{"agentToken": []}, {"reviewerToken": []}],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThoughtInput"}}}
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Thought"}}}
+          },
+          "default": {
+            "description": "HTTP error (400, 401, 403, 404, 405, 409, 413, 415, or 503).",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
+    "/v1/thoughts/{id}": {
+      "get": {
+        "operationId": "getThought",
+        "summary": "Read the original text and provenance.",
+        "security": [{"agentToken": []}, {"reviewerToken": []}],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807},
+            "description": "Record ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Thought"}}}
+          },
+          "default": {
+            "description": "HTTP error (400, 401, 403, 404, 405, 409, 413, 415, or 503).",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
+    "/v1/questions": {
+      "get": {
+        "operationId": "listQuestions",
+        "summary": "Search approved notebook questions.",
+        "security": [{"agentToken": []}, {"reviewerToken": []}],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {"type": "string", "minLength": 0, "maxLength": 300},
+            "description": "Literal substring of the stored text; SQLite case folding is ASCII."
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {"type": "integer", "minimum": 0, "maximum": 9223372036854775807, "default": 0},
+            "description": "Exclusive ID cursor. Start at 0 and follow next_after until null; a final page may be empty."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/QuestionPage"}}}
+          },
+          "default": {
+            "description": "HTTP error (400, 401, 403, 404, 405, 409, 413, 415, or 503).",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
+    "/v1/questions/{id}": {
+      "get": {
+        "operationId": "getQuestion",
+        "summary": "Read the current view, approved versions in chronological order, and original evidence.",
+        "security": [{"agentToken": []}, {"reviewerToken": []}],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807},
+            "description": "Record ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/QuestionHistory"}}}
+          },
+          "default": {
+            "description": "HTTP error (400, 401, 403, 404, 405, 409, 413, 415, or 503).",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
+    "/v1/proposals": {
+      "get": {
+        "operationId": "listProposals",
+        "summary": "Read the shared queue or review outcomes.",
+        "security": [{"agentToken": []}, {"reviewerToken": []}],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {"type": "string", "enum": ["pending", "approved", "rejected", "all"], "default": "pending"},
+            "description": "Review status or all records."
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {"type": "integer", "minimum": 0, "maximum": 9223372036854775807, "default": 0},
+            "description": "Exclusive ID cursor. Start at 0 and follow next_after until null; a final page may be empty."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ProposalPage"}}}
+          },
+          "default": {
+            "description": "HTTP error (400, 401, 403, 404, 405, 409, 413, 415, or 503).",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      },
+      "post": {
+        "operationId": "proposeChange",
+        "summary": "Propose a question or a complete revision, with a reason and original thought IDs.",
+        "security": [{"agentToken": []}, {"reviewerToken": []}],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ProposalInput"}}}
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Proposal"}}}
+          },
+          "default": {
+            "description": "HTTP error (400, 401, 403, 404, 405, 409, 413, 415, or 503).",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
+    "/v1/proposals/{id}": {
+      "get": {
+        "operationId": "getProposal",
+        "summary": "Read a proposal, its source IDs, outcome and reviewer feedback.",
+        "security": [{"agentToken": []}, {"reviewerToken": []}],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807},
+            "description": "Record ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Proposal"}}}
+          },
+          "default": {
+            "description": "HTTP error (400, 401, 403, 404, 405, 409, 413, 415, or 503).",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
+    "/v1/proposals/{id}/review": {
+      "post": {
+        "operationId": "reviewProposal",
+        "summary": "Approve atomically or reject with feedback. Stale approval returns 409.",
+        "security": [{"reviewerToken": []}],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807},
+            "description": "Record ID."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ReviewInput"}}}
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Proposal"}}}
+          },
+          "default": {
+            "description": "HTTP error (400, 401, 403, 404, 405, 409, 413, 415, or 503).",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "agentToken": {"type": "http", "scheme": "bearer", "description": "Read, capture and propose."},
+      "reviewerToken": {"type": "http", "scheme": "bearer", "description": "Read, capture, propose and review."}
+    },
+    "schemas": {
+      "Session": {
+        "type": "object",
+        "properties": {"role": {"enum": ["agent", "reviewer"]}, "can_review": {"type": "boolean"}},
+        "required": ["role", "can_review"],
+        "additionalProperties": false
+      },
+      "ThoughtInput": {
+        "type": "object",
+        "properties": {
+          "request_id": {"type": "string", "minLength": 1, "maxLength": 128},
+          "text": {"type": "string", "minLength": 1, "maxLength": 8000},
+          "source": {"type": "string", "minLength": 0, "maxLength": 1000}
+        },
+        "required": ["request_id", "text"],
+        "additionalProperties": false
+      },
+      "Thought": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807},
+          "request_id": {"type": "string", "minLength": 1, "maxLength": 128},
+          "text": {"type": "string", "minLength": 1, "maxLength": 8000},
+          "source": {"type": "string", "minLength": 0, "maxLength": 1000},
+          "created_at": {"type": "string", "format": "date-time"}
+        },
+        "required": ["id", "request_id", "text", "source", "created_at"],
+        "additionalProperties": false
+      },
+      "ProposalInput": {
+        "type": "object",
+        "properties": {
+          "request_id": {"type": "string", "minLength": 1, "maxLength": 128},
+          "question_id": {"anyOf": [{"type": "integer", "minimum": 1, "maximum": 9223372036854775807}, {"type": "null"}]},
+          "base_version": {"type": "integer", "minimum": 0, "maximum": 9223372036854775807},
+          "title": {"type": "string", "minLength": 1, "maxLength": 240},
+          "current_view": {"type": "string", "minLength": 1, "maxLength": 8000},
+          "open_question": {"type": "string", "minLength": 0, "maxLength": 2000},
+          "state": {"type": "string", "enum": ["open", "decided"]},
+          "reason": {"type": "string", "minLength": 1, "maxLength": 2000},
+          "thought_ids": {
+            "type": "array",
+            "items": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807},
+            "minItems": 1,
+            "maxItems": 50,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "request_id",
+          "base_version",
+          "title",
+          "current_view",
+          "open_question",
+          "state",
+          "reason",
+          "thought_ids"
+        ],
+        "additionalProperties": false
+      },
+      "ReviewInput": {
+        "type": "object",
+        "properties": {
+          "decision": {"type": "string", "enum": ["approve", "reject"]},
+          "note": {"type": "string", "minLength": 0, "maxLength": 2000}
+        },
+        "required": ["decision"],
+        "additionalProperties": false
+      },
+      "Proposal": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807},
+          "request_id": {"type": "string", "minLength": 1, "maxLength": 128},
+          "question_id": {"anyOf": [{"type": "integer", "minimum": 1, "maximum": 9223372036854775807}, {"type": "null"}]},
+          "base_version": {"type": "integer", "minimum": 0, "maximum": 9223372036854775807},
+          "title": {"type": "string", "minLength": 1, "maxLength": 240},
+          "current_view": {"type": "string", "minLength": 1, "maxLength": 8000},
+          "open_question": {"type": "string", "minLength": 0, "maxLength": 2000},
+          "state": {"type": "string", "enum": ["open", "decided"]},
+          "reason": {"type": "string", "minLength": 1, "maxLength": 2000},
+          "thought_ids": {
+            "type": "array",
+            "items": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807},
+            "minItems": 1,
+            "maxItems": 50,
+            "uniqueItems": true
+          },
+          "status": {"type": "string", "enum": ["pending", "approved", "rejected"]},
+          "review_note": {"anyOf": [{"type": "string", "minLength": 0, "maxLength": 2000}, {"type": "null"}]},
+          "created_at": {"type": "string", "format": "date-time"},
+          "reviewed_at": {"anyOf": [{"type": "string", "format": "date-time"}, {"type": "null"}]}
+        },
+        "required": [
+          "id",
+          "request_id",
+          "question_id",
+          "base_version",
+          "title",
+          "current_view",
+          "open_question",
+          "state",
+          "reason",
+          "thought_ids",
+          "status",
+          "review_note",
+          "created_at",
+          "reviewed_at"
+        ],
+        "additionalProperties": false
+      },
+      "Revision": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807},
+          "request_id": {"type": "string", "minLength": 1, "maxLength": 128},
+          "question_id": {"anyOf": [{"type": "integer", "minimum": 1, "maximum": 9223372036854775807}, {"type": "null"}]},
+          "base_version": {"type": "integer", "minimum": 0, "maximum": 9223372036854775807},
+          "title": {"type": "string", "minLength": 1, "maxLength": 240},
+          "current_view": {"type": "string", "minLength": 1, "maxLength": 8000},
+          "open_question": {"type": "string", "minLength": 0, "maxLength": 2000},
+          "state": {"type": "string", "enum": ["open", "decided"]},
+          "reason": {"type": "string", "minLength": 1, "maxLength": 2000},
+          "thought_ids": {
+            "type": "array",
+            "items": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807},
+            "minItems": 1,
+            "maxItems": 50,
+            "uniqueItems": true
+          },
+          "status": {"type": "string", "enum": ["pending", "approved", "rejected"]},
+          "review_note": {"anyOf": [{"type": "string", "minLength": 0, "maxLength": 2000}, {"type": "null"}]},
+          "created_at": {"type": "string", "format": "date-time"},
+          "reviewed_at": {"anyOf": [{"type": "string", "format": "date-time"}, {"type": "null"}]},
+          "version": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807}
+        },
+        "required": [
+          "id",
+          "request_id",
+          "question_id",
+          "base_version",
+          "title",
+          "current_view",
+          "open_question",
+          "state",
+          "reason",
+          "thought_ids",
+          "status",
+          "review_note",
+          "created_at",
+          "reviewed_at",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "Question": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807},
+          "version": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807},
+          "title": {"type": "string", "minLength": 1, "maxLength": 240},
+          "current_view": {"type": "string", "minLength": 1, "maxLength": 8000},
+          "open_question": {"type": "string", "minLength": 0, "maxLength": 2000},
+          "state": {"type": "string", "enum": ["open", "decided"]},
+          "updated_at": {"type": "string", "format": "date-time"}
+        },
+        "required": ["id", "version", "title", "current_view", "open_question", "state", "updated_at"],
+        "additionalProperties": false
+      },
+      "QuestionHistory": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807},
+          "version": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807},
+          "title": {"type": "string", "minLength": 1, "maxLength": 240},
+          "current_view": {"type": "string", "minLength": 1, "maxLength": 8000},
+          "open_question": {"type": "string", "minLength": 0, "maxLength": 2000},
+          "state": {"type": "string", "enum": ["open", "decided"]},
+          "updated_at": {"type": "string", "format": "date-time"},
+          "history": {"type": "array", "items": {"$ref": "#/components/schemas/Revision"}},
+          "thoughts": {"type": "array", "items": {"$ref": "#/components/schemas/Thought"}}
+        },
+        "required": [
+          "id",
+          "version",
+          "title",
+          "current_view",
+          "open_question",
+          "state",
+          "updated_at",
+          "history",
+          "thoughts"
+        ],
+        "additionalProperties": false
+      },
+      "Error": {
+        "type": "object",
+        "properties": {"error": {"type": "string"}},
+        "required": ["error"],
+        "additionalProperties": false
+      },
+      "ThoughtPage": {
+        "type": "object",
+        "properties": {
+          "items": {"type": "array", "items": {"$ref": "#/components/schemas/Thought"}, "maxItems": 100},
+          "next_after": {"anyOf": [{"type": "integer", "minimum": 1, "maximum": 9223372036854775807}, {"type": "null"}]}
+        },
+        "required": ["items", "next_after"],
+        "additionalProperties": false
+      },
+      "QuestionPage": {
+        "type": "object",
+        "properties": {
+          "items": {"type": "array", "items": {"$ref": "#/components/schemas/Question"}, "maxItems": 100},
+          "next_after": {"anyOf": [{"type": "integer", "minimum": 1, "maximum": 9223372036854775807}, {"type": "null"}]}
+        },
+        "required": ["items", "next_after"],
+        "additionalProperties": false
+      },
+      "ProposalPage": {
+        "type": "object",
+        "properties": {
+          "items": {"type": "array", "items": {"$ref": "#/components/schemas/Proposal"}, "maxItems": 100},
+          "next_after": {"anyOf": [{"type": "integer", "minimum": 1, "maximum": 9223372036854775807}, {"type": "null"}]}
+        },
+        "required": ["items", "next_after"],
+        "additionalProperties": false
+      }
+    }
+  }
+}

@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Review proposals · Intelli</title>
+<style>
+:root {color-scheme:light dark;--bg:light-dark(#faf9f5,#20251f);--paper:light-dark(#fffefa,#252b24);--ink:light-dark(#22342b,#e2eadf);--muted:light-dark(#516459,#b3bfb4);--line:light-dark(#d7dcd3,#445244);--green:light-dark(#235940,#adcfb7);--wash:light-dark(#eaf1e9,#303f33);--on-green:light-dark(#fff,#14291b);font:16px/1.5 "DM Sans",system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+* {box-sizing:border-box}
+body {margin:0}
+[hidden] {display:none!important}
+h1,h2,h3,p,dl,dd {margin:0}
+h1,h2 {font:400 clamp(1.6rem,4vw,2.6rem)/1.16 Georgia,serif;letter-spacing:-.03em}
+h3 {font-size:1rem}
+header,main {max-width:1160px;margin:auto;padding:0 clamp(16px,4vw,48px)}
+header {min-height:68px;display:flex;align-items:center;gap:1rem;border-bottom:1px solid var(--line)}
+header b {font:600 1.65rem Georgia,serif;letter-spacing:-.05em;color:var(--green)}
+header span,.quiet,.hint,dt {color:var(--muted)}
+header button {margin-left:auto}
+main {padding-block:clamp(24px,4vw,46px)}
+button,input,textarea {font:inherit;color:inherit}
+button {cursor:pointer;padding:.47rem .8rem;border:1px solid var(--line);border-radius:6px;background:var(--paper)}
+button:hover:enabled {background:var(--wash)}
+button:disabled {cursor:default;opacity:.55}
+.primary {background:var(--green);color:var(--on-green);border-color:var(--green)}
+.primary:hover:enabled {background:var(--green);filter:brightness(.92)}
+input,textarea {width:100%;padding:.55rem .65rem;border-radius:5px;background:var(--paper);border:1px solid var(--line)}
+textarea {min-height:4.5rem;resize:vertical}
+button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible {outline:3px solid var(--green);outline-offset:2px}
+#login {max-width:32rem}
+#login label {display:block;margin-block:1.25rem .35rem}
+#login button {margin-top:.8rem}
+#message:not(:empty) {margin-bottom:1rem;border-left:3px solid var(--green);padding-left:10px}
+.layout {display:grid;grid-template-columns:minmax(180px,1fr) minmax(0,2.8fr);gap:clamp(18px,4vw,44px)}
+aside {border-right:1px solid var(--line);padding-right:clamp(12px,2vw,24px)}
+.aside-head,.actions {display:flex;align-items:center;flex-wrap:wrap;gap:.55rem}
+.aside-head {justify-content:space-between}
+.aside-head h2 {font:600 1rem/1.25 system-ui,sans-serif;letter-spacing:0}
+.small {font-size:.84rem}
+#list {display:grid;gap:4px;margin:.8rem 0}
+.pick {text-align:left;background:transparent;border-color:transparent;overflow-wrap:anywhere}
+.pick[aria-current=true] {color:var(--green);background:var(--wash)}
+article {min-width:0;overflow-wrap:anywhere}
+.eyebrow {margin:.15rem 0 .45rem;font-size:.88rem;color:var(--muted)}
+.compare {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:1rem}
+section.block,.compare {margin-top:1.3rem}
+.revision {background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:1rem}
+dt {margin-top:.65rem;font-size:.83rem;font-weight:600}
+dd,.prose {white-space:pre-wrap;overflow-wrap:anywhere}
+.thought {margin:.5rem 0 0;border-left:2px solid var(--line);padding-left:.8rem}
+.hint {font-size:.86rem;margin-top:.25rem}
+.reason {margin-top:.35rem}
+section.review {padding-top:1rem;border-top:1px solid var(--line)}
+.review textarea {display:block;margin:.35rem 0 .6rem}
+.warning {padding:.65rem .85rem;margin-top:.8rem;border:1px solid var(--line);background:var(--wash);border-radius:5px}
+@media(max-width:680px){.layout{grid-template-columns:1fr}aside{border:0;border-bottom:1px solid var(--line);padding:0 0 1rem}header{gap:.65rem}header span{font-size:.88rem}}
+@media(pointer:coarse){button,input{min-height:44px}}
+</style>
+</head>
+<body>
+<header><b>intelli</b><span>Personal notebook</span><button id="lock" class="small" hidden>Lock notebook</button></header>
+<main>
+<p id="message" role="status"></p>
+<form id="login">
+<h1>Review proposals</h1>
+<label for="token">Reviewer token</label>
+<input id="token" type="password" autocomplete="off" spellcheck="false" required>
+<button class="primary" type="submit">Open review queue</button>
+</form>
+<div id="workspace" class="layout" hidden>
+<aside aria-label="Pending proposals">
+<div class="aside-head"><h2>Pending review</h2><button id="refresh" class="small">Refresh</button></div>
+<nav id="list" aria-label="Choose a proposal"></nav>
+<button id="more" class="small" hidden>Load more</button>
+</aside>
+<article id="detail" aria-label="Proposal details"></article>
+</div>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const list = byId('list'), detail = byId('detail'), message = byId('message');
+let token = '', session = new AbortController(), queueLoad = 0, selection = 0, chosen = null, next = null, sending = false;
+
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text != null) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function lock(reason = '') {
+  session.abort();
+  session = new AbortController();
+  token = '';
+  byId('token').value = '';
+  selection++; chosen = null; next = null; sending = false;
+  list.replaceChildren(); detail.replaceChildren();
+  byId('workspace').hidden = true; byId('lock').hidden = true; byId('login').hidden = false;
+  byId('login').querySelector('button').disabled = false;
+  message.textContent = reason;
+  byId('token').focus();
+}
+
+async function api(path, payload) {
+  const options = {headers:{Authorization:'Bearer ' + token}, cache:'no-store', redirect:'error', signal:session.signal};
+  if (payload) {
+    options.method = 'POST';
+    options.headers['Content-Type'] = 'application/json';
+    options.body = JSON.stringify(payload);
+  }
+  const response = await fetch('/v1/' + path, options);
+  const data = await response.json();
+  options.signal.throwIfAborted();
+  if (!response.ok) {
+    if ([401,403].includes(response.status)) {
+      lock('A valid reviewer token is required.');
+      throw new DOMException('Notebook locked', 'AbortError');
+    }
+    const error = new Error(typeof data.error === 'string' ? data.error : data.message || 'Request failed.');
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
+
+function revision(label, value) {
+  const box = element('section',null,'revision'), fields = element('dl');
+  box.append(element('h3',label), fields);
+  for (const [name, key] of [['Question','title'],['Current view','current_view'],['Still open','open_question'],['State','state']]) {
+    fields.append(element('dt',name),element('dd',value[key] || '—'));
+  }
+  return box;
+}
+
+async function select(id, retainedNote = '') {
+  const active = ++selection;
+  chosen = id;
+  for (const entry of list.children) entry.setAttribute('aria-current', String(entry.dataset.id === String(id)));
+  detail.textContent = 'Loading proposal…';
+  try {
+    const p = await api('proposals/' + id);
+    if (active !== selection) return;
+    const [current, thoughts] = await Promise.all([
+      p.question_id === null ? null : api('questions/' + p.question_id),
+      Promise.all(p.thought_ids.map(key => api('thoughts/' + key)))
+    ]);
+    if (active !== selection) return;
+    const compare = element('div',null,'compare');
+    if (current) compare.append(revision('Current · version ' + current.version, current));
+    compare.append(revision('Proposed', p));
+    const reason = element('section',null,'block'), sources = element('section',null,'block');
+    reason.append(element('h3','Why the AI suggested this'),element('p',p.reason,'prose reason'));
+    sources.append(element('h3','Supporting thoughts'));
+    for (const t of thoughts) {
+      const row = element('div',null,'thought');
+      row.append(element('p',t.text,'prose'));
+      row.append(element('p','Thought ' + t.id + (t.source ? ' · ' + t.source : ''),'hint'));
+      sources.append(row);
+    }
+    detail.replaceChildren(element('p','Proposal ' + id + ' · ' + (current ? 'Update question' : 'New question'),'eyebrow'),
+      element('h2',p.title),compare,reason,sources);
+    if (p.status !== 'pending') {
+      detail.append(element('p','Already ' + p.status + '.' + (p.review_note ? ' ' + p.review_note : ''),'warning'));
+      return;
+    }
+    const stale = current && current.version !== p.base_version;
+    if (stale) detail.append(element('p','This proposal was based on version ' + p.base_version +
+      '. Reject it with feedback so the AI can prepare an updated proposal.','warning'));
+    const review = element('section',null,'block review'), label = element('label','Feedback for the AI (optional)');
+    const note = element('textarea'); note.id = 'feedback'; note.maxLength = 2000; note.value = retainedNote; label.htmlFor = note.id;
+    const buttons = element('div',null,'actions');
+    for (const [decision, title] of [['approve','Approve change'],['reject','Reject proposal']]) {
+      const button = element('button',title,decision === 'approve' ? 'primary' : '');
+      button.disabled = decision === 'approve' && !!stale;
+      button.addEventListener('click',() => decide(id,decision,note.value.trim()));
+      buttons.append(button);
+    }
+    review.append(label,note,buttons); detail.append(review);
+  } catch (e) {
+    if (active === selection && e.name !== 'AbortError') detail.textContent = 'Could not open this proposal. ' + e.message;
+  }
+}
+
+async function loadQueue(append = false) {
+  const active = ++queueLoad;
+  const signal = session.signal, after = append ? next : null;
+  byId('refresh').disabled = true; byId('more').disabled = true;
+  try {
+    const data = await api('proposals?status=pending' + (after == null ? '' : '&after=' + after));
+    if (active !== queueLoad) return;
+    byId('workspace').hidden = false; byId('lock').hidden = false; byId('login').hidden = true;
+    if (!append) list.replaceChildren();
+    for (const item of data.items) {
+      const button = element('button',item.title,'pick'); button.dataset.id = String(item.id);
+      button.addEventListener('click',() => { if (!sending) select(item.id); });
+      list.append(button);
+    }
+    next = data.next_after; byId('more').hidden = next == null;
+    if (!list.children.length) {
+      selection++; chosen = null;
+      detail.replaceChildren(element('h2','All caught up'),element('p','New suggestions from your AI will appear here.','hint'));
+    } else if (!append || chosen === null) {
+      await select(Number(list.firstChild.dataset.id));
+    }
+  } catch (e) {
+    if (active === queueLoad && e.name !== 'AbortError' && !signal.aborted) message.textContent = 'Could not load the queue. ' + e.message;
+  } finally {
+    if (active === queueLoad && !signal.aborted) {
+      byId('refresh').disabled = false; byId('more').disabled = false; byId('login').querySelector('button').disabled = false;
+    }
+  }
+}
+
+async function decide(id, decision, note) {
+  if (sending || id !== chosen) return;
+  sending = true;
+  const signal = session.signal;
+  byId('workspace').inert = true; message.textContent = 'Saving your review…';
+  try {
+    await api('proposals/' + id + '/review',note ? {decision,note} : {decision});
+    message.textContent = 'Proposal ' + id + (decision === 'approve' ? ' approved.' : ' rejected.');
+    await loadQueue();
+  } catch (e) {
+    if (e.name !== 'AbortError' && !signal.aborted) {
+      message.textContent = 'Review could not be confirmed. ' + e.message;
+      if (e.status !== 400) await select(id,note);
+    }
+  } finally {
+    if (!signal.aborted) {sending = false; byId('workspace').inert = false;}
+  }
+}
+
+byId('login').addEventListener('submit',async e => {
+  e.preventDefault(); token = byId('token').value.trim(); byId('token').value = '';
+  if (!token) {message.textContent = 'Enter your reviewer token.'; return;}
+  message.textContent = ''; byId('login').querySelector('button').disabled = true;
+  const signal = session.signal;
+  try {
+    const identity = await api('session');
+    if (identity.role !== 'reviewer' || identity.can_review !== true) {
+      lock('Use your reviewer token to open this queue.'); return;
+    }
+    byId('workspace').inert = false;
+    await loadQueue();
+  } catch (error) {
+    if (error.name !== 'AbortError' && !signal.aborted) lock('Could not verify your token. ' + error.message);
+  }
+});
+byId('refresh').addEventListener('click',() => {message.textContent = ''; loadQueue();});
+byId('more').addEventListener('click',() => loadQueue(true));
+byId('lock').addEventListener('click',() => lock());
+</script>
+</body>
+</html>
