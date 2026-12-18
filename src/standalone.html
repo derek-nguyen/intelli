@@ -9,19 +9,7 @@
 <p id="local-save-error" role="alert" hidden>Your browser could not save these changes on this device. Export the research brief to keep a copy.</p>
 
 <script>
-(() => {
-  const key = 'filing-desk:workspace:v2';
-  let widgetState = null;
-  try { widgetState = JSON.parse(localStorage.getItem(key)); } catch {}
-  window.openai = {
-    widgetState,
-    async setWidgetState(next) {
-      this.widgetState = next;
-      try { localStorage.setItem(key, JSON.stringify(next)); }
-      catch (err) { document.getElementById('local-save-error').hidden = false; throw err; }
-    }
-  };
-})();
+/* STORAGE */
 </script>
 <!-- APP -->
 </body></html>

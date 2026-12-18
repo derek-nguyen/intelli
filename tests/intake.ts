@@ -1,8 +1,11 @@
-const assert = require('node:assert/strict');
-const vm = require('node:vm');
-const fs = require('node:fs');
-const ctx = vm.createContext({URL,TextEncoder});
-vm.runInContext(fs.readFileSync(require.resolve('../src/intake.js'),'utf8'),ctx);
+import assert from 'node:assert/strict';
+import * as ctx from '../src/intake.ts';
+
+function successful(result: ctx.ScanResult) {
+  assert.ok(result.candidates, result.error);
+  return result;
+}
+
 const doc = 'https://www.sec.gov/Archives/edgar/data/123/000000012326000001/test-report.htm';
 const later = doc.replace('26000001','26000002');
 const period = '2026-06-30';
@@ -16,21 +19,27 @@ const claim='We received refunds for all tariff claims submitted during the prio
 const purchase='Management identified duplicate purchase orders across three suppliers.';
 const inventory='We reduced warehouse inventory by 12% after reviewing customer demand.';
 const ops=[promo,freight,region,claim,purchase,inventory];
-const scan=(fields,clips=[],opts={})=>ctx.intakeScanFields(fields,clips,opts);
-const keep=(record,clips=[])=>ctx.intakeKeep(record,clips);
-const one=(text,overrides={})=>scan({...f,text,...overrides}).candidates[0];
+const scan = (fields: typeof f, clips: ctx.Clip[] = [], opts = {}) =>
+  successful(ctx.intakeScanFields(fields, clips, opts));
+function keep(record: ctx.Clip, clips: ctx.Clip[] = []) {
+  const kept = ctx.intakeKeep(record, clips);
+  assert.ok(kept.clips, kept.error);
+  return kept;
+}
+const one=(text: string,overrides={})=>scan({...f,text,...overrides}).candidates[0];
 assert.equal(ctx.intakeFormHTML().includes('data-intake-output'),true);
 const testDoc = ctx.intakeSECLink(doc);
+assert.ok(testDoc);
 assert.equal(testDoc.cik,'123'); assert.equal(testDoc.accession,'0000000123-26-000001');
-for(const url of [doc+'#foo',doc+'?utm_source=test',doc.replace('www.sec.gov','sec.gov'),doc.replace('/123/','/0000000123/'),'https://www.sec.gov/ix?doc='+encodeURIComponent(new URL(doc).pathname)]) assert.equal(ctx.intakeSECLink(url).url,doc);
+for(const url of [doc+'#foo',doc+'?utm_source=test',doc.replace('www.sec.gov','sec.gov'),doc.replace('/123/','/0000000123/'),'https://www.sec.gov/ix?doc='+encodeURIComponent(new URL(doc).pathname)]) assert.equal(ctx.intakeSECLink(url)?.url,doc);
 for(const url of ['http://sec.gov/abc','javascript:1',doc.replace('www.sec.gov','sec.gov@other.tld'),doc.replace('www.sec.gov','other.tld@www.sec.gov'),doc.replace('www.sec.gov','www-sec.gov'),'https://www.sec.gov/ix?doc=https://other.tld/file.htm',doc.replace('test-report.htm','test-index.htm'),doc.replace('test-report.htm','not_a_filing'),doc.replace('test-report.htm','%250aevil.htm'),doc.replace('https:','ftp:')]) assert.equal(ctx.intakeSECLink(url),null,url);
-assert.equal(ctx.intakeSECLink('https://www.sec.gov/Archives/edgar/data/123/0000000123-26-000001.txt').accession,testDoc.accession);
+assert.equal(ctx.intakeSECLink('https://www.sec.gov/Archives/edgar/data/123/0000000123-26-000001.txt')?.accession,testDoc.accession);
 assert.equal(ctx.intakePeriod('2025-02-30'),''); assert.equal(ctx.intakePeriod('2024-02-29'),'2024-02-29');
 assert.equal(ctx.intakePeriod('2025-q1'),'Q1 2025'); assert.equal(ctx.intakePeriod('2025'),'FY 2025');
-assert.ok(scan({...f,ticker:'<x>',text:promo}).error);
-assert.ok(scan({...f,period:'<x>',text:promo}).error);
-assert.ok(scan({...f,text:''}).error);
-assert.ok(scan({...f,text:promo.repeat(80)+'x'.repeat(24000)}).error);
+assert.ok(ctx.intakeScanFields({...f,ticker:'<x>',text:promo}).error);
+assert.ok(ctx.intakeScanFields({...f,period:'<x>',text:promo}).error);
+assert.ok(ctx.intakeScanFields({...f,text:''}).error);
+assert.ok(ctx.intakeScanFields({...f,text:promo.repeat(80)+'x'.repeat(24000)}).error);
 assert.equal(scan({...f,text:risk}).candidates.length,0);
 assert.equal(scan({...f,text:generic}).candidates.length,0);
 for(const txt of ops) assert.equal(one(txt)?.quote,txt);
@@ -55,9 +64,9 @@ assert.equal(keep(laterQuote,saved.clips).clips.length,2);
 assert.match(ctx.intakeResultsHTML(scan({...f,text:promo,url:later,period:'2026-09-30'}),saved.clips),/Compare events and reporting periods/);
 const dupsWithin=scan({...f,text:[promo,'We reconciled retailer promotion charges to each signed agreement during month-end close.'].join('\n\n')});
 assert.match(ctx.intakeResultsHTML(dupsWithin),/earlier candidate concerns the same workflow/);
-let clips=[];
+let clips: ctx.Clip[]=[];
 for(const text of ops){const added=keep(one(text),clips);assert.ifError(added.error);clips=added.clips;}
-assert.equal(clips.length,6);assert.match(keep(laterQuote,clips).error,/Six excerpts/);
+assert.equal(clips.length,6);assert.match(ctx.intakeKeep(laterQuote,clips).error!,/Six excerpts/);
 assert.equal(ctx.intakeRestore(clips).length,6);
 const info=ctx.intakeRestoreInfo([...clips,{...first,id:'spoof'}]);
 assert.equal(info.clips.length,6);assert.equal(info.dropped,1);
@@ -71,29 +80,29 @@ assert.match(ctx.intakeResultsHTML(injected),/&lt;img/);assert.ok(!ctx.intakeRes
 assert.ok(!ctx.intakeFormHTML({text:'</textarea><script>alert(1)</script>'}).includes('<script>'));
 const pkt=ctx.intakePacket(first);assert.equal(pkt.sourceFacts[0].statement,promo);assert.equal(pkt.sourceFacts[0].accession,testDoc.accession);
 assert.ok(ctx.intakeFinding(first).test.length);
-const formFields={...f,text:promo};const domForm={elements:{namedItem:key=>({value:formFields[key]})}};
-assert.equal(ctx.intakeSubmit(domForm,[]).candidates[0].id,first.id);
+const formFields={...f,text:promo};const domForm={elements:{namedItem:(key: string)=>({value:formFields[key as keyof typeof formFields]})}};
+assert.equal(successful(ctx.intakeSubmit(domForm,[])).candidates[0].id,first.id);
 const bundle={...f,text:(generic+'\n\n').repeat(9500)+promo+'\n\n'+claim+'\n\n'+promo,form:'10-Q',filed:'2026-08-11'};
-const began=Date.now(), docResult=ctx.intakeDocument(bundle,[]);
+const began=Date.now(), docResult=successful(ctx.intakeDocument(bundle,[]));
 assert.equal(docResult.reviewed,9503);assert.equal(docResult.candidates.length,2);assert.equal(docResult.repeated,1);
 const bundleClip=docResult.candidates[0];assert.equal(bundleClip.origin,'bundle');assert.equal(bundleClip.form,'10-Q');assert.equal(bundleClip.filed,'2026-08-11');
 assert.match(ctx.intakeFinding(bundleClip).lead,/loaded SEC source bundle/);
 assert.match(ctx.intakePacket(bundleClip).sourceFacts[0].period,/period in source bundle/);assert.equal(ctx.intakePacket(bundleClip).sourceFacts[0].filed,'2026-08-11');
 assert.equal(ctx.intakeRestore([bundleClip])[0].origin,'bundle');
 assert.equal(keep(bundleClip,saved.clips).existing,true);
-assert.equal(ctx.intakeDocument({...f,text:'x'.repeat(12005)+'. '+freight}).skippedBlocks,1);
-const huge=ctx.intakeDocument({...f,text:'x'.repeat(910000)+'. '+freight+' '+promo});
+assert.equal(successful(ctx.intakeDocument({...f,text:'x'.repeat(12005)+'. '+freight})).skippedBlocks,1);
+const huge=successful(ctx.intakeDocument({...f,text:'x'.repeat(910000)+'. '+freight+' '+promo}));
 assert.equal(huge.skippedBlocks,1);assert.equal(huge.reviewed,2);assert.equal(huge.candidates.length,2);
 assert.match(ctx.intakeResultsHTML(huge),/could not be checked/);
 assert.equal(ctx.intakeDocument({...f,text:'🙂'.repeat(1000001)}).candidates,undefined);
-assert.equal(ctx.intakeDocument({...f,text:'🙂'.repeat(1000000)}).skippedBlocks,1);
+assert.equal(successful(ctx.intakeDocument({...f,text:'🙂'.repeat(1000000)})).skippedBlocks,1);
 const unique = Array.from({length:32},(_,i)=>'We reconciled retailer promotion invoices against '+(i+1)+' different agreements after the quarter closed.');
-const many=ctx.intakeDocument({...f,text:unique.join('\n\n')});
+const many=successful(ctx.intakeDocument({...f,text:unique.join('\n\n')}));
 assert.equal(many.qualifying,32);assert.equal(many.candidates.length,20);
-const oneLine=ctx.intakeDocument({...f,text:(generic+' ').repeat(10500)+freight+' '+promo});
+const oneLine=successful(ctx.intakeDocument({...f,text:(generic+' ').repeat(10500)+freight+' '+promo}));
 assert.equal(oneLine.skippedBlocks,0);assert.equal(oneLine.reviewed,10502);assert.equal(oneLine.qualifying,2);
 const annual='Shipping and handling costs were $17,424, $13,100 and $13,261 for the years ended December 31, 2025, 2024, and 2023, respectively.';
-const annualResult=ctx.intakeDocument({...f,text:freight+' '+annual});
+const annualResult=successful(ctx.intakeDocument({...f,text:freight+' '+annual}));
 assert.equal(annualResult.candidates[0].quote,annual);
 assert.equal(ctx.intakeFinding(annualResult.candidates[0]).name,'Freight and shipping');
 assert.equal(scan({...f,text:'Shipping and handling costs were significant during the year.'}).qualifying,0);

@@ -1,4 +1,12 @@
-# Intelli · Filing desk
+# Intelli
+
+Open [Today](today.html) in your browser for the offline Daily Briefing. It shows ranked sample priorities and upcoming events for your local day. The refresh times describe the sample generated when the page opened. No accounts are connected.
+
+Choose **Decision review** and switch between Jan 5, 7 and 9 to follow a fictional studio from idea to outcome. Expand each option to compare risk, time and missing evidence. See the [data model walkthrough](ontology/README.md) for source references, calculations and offline checks.
+
+Choose **SEC Filing Analysis** to resume your shortlist in the same browser at the original file location.
+
+## SEC Filing Analysis
 
 Filing desk turns operating problems disclosed in SEC filings into source-linked business hypotheses you can compare and test with buyers. Download or clone this repository, then open [filing-desk.html](filing-desk.html) in a browser. The desk works offline. Your shortlist, linked ideas, source checks, excerpts and ownership scenarios stay in that browser. To keep a portable copy of a finding, choose **Export brief → Download .md**.
 
@@ -41,21 +49,30 @@ The published catalog contains a dated snapshot of idea metadata. The source-not
 
 ## Development
 
+Use [Intelli’s design system](DESIGN.md) for new screens. Open the [interactive guide](design/system.html) locally to inspect colors and typography, try the calendar states and reuse the component HTML. The guide, app and Storybook share [one stylesheet](src/design-system.css).
+
 For feature planning, see the [OpenSpec workflow](AGENTS.md). OpenSpec is a development tool. The offline desk still runs directly in a browser.
 
-The editable interface is in [src](src/). Rebuild the standalone page and run the offline regression checks from the repository root.
-
-```sh
-python3 scripts/build.py
-python3 -m unittest -v test_filing_fetch
-node tests/intake.cjs
-node tests/ownership.cjs
-```
-
-The browser suite exercises the standalone page at desktop and phone widths, including reload and Markdown download. Install its development dependency and Chromium before running it. You can also set `CHROMIUM_PATH` to an existing Chromium executable.
+The editable interface is in [src](src/). Use Node.js 22.20+ and Python 3.9+. Rebuild the standalone pages and run the offline regression checks from the repository root.
 
 ```sh
 npm ci
+npm run build
+node tests/ontology.ts
+python3 -m unittest -v test_filing_fetch
+node tests/intake.ts
+node tests/ownership.ts
+```
+
+Write application code, Node scripts, and tests in strict TypeScript. Use `.tsx` for [React components and stories](src/ui/) and `.ts` for other modules. Node runs the scripts and tests directly. Run `npm run typecheck` to check them without rebuilding.
+
+`npm run build` checks types, then Vite compiles each browser entry point to JavaScript. The Python builder embeds each bundle in the generated HTML so the pages open directly from disk. SEC Filing Analysis keeps its standalone and embedded builds. Edit the [guide template](src/guide.html) and [guide behavior](src/guide.ts) to update the offline design guide.
+
+Run `npm run storybook` and open [local Storybook](http://127.0.0.1:6006). **Foundations** shows the design guide, **Components** isolates agenda states and the decision panel, and **Workspaces** shows the complete screens. Under **Daily Briefing**, use Controls to change calendar and priority states independently. In these previews, workspace links log their destination in Actions. Open the standalone pages to navigate between them. All examples use synthetic data. Run `npm run build-storybook` for a static catalog under `dist/storybook/`. Serve that directory over HTTP. It stays outside the hosted sample.
+
+The browser suite builds the catalog and exercises the React stories and standalone pages at desktop and phone widths, including keyboard navigation, reload and Markdown download. Install its development dependency and Chromium before running it. You can also set `CHROMIUM_PATH` to an existing Chromium executable.
+
+```sh
 npx playwright-core install chromium
 npm run test:browser
 ```
@@ -63,3 +80,7 @@ npm run test:browser
 ## Design history
 
 The [original filing desk](design/prototypes/filing-desk.html) and [inbox prototype](design/prototypes/filing-inbox.html) preserve the two earlier interface sketches. They are HTML fragments for an interactive preview. The standalone app at the repository root contains the current features. [Before-and-after comparison](design/inbox-comparison.png) · [Linear inbox reference on Mobbin](https://mobbin.com/screens/beb9d6b3-ec34-46d7-9332-320fcb32a338)
+
+## Private sample
+
+Run `python3 scripts/build.py --hosted --version preview` after installing development dependencies to build only the sample files in `dist/hosted/`. Open `dist/hosted/index.html` for a local preview. The hosted catalog uses fictional records. Local files and HTTPS addresses have separate browser storage. See the [release runbook](deploy/README.md) for Docker checks, private access and rollback.

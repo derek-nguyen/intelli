@@ -1,4 +1,4 @@
-# Today briefing
+# Today · Daily Briefing
 
 ## Purpose
 
@@ -29,9 +29,9 @@ Each section SHALL identify its source and display its last refresh time when av
 - **WHEN** priorities were last refreshed before the current local day
 - **THEN** the priorities section shows an outdated warning and the last refresh time without presenting those items as current
 
-### Requirement: Preserve access to Filing Desk
-Today SHALL provide a keyboard-accessible link to the existing standalone Filing Desk and preserve its saved workspace.
+### Requirement: Preserve access to SEC Filing Analysis
+Today SHALL provide a keyboard-accessible link labeled “SEC Filing Analysis” to the existing standalone tool and preserve its saved workspace.
 
 #### Scenario: Resume research
-- **WHEN** the user has a saved shortlist and follows the Filing Desk link from Today
-- **THEN** the existing desk opens with the same shortlist and its direct entry point still works
+- **WHEN** the user has a saved shortlist and follows the SEC Filing Analysis link from Today
+- **THEN** the tool opens with the same shortlist and its direct entry point still works

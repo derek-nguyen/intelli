@@ -1,3 +1,26 @@
+import type { Finding, Packet } from './filing.ts';
+
+type SourceFields = { origin?: 'bundle'; form?: string; filed?: string };
+export type Clip = SourceFields & {
+  id: string;
+  ticker: string;
+  company: string;
+  section: string;
+  period: string;
+  url: string;
+  quote: string;
+};
+type Fields = Record<string, unknown>;
+export type ScanResult = {
+  candidates: Clip[];
+  reviewed: number;
+  qualifying: number;
+  repeated: number;
+  overlong: number;
+  skippedBlocks: number;
+  error?: never;
+} | { error: string; candidates?: never };
+
 // Local triage of user-supplied public filing text. No network calls.
 const intakeLimits = { text: 24000, documentText: 200000, passage: 650, preview: 5, documentPreview: 20, records: 6, bytes: 6500 };
 const intakeWorkflows = [
@@ -25,7 +48,7 @@ const intakeWorkflows = [
 ];
 const intakeSpeculative = /\b(?:may|might|could|would|will|if|expects?|expected to|anticipate[ds]?|intends?|plans? to|potential(?:ly)?|risks? (?:of|that|associated)|is subject to|forward.looking|can result in)\b/i;
 const intakeObserved = /\b(?:we|our|the company|customers?|suppliers?|retailers?|distributors?|management|auditor|accounts?|during|in (?:19|20)\d{2})\b|\b\d+(?:\.\d+)?\s*%|[$€£]\s*\d|\b(?:received|reported|reconciled|incurred|submitted|rose|fell|grew|was|were|had|paid|lost|resulted|resolved|recorded|reduced|increased|decreased|compared|processed|issued|discarded|changed|identified|tested|due to)\b/i;
-function intakeAssessment(passage) {
+function intakeAssessment(passage: string) {
   // Keep actual clauses even when a later clause describes a future risk.
   const clauses = passage.split(/;|(?:,\s*|\s+)(?:but|although|however|whereas|and (?=(?:we |the company )?(?:may|might|could|will|expect)))\s+/i);
   for (const clause of clauses) {
@@ -47,10 +70,10 @@ function intakeAssessment(passage) {
   }
   return null;
 }
-function intakeEscape(value) {
-  return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+function intakeEscape(value: unknown) {
+  return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]!);
 }
-function intakeSECLink(input) {
+export function intakeSECLink(input: unknown) {
   if (typeof input !== 'string' || input.length > 600 || /[\\\u0000-\u0020]/.test(input.trim())) return null;
   let url;
   try {url = new URL(input.trim());} catch {return null;}
@@ -64,14 +87,14 @@ function intakeSECLink(input) {
   const submission = /^\/Archives\/edgar\/data\/(\d{1,10})\/(\d{10}-\d{2}-\d{6})\.txt$/i.exec(path);
   if (!document && !submission) return null;
   if (document && /-index\.html?$/i.test(document[3])) return null;
-  const match = document || submission;
+  const match = document || submission!;
   const cik = match[1].replace(/^0+(?=\d)/,'');
   const digits = match[2].replace(/-/g,'');
   const accession = digits.slice(0,10)+'-'+digits.slice(10,12)+'-'+digits.slice(12);
   const base = 'https://www.sec.gov/Archives/edgar/data/'+cik+'/';
   return {cik, accession, url:document ? base+digits+'/'+document[3] : base+accession+'.txt'};
 }
-function intakePeriod(input) {
+export function intakePeriod(input: unknown) {
   if (typeof input !== 'string') return '';
   const text = input.trim().toUpperCase();
   const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
@@ -86,10 +109,10 @@ function intakePeriod(input) {
   const reverseQuarter = /^((?:19|20)\d{2})[ -]*Q([1-4])$/.exec(text);
   return reverseQuarter ? 'Q'+reverseQuarter[2]+' '+reverseQuarter[1] : '';
 }
-function intakeTextKey(passage) {
+function intakeTextKey(passage: string) {
   return passage.trim().replace(/\s+/g, ' ').toLowerCase();
 }
-function intakeIdentity(doc, quote) {
+function intakeIdentity(doc: {cik: string; accession: string}, quote: string) {
   const key = doc.cik + '/' + doc.accession + '\n' + intakeTextKey(quote);
   // Two 32-bit accumulators keep stable IDs compact. Equality also checks the actual filing and passage.
   let first = 2166136261, second = 5381;
@@ -100,19 +123,19 @@ function intakeIdentity(doc, quote) {
   }
   return 'clip-' + (first >>> 0).toString(36) + '-' + second.toString(36);
 }
-function intakePlain(value, limit) {
+function intakePlain(value: unknown, limit: number) {
   return typeof value === 'string' && value.length <= limit && !/[\u0000-\u001f\u007f]/.test(value) ? value.trim() : null;
 }
-function intakeSourceFields(value, bundle) {
+function intakeSourceFields(value: Fields, bundle: boolean): SourceFields {
   if (!bundle) return {};
-  const fields = {origin:'bundle'};
+  const fields: SourceFields = {origin:'bundle'};
   const form = intakePlain(value.form,12)?.toUpperCase();
   const filed = intakePeriod(value.filed);
   if (form && /^(?:10-K|10-Q|8-K|20-F|40-F|6-K)(?:\/A)?$/.test(form)) fields.form=form;
   if (filed && /^\d{4}-\d{2}-\d{2}$/.test(filed)) fields.filed=filed;
   return fields;
 }
-function intakeNormalize(value) {
+function intakeNormalize(value: Fields): Clip | null {
   if (!value || typeof value !== 'object') return null;
   const ticker = intakePlain(value.ticker,12)?.toUpperCase();
   const company = intakePlain(value.company ?? '',90);
@@ -125,17 +148,17 @@ function intakeNormalize(value) {
   if (quote.length < 30 || quote.length > intakeLimits.passage || !intakeAssessment(quote)) return null;
   return {id:intakeIdentity(doc, quote), ticker, company, period, url:doc.url, section, quote,...intakeSourceFields(value,value.origin==='bundle')};
 }
-function intakeSamePassage(a, b) {
+function intakeSamePassage(a: Clip, b: Clip) {
   const aDoc = intakeSECLink(a.url), bDoc = intakeSECLink(b.url);
   return !!aDoc && !!bDoc && aDoc.cik===bDoc.cik && aDoc.accession===bDoc.accession && intakeTextKey(a.quote)===intakeTextKey(b.quote);
 }
-function intakeRelated(candidate, clips) {
+function intakeRelated(candidate: Clip, clips: Clip[]) {
   const doc = intakeSECLink(candidate.url);
   const topic = intakeAssessment(candidate.quote)?.workflow.topic;
   if (!doc || !topic) return [];
   return clips.filter(clip => !intakeSamePassage(clip,candidate) && intakeSECLink(clip.url)?.cik===doc.cik && intakeAssessment(clip.quote)?.workflow.topic===topic);
 }
-function intakeKeep(candidate, clips) {
+export function intakeKeep(candidate: Fields, clips: Clip[]) {
   const clip = intakeNormalize(candidate);
   if (!clip || (candidate.id && candidate.id !== clip.id)) return {error:'This excerpt is invalid. Preview the public passage again.'};
   if (!Array.isArray(clips)) return {error:'The saved excerpt list could not be read.'};
@@ -149,20 +172,20 @@ function intakeKeep(candidate, clips) {
   }
   return {clips:next,id:clip.id,existing:false};
 }
-function intakeRestoreInfo(raw) {
-  let clips = [], dropped = 0;
+export function intakeRestoreInfo(raw: unknown) {
+  let clips: Clip[] = [], dropped = 0;
   if (!Array.isArray(raw)) return {clips,dropped:raw == null ? 0 : 1};
   const maxRead = 30;
   for (const value of raw.slice(0,maxRead)) {
     const kept = intakeKeep(value,clips);
-    if (kept.error || kept.existing) dropped++;
+    if ('error' in kept || kept.existing) dropped++;
     else clips=kept.clips;
   }
   return {clips,dropped:dropped+Math.max(0,raw.length-maxRead)};
 }
-function intakeRestore(raw) {return intakeRestoreInfo(raw).clips;}
+export function intakeRestore(raw: unknown) {return intakeRestoreInfo(raw).clips;}
 // Split oversized paragraphs at sentence boundaries. A single unsplittable run is omitted and counted.
-function* intakeChunks(text, coverage) {
+function* intakeChunks(text: string, coverage: {skippedBlocks: number}) {
   const windowSize = 12000;
   for (const block of text.split(/\r?\n[ \t]*\r?\n/)) {
     if (block.length<=windowSize) {if (block.trim()) yield block;continue;}
@@ -181,8 +204,8 @@ function* intakeChunks(text, coverage) {
     if (priorEnd>start) yield block.slice(start,priorEnd);
   }
 }
-function intakeFormHTML(draft={}) {
-  const field = (name,label,example,max,required=false,type='text') =>
+export function intakeFormHTML(draft: Fields = {}) {
+  const field = (name: string, label: string, example: string, max: number,required=false,type='text') =>
     '<label>'+intakeEscape(label)+'<input name="'+name+'" type="'+type+'" maxlength="'+max+'" placeholder="'+intakeEscape(example)+
     '" value="'+intakeEscape(draft[name])+'"'+(required?' required':'')+'></label>';
   return '<div class="fd-intake"><h2>Review a filing excerpt</h2><p class="intake-note">Paste a public SEC passage. The scanner checks your text locally. Open the filing to verify the source.</p>'+
@@ -194,20 +217,23 @@ function intakeFormHTML(draft={}) {
     '<p class="intake-note">Up to 24,000 characters per review. Keep up to six short excerpts.</p><button class="intake-primary" type="submit">Find operating passages</button></form>'+
     '<div data-intake-output></div></div>';
 }
-function intakeSubmit(form,clips=[]) {
-  const fields = {};
-  for (const name of ['ticker','period','company','section','url','text']) fields[name]=form?.elements?.namedItem(name)?.value;
+export function intakeSubmit(form: {elements: {namedItem(name: string): Element | {value: string} | null}}, clips: Clip[] = []) {
+  const fields: Fields = {};
+  for (const name of ['ticker','period','company','section','url','text']) {
+    const field = form.elements.namedItem(name);
+    if (field && 'value' in field) fields[name] = field.value;
+  }
   return intakeScanFields(fields,clips);
 }
-function intakeScanFields(fields,clips=[],options={}) {
+export function intakeScanFields(fields: Fields, clips: Clip[] = [], options: {document?: boolean} = {}) {
   return intakeAnalyze(fields, options.document===true ? intakeLimits.documentText : intakeLimits.text,
     options.document===true ? intakeLimits.documentPreview : intakeLimits.preview,false);
 }
-function intakeDocument(fields,clips=[]) {
+export function intakeDocument(fields: Fields, clips: Clip[] = []) {
   return intakeAnalyze(fields,1000000,intakeLimits.documentPreview,true);
 }
-function intakeAnalyze(fields,maxCharacters,previewCount,bundle) {
-  const value = name => typeof fields?.[name]==='string' ? fields[name].trim() : '';
+function intakeAnalyze(fields: Fields, maxCharacters: number, previewCount: number, bundle: boolean): ScanResult {
+  const value = (name: string) => typeof fields?.[name]==='string' ? fields[name].trim() : '';
   const ticker = intakePlain(value('ticker'),12)?.toUpperCase();
   if (!ticker || !/^[A-Z0-9]+(?:[.-][A-Z0-9]+)?$/.test(ticker)) return {error:'Enter a ticker using up to 12 letters, numbers, a period or a hyphen.'};
   const company = intakePlain(value('company'),90), section = intakePlain(value('section'),120);
@@ -249,9 +275,9 @@ function intakeAnalyze(fields,maxCharacters,previewCount,bundle) {
   scored.sort((a,b)=>b.score-a.score);
   return {candidates:scored.slice(0,previewCount).map(row=>row.candidate),reviewed,qualifying:scored.length,repeated,overlong,skippedBlocks:coverage.skippedBlocks};
 }
-function intakeResultsHTML(result, clips=[]) {
+export function intakeResultsHTML(result: ScanResult, clips: Clip[] = []) {
   if (!result) return '';
-  if (result.error) return '<p class="intake-error" role="alert">'+intakeEscape(result.error)+'</p>';
+  if (!result.candidates) return '<p class="intake-error" role="alert">'+intakeEscape(result.error)+'</p>';
   const candidates = result.candidates || [];
   const n = result.reviewed, total = result.qualifying || 0;
   const summary = n+' '+(n===1?'passage':'passages')+' checked · '+total+' '+(total===1?'candidate':'candidates');
@@ -270,15 +296,15 @@ function intakeResultsHTML(result, clips=[]) {
     const related = peers.length ? '<p class="intake-note">Same issuer and workflow as a saved excerpt. Compare events and reporting periods before counting them separately. '+
       '<button type="button" class="intake-inline" data-open-clip="'+intakeEscape(peers[0].id)+'">Review '+intakeEscape(peers[0].period)+'</button></p>' :
       (previewPeer ? '<p class="intake-note">An earlier candidate concerns the same workflow. Check whether both describe one event.</p>' : '');
-    return '<article class="intake-candidate"><h3>'+intakeEscape(intakeAssessment(candidate.quote).workflow.topic)+'</h3>'+
+    return '<article class="intake-candidate"><h3>'+intakeEscape(intakeAssessment(candidate.quote)!.workflow.topic)+'</h3>'+
       '<p class="intake-info">'+intakeEscape(candidate.ticker)+' · '+intakeEscape(candidate.period)+'</p>'+
       '<blockquote>'+intakeEscape(candidate.quote)+'</blockquote><p><a href="'+intakeEscape(candidate.url)+'" rel="noopener noreferrer" target="_blank">Check SEC filing ↗</a></p>'+related+lookup+'</article>';
   }).join('');
   return '<section class="fd-intake intake-preview" aria-label="Passage preview"><h2>Review passages</h2><p class="intake-info" role="status">'+intakeEscape(summary)+'</p>'+
     notes.map(note=>'<p class="intake-note">'+intakeEscape(note)+'</p>').join('')+cards+'</section>';
 }
-function intakeFinding(clip) {
-  const workflow = intakeAssessment(clip.quote).workflow;
+export function intakeFinding(clip: Clip): Finding {
+  const workflow = intakeAssessment(clip.quote)!.workflow;
   return {id:clip.id, name:workflow.topic, title:workflow.topic+' at '+(clip.company||clip.ticker),
     meta:'Filing intake · '+workflow.topic,tag:'Check source',tone:'check',
     lead:(clip.origin==='bundle'?'A passage from the loaded SEC source bundle mentions ':'A pasted filing passage mentions ')+workflow.topic.toLowerCase()+'. Verify the original section and period before evaluating a business idea.',
@@ -289,12 +315,12 @@ function intakeFinding(clip) {
     fit:[['Ownership fit','Reachable buyers, achievable price, delivery effort and after-tax profitability remain unknown for this excerpt.']],
     related:''};
 }
-function intakeMeta(clip) {
+export function intakeMeta(clip: Clip) {
   return {scanId:'manual',scanLabel:'Your filings',company:clip.company||clip.ticker,ticker:clip.ticker,code:clip.ticker+'-'+clip.id.split('-')[1].slice(0,5).toUpperCase(),initials:clip.ticker.slice(0,2)};
 }
-function intakePacket(clip) {
+export function intakePacket(clip: Clip): Packet {
   const doc = intakeSECLink(clip.url);
-  const workflow = intakeAssessment(clip.quote).workflow;
+  const workflow = intakeAssessment(clip.quote)!.workflow;
   const bundle = clip.origin==='bundle';
   return {decision:'Verify the source and identify a buyer before advancing.',
     unknown:'Does this passage describe recurring unresolved work for an identifiable buyer with a budget?',
@@ -303,6 +329,6 @@ function intakePacket(clip) {
     growth:'Buyer access, self-serve adoption, partner introductions and paid demand remain untested.',
     sourceFacts:[{label:clip.ticker+' · '+(clip.form||'SEC filing'),group:clip.company||clip.ticker,url:clip.url,period:(bundle?'Reporting period in source bundle: ':'User-supplied period: ')+clip.period,
       ...(bundle && clip.filed ? {filed:clip.filed} : {}),
-      accession:doc.accession,section:clip.section||'Section not supplied',statement:clip.quote,
+      accession:doc!.accession,section:clip.section||'Section not supplied',statement:clip.quote,
       independence:(bundle?'Exact text from a loaded SEC source bundle. The browser did not independently verify the file.':'Exact text supplied by the reviewer. The browser did not fetch or verify the filing.')+' One source cannot establish independent buyer demand.'}]};
 }

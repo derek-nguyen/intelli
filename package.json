@@ -1,11 +1,28 @@
 {
   "name": "intelli-filing-desk",
   "private": true,
+  "type": "module",
   "scripts": {
-    "test:browser": "node --test tests/browser.mjs"
+    "test:browser": "npm run build-storybook && node --test tests/browser.ts tests/today.ts tests/storybook.ts",
+    "storybook": "storybook dev --host 127.0.0.1 --port 6006 --disable-telemetry",
+    "build-storybook": "storybook build --output-dir dist/storybook --disable-telemetry",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && python3 scripts/build.py"
   },
   "devDependencies": {
     "@fission-ai/openspec": "2.4.1",
-    "playwright-core": "1.66.0"
+    "@storybook/react-vite": "11.0.7",
+    "@types/node": "22.20.8",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "playwright-core": "1.66.0",
+    "storybook": "11.0.7",
+    "typescript": "6.0.3",
+    "vite": "8.4.4",
+    "yaml": "2.9.1"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   }
 }

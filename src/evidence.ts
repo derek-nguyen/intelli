@@ -1,4 +1,7 @@
-const extraSources = {
+import { sources } from './beverage.ts';
+import type { Finding, SourceFact, Packet } from './filing.ts';
+
+const extraSources: typeof sources = {
   msm25: ['MSC Industrial Direct · FY2025 10-K', 'https://www.sec.gov/Archives/edgar/data/1003078/000100307825000123/msm-20250830.htm'],
   msm26: ['MSC Industrial Direct · FY2026 10-K', 'https://www.sec.gov/Archives/edgar/data/1003078/000100307826000110/msm-20260829.htm'],
   fast25: ['Fastenal · FY2025 10-K', 'https://www.sec.gov/Archives/edgar/data/815556/000081555626000009/fast-20251231.htm'],
@@ -8,12 +11,12 @@ const extraSources = {
 };
 Object.assign(sources, extraSources);
 
-const scanFilingKeys = {
+export const scanFilingKeys: Record<string, string[]> = {
   beverage: ['annual', 'quarter', 'zevia'],
   industrial: ['msm25', 'msm26', 'fast25', 'gww25']
 };
 
-const extraFindings = [{
+export const extraFindings: Finding[] = [{
   id: 'price-drift',
   name: 'Purchase-price drift',
   title: 'Fragmented purchases can hide price changes',
@@ -45,7 +48,7 @@ const filingCodes = new Map([
   ['promos', 'COCO-01'], ['region', 'COCO-02'], ['freight', 'COCO-03'], ['tariff', 'COCO-04'], ['price-drift', 'MSM-01']
 ]);
 
-function scanMeta(finding) {
+export function scanMeta(finding: Finding) {
   const id = finding && finding.id;
   const code = filingCodes.get(id);
   if (!code) return {scanId:'unassigned',scanLabel:'Unassigned scan',company:'Unknown issuer',ticker:'',code:'Unassigned',initials:'?'};
@@ -67,11 +70,11 @@ const filingProvenance = {
   precoro: {label:'Precoro product documentation',group:'Precoro',period:'Publication date unrecorded'}
 };
 
-function filingFact(sourceKey, section, statement, independence) {
+function filingFact(sourceKey: keyof typeof filingProvenance, section: string, statement: string, independence: string): SourceFact {
   return {...filingProvenance[sourceKey],url:sources[sourceKey][1],section,statement,independence};
 }
 
-const packetByFinding = new Map([
+const packetByFinding = new Map<string, Packet>([
   ['promos', {
     decision:'Investigate close effort with a food-brand controller.',
     unknown:'How much staff time and how many material exceptions remain after the brand uses its current promotion software?',
@@ -135,7 +138,7 @@ const packetByFinding = new Map([
   }]
 ]);
 
-function evidencePacket(finding) {
+export function evidencePacket(finding: Finding): Packet {
   return packetByFinding.get(finding && finding.id) || {
     decision:'Review the source before assessing this finding.',
     unknown:'A checked source and a buyer observation have not been supplied.',
@@ -145,13 +148,13 @@ function evidencePacket(finding) {
   };
 }
 
-function evidenceHTML(finding) {
+export function evidenceHTML(finding: Finding) {
   const packet = evidencePacket(finding);
-  const escape = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
-  const factsByPublisher = new Map();
+  const escape = (value: unknown) => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]!);
+  const factsByPublisher = new Map<string, SourceFact[]>();
   for (const fact of packet.sourceFacts) {
     if (!factsByPublisher.has(fact.group)) factsByPublisher.set(fact.group, []);
-    factsByPublisher.get(fact.group).push(fact);
+    factsByPublisher.get(fact.group)!.push(fact);
   }
   const groups = Array.from(factsByPublisher, ([publisher,facts]) => {
     const entries = facts.map(fact => {
