@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "prepare": "husky",
     "test:browser": "npm run build-storybook && node --test tests/browser.ts tests/today.ts tests/storybook.ts",
     "storybook": "storybook dev --host 127.0.0.1 --port 6006 --disable-telemetry",
     "build-storybook": "storybook build --output-dir dist/storybook --disable-telemetry",
@@ -10,11 +11,14 @@
     "build": "npm run typecheck && python3 scripts/build.py"
   },
   "devDependencies": {
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/types": "21.3.0",
     "@fission-ai/openspec": "2.4.1",
     "@storybook/react-vite": "11.0.7",
     "@types/node": "22.20.8",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "husky": "9.1.7",
     "playwright-core": "1.66.0",
     "storybook": "11.0.7",
     "typescript": "6.0.3",

@@ -55,6 +55,8 @@ For feature planning, see the [OpenSpec workflow](AGENTS.md). OpenSpec is a deve
 
 The editable interface is in [src](src/). Use Node.js 22.20+ and Python 3.9+. Rebuild the standalone pages and run the offline regression checks from the repository root.
 
+In a Git checkout, `npm ci` installs a Husky `commit-msg` hook that checks [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/) with commitlint. Use `feat(ui): add the daily briefing` for a feature or `fix: preserve the shortlist` for a fix. Custom types are allowed. Mark a breaking change with `!` before the colon or a `BREAKING CHANGE: <description>` footer. Leave a blank line before the body and footer block.
+
 ```sh
 npm ci
 npm run build
