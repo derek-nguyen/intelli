@@ -9,6 +9,11 @@ Let a reviewer measure progress toward a goal and decide whether to accept propo
 ### Requirement: Set and revisit a goal
 The Goals workspace SHALL load accepted records from the API and allow a reviewer to create a goal, set minimum, target and aspirational milestones and record progress with its period, unit, date and source.
 
+#### Scenario: Inspect an assistant's report
+- **WHEN** a reviewer opens Goals after an authorized assistant recorded progress
+- **THEN** the same observation ID, reporting client, date, source and value are available in history
+- **AND** the workspace distinguishes that report from verified income and pending proposals
+
 #### Scenario: Return in a new browser
 - **WHEN** a reviewer saves three milestones and a dated measurement and opens a fresh authenticated browser
 - **THEN** the workspace shows the same goal, source and measurement, with a separate gap for each tier
@@ -28,8 +33,9 @@ The Goals workspace SHALL load accepted records from the API and allow a reviewe
 The workspace SHALL show a pending proposal alongside the accepted value, its source or rationale and the available reviewer actions. It SHALL refresh accepted values after a decision and explain conflicts.
 
 #### Scenario: Review a target revision
-- **WHEN** the reviewer compares a proposed target with the accepted target and approves it
+- **WHEN** the reviewer compares an assistant’s proposed target with the accepted target and approves it
 - **THEN** the new target appears and the previous value and reason remain in history
+- **AND** the proposing client can read the verdict and resulting version under its current permissions
 
 #### Scenario: Another session changed the goal
 - **WHEN** a reviewer submits a stale decision
