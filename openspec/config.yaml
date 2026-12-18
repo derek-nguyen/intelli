@@ -1,33 +1,20 @@
 schema: spec-driven
 skillsScope: project
 
-# Project context (optional)
-# Add only constraints that should guide OpenSpec artifacts and workflows.
-# Include constraints an agent cannot infer by reading the code.
-# Keep general project documentation and discoverable codebase facts out.
-# Example:
-#   context: |
-#     Designs and tasks must cover Windows, macOS, and Linux
-#     Write all artifacts in Spanish
+context: |
+  Follow Intelli's change classification in AGENTS.md. Use OpenSpec for new,
+  changed or removed behavior that users or downstream systems rely on.
+  Every breaking change needs a specification. A fix that restores an existing
+  requirement needs a regression check and can keep the existing spec.
+  Use skip_specs only for work that leaves all requirements unchanged.
+  Keep examples synthetic and omit credentials and personal records.
 
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always state what is out of scope
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
-
-# Per-operation guidance (optional)
-# Add advisory guidance for how apply and archive work should be conducted.
-# This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing
+rules:
+  proposal:
+    - Identify the primary commit type and explain what users or downstream systems can do before and after the change.
+    - In Impact, identify affected consumers, APIs, stored data and access rules where relevant. State what is out of scope.
+    - Mark incompatible changes with **BREAKING** in What Changes. Describe who must migrate, how they can migrate and how to recover if rollout fails.
+  specs:
+    - Use ADDED, MODIFIED, REMOVED or RENAMED for each requirement delta. Reserve RENAMED for changes to the name alone.
+  tasks:
+    - Include a verification step for each changed behavior and cover migration and recovery for breaking changes.

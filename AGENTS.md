@@ -2,12 +2,51 @@
 
 Use the project-local [OpenSpec skills](.agents/skills/openspec/SKILL.md) for feature work. Start from the repository root with Node.js 22.20+ and run `npm ci` on a fresh checkout. Use `npx --no-install openspec` wherever a skill says `openspec`, or add `$PWD/node_modules/.bin` to the current shell's PATH. No global install or repeat initialization is needed.
 
-- Check `npx --no-install openspec list` for work in progress. Read the relevant change and existing specifications before editing.
-- Use `$openspec-propose` for a new feature. Keep proposed behavior under `openspec/changes/` until implemented. Use synthetic examples and keep credentials and personal records out of specs.
+## Classifying changes
+
+Use OpenSpec when a change adds, modifies or removes behavior that users or downstream systems rely on. This includes API contracts, access rules, data compatibility, promised performance and user workflows. Every breaking change requires OpenSpec, regardless of commit type.
+
+Choose the commit type by intent. A single OpenSpec change can include several types of commits.
+
+| Type | Use for | OpenSpec |
+| --- | --- | --- |
+| `feat` | New capability or enhancement | Required |
+| `fix` | Restoring the behavior an existing requirement promises | No new proposal if the requirement stays the same |
+| `refactor` | Internal restructuring or language migration | Only if a contract changes |
+| `perf` | Performance improvement | Only if a requirement changes |
+| `style` | Visual polish or formatting | Only if interactions or other promised behavior change |
+| `docs` | Documentation only | No |
+| `test` | Test coverage and fixtures only | No |
+| `build` | Dependencies or build tooling | Only if a contract changes |
+| `ci` | Continuous integration or delivery automation | Only if a contract changes |
+| `chore` | Developer tooling and routine maintenance | Only if a contract changes |
+
+For example, restoring a saved shortlist after reload is a `fix`. Adding cross-device shortlist sync is a `feat`. For architecture work, classify the intended effect using the same table. Mark incompatible changes with `!` before the colon or a `BREAKING CHANGE:` footer.
+
+## OpenSpec workflow
+
+- Check `npx --no-install openspec list` for work in progress and `npx --no-install openspec list --specs` for existing capabilities. Read the relevant change and specifications before editing.
+- Use `$openspec-propose` for a new change that requires OpenSpec. Keep proposed behavior under `openspec/changes/` until implemented. Use synthetic examples and keep credentials and personal records out of specs.
+- For work that preserves the contract, test the original behavior without creating a new proposal. If tracking such work in OpenSpec, set `skip_specs: true` in the change's `.openspec.yaml` only when no requirement changes.
 - Use `$openspec-apply-change` when asked to implement. Check each scenario against the running app with `$openspec-verify-change` and the [repository tests](README.md#development). Archive completed changes with `$openspec-archive-change`.
 - Run `npx --no-install openspec validate --all --strict --no-interactive` after changing specs. This checks document structure. Test the behavior separately.
 
 When designing, changing or reviewing Intelli's domain models, source mappings or ontology actions, use [`$intelli-ontology-review`](.agents/skills/intelli-ontology-review/SKILL.md) alongside the applicable OpenSpec workflow. Check that the model can answer a real decision question and flag material tradeoffs.
+
+## Intelli engineering skills
+
+Use the repository skills below for Intelli work alongside the applicable OpenSpec workflow. They take precedence over shared engineering defaults.
+
+| Task | Skill |
+| --- | --- |
+| Implement a feature, fix or maintenance change | [`$intelli-implement-change`](.agents/skills/intelli-implement-change/SKILL.md) |
+| Exercise the affected workflows and verify results | [`$intelli-verify-app`](.agents/skills/intelli-verify-app/SKILL.md) |
+| Review a diff or pull request | [`$intelli-review-code`](.agents/skills/intelli-review-code/SKILL.md) |
+| Write or update a pull request | [`$intelli-prepare-pr`](.agents/skills/intelli-prepare-pr/SKILL.md) |
+
+The PR preparation skill owns Intelli's PR template. Use its bundled asset for every new PR description.
+
+## Development
 
 Use strict TypeScript for app code, Storybook, Node scripts, and tests. Use `.tsx` for JSX and `.ts` elsewhere. Run `npm run typecheck` to check all of them.
 
