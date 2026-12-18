@@ -49,9 +49,9 @@ The published catalog contains a dated snapshot of idea metadata. The source-not
 
 ## Development
 
-Use [Intelli’s design system](DESIGN.md) for new screens. Open the [interactive guide](design/system.html) locally to inspect colors and typography, try the calendar states and reuse the component HTML. The guide, app and Storybook share [one stylesheet](src/design-system.css).
+Use [Intelli’s design system](doc/DESIGN.md) for new screens. Open the [interactive guide](doc/design/system.html) locally to inspect colors and typography, try the calendar states and reuse the component HTML. The guide, app and Storybook share [one stylesheet](src/design-system.css).
 
-For feature planning, see the [OpenSpec workflow](AGENTS.md). OpenSpec is a development tool. The offline desk still runs directly in a browser.
+See the [OpenSpec workflow](AGENTS.md#openspec-workflow) and [planned changes](openspec/changes/). Run OpenSpec commands from the repository root.
 
 The editable interface is in [src](src/). Use Node.js 22.20+ and Python 3.9+. Rebuild the standalone pages and run the offline regression checks from the repository root.
 
@@ -81,7 +81,7 @@ npm run test:browser
 
 ## Design history
 
-The [original filing desk](design/prototypes/filing-desk.html) and [inbox prototype](design/prototypes/filing-inbox.html) preserve the two earlier interface sketches. They are HTML fragments for an interactive preview. The standalone app at the repository root contains the current features. [Before-and-after comparison](design/inbox-comparison.png) · [Linear inbox reference on Mobbin](https://mobbin.com/screens/beb9d6b3-ec34-46d7-9332-320fcb32a338)
+The [original filing desk](doc/design/prototypes/filing-desk.html) and [inbox prototype](doc/design/prototypes/filing-inbox.html) preserve the two earlier interface sketches. They are HTML fragments for an interactive preview. The standalone app at the repository root contains the current features. [Before-and-after comparison](doc/design/inbox-comparison.png) · [Linear inbox reference on Mobbin](https://mobbin.com/screens/beb9d6b3-ec34-46d7-9332-320fcb32a338)
 
 ## Private sample
 
