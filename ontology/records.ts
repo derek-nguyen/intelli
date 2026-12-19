@@ -1,7 +1,7 @@
 // The synthetic review's attributes. Link targets and cardinality are validated
 // against relationships.yaml before the fixture is used.
 interface Fields {
-  Goal: { parents?: string[] };
+  Goal: { parents?: string[]; reportMetric?: string; verifiedMetric?: string };
   Initiative: { goals: string[]; implements?: string };
   Commitment: { initiative: string; state: string; due?: string; completed?: string; suggested?: string };
   Metric: { unit: string; rule: string };
@@ -11,7 +11,7 @@ interface Fields {
   };
   Observation: {
     metric: string; subject: string; value?: number; year?: number; currency?: string;
-    coverage?: string; validThrough?: string; verifiedZero?: boolean;
+    period?: string; client?: string; coverage?: string; validThrough?: string; verifiedZero?: boolean;
   };
   IncomeEvent: {
     category: string; amount: number | null; payment: string | null;

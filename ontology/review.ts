@@ -48,7 +48,7 @@ export function validate(records: Row[]) {
 }
 
 // Return only links to records visible now and known on the requested day.
-function snapshot(records: Row[], day: string, scopes: string[]): Row[] {
+export function snapshot(records: Row[], day: string, scopes: string[]): Row[] {
   const visible = records.filter(r => scopes.includes(r.scope) && r.effective <= day && r.recorded <= day);
   const ids = new Set(visible.map(r => r.id));
   return visible.map(row => {

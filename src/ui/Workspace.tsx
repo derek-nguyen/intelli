@@ -24,7 +24,7 @@ function WorkspaceLink({ page, active }: { page: Page; active: Page }) {
   );
 }
 
-export function Workspace({ active, children }: { active: Page; children: ReactNode }) {
+export function Workspace({ active = 'today', navigation, children }: { active?: Page; navigation?: ReactNode; children: ReactNode }) {
   return (
     <div className="shell">
       <div className="sidebar">
@@ -35,11 +35,13 @@ export function Workspace({ active, children }: { active: Page; children: ReactN
           Intelli
         </div>
         <nav className="workspace-nav" aria-label="Workspaces">
+          {navigation ?? <>
           <h2>Workspace</h2>
           <WorkspaceLink page="today" active={active}/>
           <h3>Tools</h3>
           <WorkspaceLink page="filing-desk" active={active}/>
           <WorkspaceLink page="review" active={active}/>
+          </>}
         </nav>
       </div>
       <span className="sample shell-note">Sample data</span>

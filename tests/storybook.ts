@@ -32,6 +32,12 @@ for (const width of [320, 1280]) {
     const guide = page.frameLocator('iframe');
     await guide.locator('#core .swatch').first().waitFor();
     assert.equal(await guide.locator('#core .swatch').count(), 6);
+    await guide.locator('#goal-state').selectOption('pending');
+    assert.ok(await guide.locator('#goal-compare').isVisible());
+    for (const [state, selector] of Object.entries({
+      'sign-in':'input[type=password]', loading:'[role=status]', empty:'#requests',
+      unavailable:'[role=alert]', saved:'.measurement', pending:'.request'
+    })) await story('workspaces-goals--'+state, selector);
     await story('workspaces--daily-briefing', '.session');
     assert.deepEqual(await page.locator('.count').allTextContents(), ['2', '3']);
     await page.getByRole('link', {name:'Decision review'}).click();

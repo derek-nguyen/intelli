@@ -11,5 +11,5 @@
     "noEmit": true,
     "types": ["vite/client", "node"]
   },
-  "include": ["src", ".storybook", "scripts", "ontology", "tests", "commitlint.config.ts"]
+  "include": ["server", "src", ".storybook", "scripts", "ontology", "tests", "commitlint.config.ts"]
 }

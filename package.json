@@ -8,7 +8,11 @@
     "storybook": "storybook dev --host 127.0.0.1 --port 6006 --disable-telemetry",
     "build-storybook": "storybook build --output-dir dist/storybook --disable-telemetry",
     "typecheck": "tsc --noEmit",
-    "build": "npm run typecheck && python3 scripts/build.py"
+    "build": "npm run typecheck && python3 scripts/build.py && npm run build:goals",
+    "db": "node server/db.ts",
+    "start": "node server/main.ts",
+    "test:api": "node tests/api.ts",
+    "build:goals": "node scripts/goals.ts"
   },
   "devDependencies": {
     "@commitlint/cli": "21.3.0",
@@ -16,6 +20,7 @@
     "@fission-ai/openspec": "2.4.1",
     "@storybook/react-vite": "11.0.7",
     "@types/node": "22.20.8",
+    "@types/pg": "8.23.1",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "husky": "9.1.7",
@@ -26,7 +31,10 @@
     "yaml": "2.9.1"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "pg": "8.23.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
   }
 }

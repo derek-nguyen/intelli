@@ -24,10 +24,10 @@ Primary commit type is `feat`.
 
 ### Modified Capabilities
 
-None. [Goal Tracking & Decision Support](../../specs/goal-decisions/spec.md) continues to define how to interpret evidence. [Today](../../specs/today-briefing/spec.md) remains a read-only offline briefing.
+None. [Goal Tracking & Decision Support](../../../specs/goal-decisions/spec.md) continues to define how to interpret evidence. [Today](../../../specs/today-briefing/spec.md) remains a read-only offline briefing.
 
 ## Impact
 
 Add a local MCP endpoint, HTTP routes, shared TypeScript contracts, PostgreSQL migration, React entry point and cross-client integration tests. Use a separate database with synthetic records only. Protect reads, proposals and decisions on the server. Leave the hosted sample, standalone and embedded filing builds and browser storage untouched.
 
-This change includes no personal import, external data connector, production sign-in, hosted assistant access, remote database rollout or unattended automation. The [private deployment plan](../add-private-deployment/design.md) still requires an identity and recovery review before personal records are introduced.
+This change includes no personal import, external data connector, production sign-in, hosted assistant access, remote database rollout or unattended automation. The [private deployment plan](../../add-private-deployment/design.md) still requires an identity and recovery review before personal records are introduced.
