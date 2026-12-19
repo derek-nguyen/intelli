@@ -2,7 +2,7 @@
 
 ## Context
 
-The [proposal](proposal.md) starts with a weekly decision. Has verified ownership income moved closer to the minimum, and should a suggested target replace the current one? The offline [studio](../../../ontology/studio.ts) supplies typed examples. Its [review](../../../ontology/review.ts) assumes specific fixture IDs. Those assumptions must stay out of newly created goals.
+The [proposal](proposal.md) starts with a weekly decision. Has verified ownership income moved closer to the minimum, and should a suggested target replace the current one? The offline [studio](../../../../ontology/studio.ts) supplies typed examples. Its [review](../../../../ontology/review.ts) assumes specific fixture IDs. Those assumptions must stay out of newly created goals.
 
 ## Goals / Non-Goals
 
@@ -26,7 +26,7 @@ The first acceptance run uses a local protocol client with synthetic data. Docum
 
 ### Identity and delegated access
 
-Serve React and JSON from one loopback origin using Node and strict TypeScript. Bundle the Goals entry separately with the existing build tools. Reuse the [design system](../../../doc/DESIGN.md) and Storybook components. A separate local entry keeps API code, credentials and records outside the static release allowlist. Revisit the proposed Next.js host when introducing OIDC and production sessions.
+Serve React and JSON from one loopback origin using Node and strict TypeScript. Bundle the Goals entry separately with the existing build tools. Reuse the [design system](../../../../doc/DESIGN.md) and Storybook components. A separate local entry keeps API code, credentials and records outside the static release allowlist. Revisit the proposed Next.js host when introducing OIDC and production sessions.
 
 Use distinct, nonempty local development credentials for the reviewer and each assistant client. Resolve the owner, client ID and allowed operations from server configuration on every call. Pass credentials in the authorization header, outside tool arguments, transcripts and results. The reviewer credential stays outside every assistant. Accept a bearer token in memory only. Reject untrusted origins, invalid hosts, cross-origin writes, unbounded payloads and unknown fields. Do not log tokens, bodies or database URLs. Require authentication on every API route and return private, no-store responses. A private network alone conveys no authority.
 
@@ -36,7 +36,7 @@ A delegation lets that client append a reported observation within its limits un
 
 ### Store the facts once
 
-Use a PostgreSQL schema with a migration ledger. Use relational keys and constraints for identities, versions and dates. Use a discriminated, runtime-validated payload for the type-specific fields in [records.ts](../../../ontology/records.ts). Check references against [relationships.yaml](../../../ontology/relationships.yaml) before committing. The first review can load a small permitted set into memory. Move traversal to indexed joins if a measured review becomes slow.
+Use a PostgreSQL schema with a migration ledger. Use relational keys and constraints for identities, versions and dates. Use a discriminated, runtime-validated payload for the type-specific fields in [records.ts](../../../../ontology/records.ts). Check references against [relationships.yaml](../../../../ontology/relationships.yaml) before committing. The first review can load a small permitted set into memory. Move traversal to indexed joins if a measured review becomes slow.
 
 | Record | Identity and relationships | Invariant |
 | --- | --- | --- |

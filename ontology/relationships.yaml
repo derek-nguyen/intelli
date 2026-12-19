@@ -19,6 +19,8 @@ classes:
     is_a: Record
     attributes:
       parents: {range: Goal, multivalued: true}
+      reportMetric: {range: Metric}
+      verifiedMetric: {range: Metric}
   Metric: {is_a: Record}
   Milestone:
     is_a: Record

@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Design system · Intelli</title>
 <link rel="stylesheet" href="../../src/design-system.css">
+<link rel="stylesheet" href="../../src/goals.css">
 <style>
 /* Guide layout only. All specimens use the application stylesheet. */
 .column { min-width: 0 }
@@ -55,6 +56,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface)
     <a href="#layout"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m0-9h12"/></svg>Layout</a>
     <a href="#agenda"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 2v6m10-6v6M3 11h18"/></svg>Agenda</a>
     <a href="#review"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>Decision review</a>
+    <a href="#goal-examples">Goals</a>
   </nav>
 </div>
 <span class="sample shell-note">Sample data</span>
@@ -123,6 +125,37 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface)
       </div>
     </div>
     <details class="guide-details"><summary>Decision panel HTML</summary><pre></pre></details>
+  </section>
+  <section id="goal-examples">
+    <div class="heading">
+      <h2>Goals</h2>
+      <label class="field">Workspace state
+        <select id="goal-state">
+          <option value="saved">Saved</option>
+          <option value="signin">Sign in</option>
+          <option value="loading">Loading</option>
+          <option value="empty">Empty</option>
+          <option value="unavailable">Unavailable</option>
+          <option value="pending">Pending review</option>
+        </select>
+      </label>
+    </div>
+    <p class="message">Keep reported measurements separate from verified receipts. Review suggestions against the current value.</p>
+    <div class="goals example">
+      <div class="group">
+        <div class="heading"><h3 class="section-title">Replace employment income</h3></div>
+        <div class="measurement" aria-live="polite">
+          <small id="goal-note">Reported progress · 2025</small>
+          <strong id="goal-value">78,000 USD</strong>
+          <p id="goal-detail" class="subtitle">Studio review · 2026-01-05 · assistant</p>
+          <div id="goal-compare" hidden>
+            <div class="compare"><div><small>Current minimum</small><b>90,000 USD</b></div>
+              <div><small>Proposed minimum</small><b>95,000 USD</b></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <details class="guide-details"><summary>Goals HTML</summary><pre></pre></details>
   </section>
 </main>
 <script>

@@ -8,7 +8,8 @@ import shutil
 from scripts import build
 
 MARKERS = (b"offline-marker-12", b"config-marker-34", b"cache-marker-56",
-           b"second-brain", b"Private contract", b"Restricted diligence example")
+           b"second-brain", b"Private contract", b"Restricted diligence example",
+           b"/api/goals", b"/mcp", b"INTELLI_ACCESS_FILE", b"INTELLI_DATABASE_URL")
 FILES = {"index.html", "review.html", "today.html", "filing-desk.html", "version.txt"}
 
 

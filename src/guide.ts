@@ -80,6 +80,22 @@ control.addEventListener('change', () => {
   else add(events, 'li', messages[state], 'message');
   showMarkup();
 });
+const previews: Record<string,string[]> = {
+  saved:['Reported progress · 2025','78,000 USD','Studio review · 2026-01-05 · assistant'],
+  signin:['Local workspace','Sign in','Use your local reviewer token.'],
+  loading:['Local workspace','Loading workspace…',''],
+  empty:['Local workspace','No goals yet','Create one to start tracking progress.'],
+  unavailable:['Connection','Workspace unavailable','Reload to check what was saved.'],
+  pending:['Review requests','Review a suggestion','Allow for seasonal demand.']
+};
+const states = document.querySelector<HTMLSelectElement>('#goal-state')!;
+states.addEventListener('change', () => {
+  ['note','value','detail'].forEach((key,i) => {
+    document.querySelector('#goal-'+key)!.textContent=previews[states.value][i];
+  });
+  document.querySelector<HTMLElement>('#goal-compare')!.hidden=states.value!=='pending';
+  showMarkup();
+});
 function showMarkup() {
   for (const block of document.querySelectorAll('pre')) {
     block.textContent = [...block.closest('section')!.querySelectorAll('.example')].map(node => node.innerHTML.trim()).join('\n');

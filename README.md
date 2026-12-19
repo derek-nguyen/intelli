@@ -1,5 +1,7 @@
 # Intelli
 
+See [local Goals and the MCP server](doc/ontology-api.md) to try the assistant workflow with a synthetic PostgreSQL database.
+
 Open [Today](today.html) in your browser for the offline Daily Briefing. It shows ranked sample priorities and upcoming events for your local day. The refresh times describe the sample generated when the page opened. No accounts are connected.
 
 Choose **Decision review** and switch between Jan 5, 7 and 9 to follow a fictional studio from idea to outcome. Expand each option to compare risk, time and missing evidence. See the [data model walkthrough](ontology/README.md) for source references, calculations and offline checks.
