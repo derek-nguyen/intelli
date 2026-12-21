@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, readFileSync, renameSync, symlinkSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fixture } from './vault.ts';
 
@@ -60,8 +60,9 @@ try {
     const input = Buffer.concat(objects.flatMap(oid => [
       Buffer.from('100644 PRIVATE.md\0'), Buffer.from(oid, 'hex'),
     ]));
-    const tree = execFileSync('git', ['hash-object', '--literally', '-w', '-t', 'tree', '--stdin'],
-      { cwd: work, input, encoding: 'utf8' }).trim();
+    const raw = join(root, 'synthetic-tree');
+    writeFileSync(raw, input);
+    const tree = git('hash-object', '--literally', '-w', '-t', 'tree', raw);
     const revision = git('commit-tree', tree, '-p', head, '-m', 'test: malformed snapshot');
     git('update-ref', 'refs/heads/main', revision, head);
     try {
