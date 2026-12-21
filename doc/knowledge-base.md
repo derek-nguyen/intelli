@@ -2,6 +2,26 @@
 
 The disposable test vault in [tests/vault.ts](../tests/vault.ts) contains only synthetic examples. It creates a private temporary bare Git remote and a separate, deliberately dirty author checkout. The two commits contain seven notes, two attachments or sidecars and one Base. The two Pilot files must stay distinct. Dispatch cites Quote for the original six-week estimate. Checklist links its heading and block, while Unlinked mentions the estimate without a link. Code examples do not create backlinks. The Base selects both Pilot files. A round trip must reproduce every tracked byte without publishing scratch.txt.
 
+## Check a snapshot before import
+
+From the Intelli root with dependencies installed, point the local check at a disposable synthetic repository. Keep the full commit ID to repeat the same check after `main` advances.
+
+```sh
+repo=../synthetic-vault
+revision=$(git -C "$repo" rev-parse --verify refs/heads/main)
+node scripts/vault-compatibility.ts "$repo" "$revision"
+```
+
+Run `node tests/vault-compatibility.ts` for a self-contained example that creates and removes its own repositories. The original fixture reports two distinct Pilot paths and one ambiguous link in `wiki/Other.md`. Its qualified links and logo embed resolve.
+
+The command reads committed Git objects only. Use a complete, trusted local bare repository or checkout root and a full lowercase 40-digit hexadecimal commit ID reachable from local `main`. Staged, unstaged and untracked files have no effect. The check needs no network, model or database and performs no import, checkout or indexing.
+
+The JSON report counts lowercase `.md` notes, `.base` saved view files and all other regular files as attachments or sidecars. Duplicate groups use exact filenames. Each unresolved or ambiguous link and each broken embed has a source path and a zero-based UTF-16 `start` offset from the beginning of the note, including frontmatter. Missing attachments are a subset of those findings. They count references with a non-Markdown extension that would resolve as files if present. Extensionless missing targets remain ordinary link or embed findings. The report omits target text. Treat relative filenames as private.
+
+Findings allow a successful exit. Invalid revisions, partial clones, replacement refs, unsupported entries such as symlinks, executables or submodules, and invalid UTF-8 or frontmatter in notes stop the check with a nonzero exit and no partial report. Each path must be unique in the Git tree. Every tracked file must point directly to an available Git blob, even if no note references it. The check rejects a tag pointing to a blob.
+
+The check uses Intelli's Markdown syntax and Git limits. It verifies object types without inspecting attachment contents, evaluating Base filters, checking external URLs or verifying an Obsidian round trip.
+
 ## Run the rehearsal
 
 Use the [local API prerequisites](ontology-api.md#start), Docker, Git and Node 22.20 or newer. From a fresh checkout run the following commands.
