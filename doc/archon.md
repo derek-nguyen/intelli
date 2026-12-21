@@ -2,6 +2,8 @@
 
 The [factory dashboard](https://github.com/derek-nguyen/intelli/issues/15) shows the approved backlog, current phase, blocked tasks, draft PRs and recent merges. A timer checks for work about three minutes after each scan finishes. A running task reports phase changes about every 30 seconds. The heartbeat updates on changes or about every ten minutes. Treat a heartbeat older than 20 minutes as stale. Idle means the scheduler last saw no running worker. A draft can still need your review.
 
+For delivery times, retries and operating costs, see the [private factory scorecard](factory-scorecard.md).
+
 ## Queue one task
 
 1. As the repository owner, [create an issue](https://github.com/derek-nguyen/intelli/issues/new?template=factory.md). The repository is public. Use public facts and synthetic examples only. Write a Conventional Commit title such as `docs: clarify the local setup`.
