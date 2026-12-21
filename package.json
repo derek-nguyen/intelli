@@ -13,7 +13,10 @@
     "start": "node server/main.ts",
     "test:api": "node tests/sample.ts && node tests/api.ts && node tests/remote.ts",
     "test:codex": "node tests/codex.ts",
-    "build:goals": "node scripts/goals.ts"
+    "build:goals": "node scripts/goals.ts",
+    "knowledge:model": "node scripts/knowledge-model.ts",
+    "test:knowledge": "INTELLI_KB_MODEL=${INTELLI_KB_MODEL:-dist/test-model} node tests/knowledge.ts",
+    "knowledge": "node server/knowledge-cli.ts"
   },
   "devDependencies": {
     "@commitlint/cli": "21.3.0",
@@ -31,8 +34,12 @@
     "vite": "8.4.4"
   },
   "dependencies": {
+    "@huggingface/tokenizers": "0.2.0",
     "@modelcontextprotocol/sdk": "1.32.3",
+    "mdast-util-from-markdown": "2.1.0",
+    "onnxruntime-web": "1.24.3",
     "pg": "8.23.1",
+    "re2js": "2.11.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "yaml": "2.9.1",

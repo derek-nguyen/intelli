@@ -1,0 +1,675 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { AddressInfo } from 'node:net';
+import type pg from 'pg';
+import { app } from '../server/main.ts';
+import { remote, verifyRole } from '../server/remote.ts';
+import { currentSQL, refresh, exportVault, git, head, tree, gitBytes, stale } from '../server/vault.ts';
+import { encoder } from '../server/embedding.ts';
+import { knowledge } from '../server/knowledge.ts';
+import { hybrid, searchInput } from '../server/retrieval.ts';
+import { publish, type Policy } from '../server/publisher.ts';
+import type { Note } from '../server/markdown.ts';
+import { fixture } from './vault.ts';
+import { isolated, encryptedCopy } from './postgres.ts';
+
+const f = fixture();
+const v = { owner: 'studio', collection: 'lab', repo: f.repo };
+const client = { id: 'composio-test', token: randomBytes(32).toString('hex'), knowledge: v.collection };
+const current = () => ({ owner: v.owner, client });
+const hiddenToken = randomBytes(32).toString('hex');
+const expiresAt = new Date(Date.now() + 3600000).toISOString();
+const config = {
+  enabled: true,
+  owner: v.owner,
+  audience: 'intelli-mcp',
+  clients: [
+    { id: client.id, token: client.token, expiresAt },
+    { id: 'shared-reader', token: hiddenToken, expiresAt },
+  ],
+};
+const query = { query: 'time until delivery', pattern: 'PILOT-[0-9]+', scope: 'all' };
+const policy: Policy = {
+  authorized: (j) => j.client === client.id,
+  check: async (stage, repo, revision) => ({ revision, decision: stage === 'review' ? 'pending' : 'pass' }),
+};
+const scope = [v.owner, v.collection];
+const notes = async (db: pg.Pool) => (await db.query<Note>(currentSQL + ' ORDER BY r.id', scope)).rows;
+const grantSQL =
+  "INSERT INTO kb_grants(owner,collection,client,capability,expires_at) VALUES ('studio','lab','composio-test',$1,now()+interval '1 hour')";
+const offline = {
+  ...encoder,
+  async encode(): Promise<number[]> {
+    throw Error('disabled');
+  },
+};
+const fetchHTTP = globalThis.fetch;
+globalThis.fetch = async (url, options) => {
+  assert.ok(String(url).startsWith('http://127.0.0.1:'), 'No network model loading');
+  return fetchHTTP(url, options);
+};
+try {
+  await isolated(
+    async (pool, connectAs) => {
+      const password = randomBytes(32).toString('hex');
+      await pool.query(
+        "CREATE ROLE kb_read LOGIN PASSWORD '" +
+          password +
+          "';CREATE ROLE kb_append LOGIN PASSWORD '" +
+          password +
+          "';" +
+          'GRANT SELECT ON kb_collections,kb_current,kb_revisions,kb_vectors,kb_grants,kb_requests,kb_journal,intelli_records,intelli_events TO kb_read,kb_append;' +
+          'GRANT INSERT ON kb_requests,intelli_records,intelli_events TO kb_append;' +
+          'GRANT USAGE ON SEQUENCE intelli_events_seq_seq TO kb_append'
+      );
+      const reader = connectAs('kb_read', password),
+        writer = connectAs('kb_append', password);
+      const reviewer = { id: 'reviewer', token: randomBytes(32).toString('hex'), reviewer: true, deal: true };
+      const web = app(pool, () => ({ owner: v.owner, clients: [client, reviewer] }));
+      let proposal: { id: string; expiresAt: string } | undefined;
+      const rpc = remote(
+        reader,
+        writer,
+        () => config,
+        () => ({ clientId: client.id, knowledge: v.collection, proposal })
+      );
+      async function start(server: typeof web) {
+        server.listen(0, '127.0.0.1');
+        await once(server, 'listening');
+        return 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
+      }
+      const url = await start(web),
+        endpoint = await start(rpc);
+      const http = (path: string, body?: object, token = client.token) =>
+        fetch(url + '/api/' + path, {
+          headers: {
+            authorization: 'Bearer ' + token,
+            'content-type': 'application/json',
+          },
+          method: body ? 'POST' : 'GET',
+          body: JSON.stringify(body),
+        });
+      async function request(name?: string, args?: object, token = client.token) {
+        const response = await fetch(endpoint + '/mcp', {
+          method: 'POST',
+          headers: {
+            accept: 'application/json, text/event-stream',
+            'content-type': 'application/json',
+            authorization: 'Bearer ' + token,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: 1,
+            method: name ? 'tools/call' : 'tools/list',
+            params: name ? { name, arguments: args } : undefined,
+          }),
+        });
+        const json = await response.json();
+        assert.ok(json.result, JSON.stringify(json.error));
+        return json.result;
+      }
+      async function call(name?: string, args?: object, token = client.token) {
+        const result = await request(name, args, token);
+        return name ? result.structuredContent : result.tools.map((t: { name: string }) => t.name);
+      }
+      try {
+        await verifyRole(reader, false);
+        await verifyRole(writer, true);
+        await pool.query('GRANT INSERT ON kb_journal TO kb_append');
+        await assert.rejects(verifyRole(writer, true));
+        await pool.query('REVOKE INSERT ON kb_journal FROM kb_append');
+        assert.equal((await call()).length, 6);
+        assert.equal((await call('search_notes', query)).code, 'forbidden');
+        assert.equal(await refresh(pool, v), f.head);
+        const all = await notes(pool);
+        assert.equal(all.length, 7);
+        const find = (title: string) => all.find((n) => n.document.title === title)!;
+        const pilot = find('Dispatch'),
+          quote = find('Quote'),
+          other = find('Other');
+        assert.equal(quote.document.captureId, 'quotation-1');
+        assert.equal(quote.document.date, '2025-01-02');
+        assert.equal(other.document.links.length, 1);
+        assert.equal(other.document.links[0].id, undefined);
+        assert.equal(find('Checklist').document.links.filter((l) => l.id === pilot.id).length, 2);
+        assert.equal(find('Checklist').document.links[2].asset, 'assets/logo.svg');
+        assert.equal(find('Checklist').document.links[3].id, quote.id);
+        await pool.query(grantSQL, ['read']);
+        assert.equal((await call()).length, 9);
+        assert.equal((await call(undefined, undefined, hiddenToken)).length, 6);
+        assert.equal((await call('get_note', { id: pilot.id }, hiddenToken)).code, 'forbidden');
+        const hits = await call('search_notes', query);
+        assert.equal(hits.status, 'complete', JSON.stringify(hits).slice(0, 200));
+        assert.deepEqual(hits, await (await http('notes?' + new URLSearchParams(query))).json());
+        type Hit = { id: string; text: string; matchedBy: string[]; start: number };
+        assert.ok(
+          hits.items.some(
+            (h: Hit) => h.text.includes('month and a half') && h.matchedBy.join() === 'semantic'
+          )
+        );
+        assert.ok(hits.items.some((h: Hit) => h.text.includes('PILOT-42') && h.matchedBy.join() === 'regex'));
+        assert.equal((await pool.query('SELECT * FROM intelli_events')).rowCount, 0);
+        const first = await call('search_notes', { ...query, limit: 1 });
+        const pages = [...first.items];
+        let cursor = first.nextCursor;
+        while (cursor) {
+          const p = await call('search_notes', { ...query, limit: 1, cursor });
+          pages.push(...p.items);
+          cursor = p.nextCursor;
+        }
+        assert.deepEqual(pages, hits.items);
+        assert.equal(
+          (await call('search_notes', { ...query, limit: 1, cursor: first.nextCursor, pattern: 'other' }))
+            .code,
+          'invalid_input'
+        );
+        const exact = await call('search_notes', { query: 'Delivery takes six weeks.' });
+        assert.deepEqual(exact.items[0].matchedBy, ['semantic', 'regex']);
+        assert.equal(exact.items[0].citations[0].revision, quote.revision);
+        assert.equal(
+          exact.items.filter((h: Hit) => h.id === pilot.id && h.start === exact.items[0].start).length,
+          1
+        );
+        assert.equal((await call('search_notes', { query: 'C++' })).items[0].id, find('Research').id);
+        assert.equal((await call('search_notes', { query: 'Turnaround' })).items[0].regexField, 'alias');
+        for (const input of [
+          { query: ' ' },
+          { query: 'a'.repeat(513) },
+          ...['[', '(?=x)', 'x'.repeat(257), ' '].map((pattern) => ({ query: 'test', pattern })),
+        ]) {
+          assert.deepEqual(await call('search_notes', input), { code: 'invalid_input' });
+          assert.equal((await http('notes?' + new URLSearchParams(input))).status, 400);
+        }
+        const empty = await call('search_notes', { query: 'ZXQ98670-wombat' });
+        assert.equal(empty.status, 'complete');
+        assert.deepEqual(empty.items, []);
+        const down = await knowledge(reader, null, current, 'search_notes', query, offline);
+        assert.equal(down.status, 'degraded');
+        assert.deepEqual(down.branches, { semantic: 'model_or_index_unavailable', regex: 'ok' });
+        await assert.rejects(
+          knowledge(
+            reader,
+            null,
+            current,
+            'search_notes',
+            { ...query, limit: 1, cursor: first.nextCursor },
+            offline
+          ),
+          { code: 'invalid_input' }
+        );
+        assert.equal(
+          (await knowledge(reader, null, current, 'get_note', { id: pilot.id }, offline)).markdown,
+          pilot.document.raw
+        );
+        const vectors = new Map<string, number[]>(
+          (await pool.query('SELECT * FROM kb_vectors')).rows.map((r) => [r.fingerprint, r.vector])
+        );
+        const args = searchInput.parse(query);
+        assert.equal(
+          (await hybrid(all, args, encoder, vectors, undefined, { bytes: 1, ms: 50 })).status,
+          'degraded'
+        );
+        await assert.rejects(hybrid(all, args, offline, vectors, undefined, { bytes: 100000, ms: 0 }), {
+          code: 'unavailable',
+        });
+        const links = await call('get_note', { id: pilot.id, view: 'links' });
+        assert.deepEqual(
+          links.backlinks.map((n: Note) => n.id),
+          [find('Checklist').id]
+        );
+        const impact = await call('get_note', {
+          id: pilot.id,
+          view: 'impact',
+          query: 'time until delivery',
+          pattern: 'six weeks',
+        });
+        assert.equal(impact.backlinks[0].id, find('Checklist').id);
+        assert.equal(impact.items.filter((h: Hit) => h.id === find('Reminder').id).length, 2);
+        assert.equal(
+          (await call('get_note', { id: other.id, revision: f.first })).markdown,
+          f.files[other.path]
+        );
+        const exported = join(f.root, 'export');
+        assert.equal(exportVault(v, f.head, exported), 10);
+        assert.equal(
+          readdirSync(exported, { recursive: true }).filter((p) => String(p).endsWith('Pilot.md')).length,
+          2
+        );
+        for (const path of tree(f.repo, f.head).keys())
+          assert.deepEqual(readFileSync(join(exported, path)), gitBytes(f.repo, 'show', f.head + ':' + path));
+        assert.throws(() => exportVault(v, f.head, exported));
+        const configFile = join(f.root, 'settings.json');
+        writeFileSync(
+          configFile,
+          JSON.stringify({ ...v, synthetic: true, authority: 'local', gate: '/bin/false' })
+        );
+        const runExport = (revision: string) =>
+          execFileSync(
+            process.execPath,
+            ['server/knowledge-cli.ts', 'export', revision, join(f.root, 'cli-export')],
+            { env: { PATH: process.env.PATH, INTELLI_KB_CONFIG: configFile }, stdio: 'pipe' }
+          );
+        assert.throws(() => runExport('main'));
+        assert.match(runExport(f.first).toString(), /Exported 10/);
+        assert.equal(readFileSync(join(f.root, 'cli-export', other.path), 'utf8'), f.files[other.path]);
+        const hidden = { ...v, collection: 'restricted', repo: join(f.root, 'hidden.git') };
+        const otherVault = join(f.root, 'other-vault');
+        git(f.root, 'clone', '-q', v.repo, otherVault);
+        writeFileSync(
+          join(otherVault, 'secret.md'),
+          '---\ntitle: PILOT-42\n---\ntime until delivery\n\n[[wiki/a/Pilot]]\n'
+        );
+        git(otherVault, 'add', 'secret.md');
+        git(otherVault, 'commit', '-qm', 'docs: restricted evidence');
+        git(f.root, 'clone', '--bare', '-q', otherVault, hidden.repo);
+        await refresh(pool, hidden);
+        const hiddenId = (
+          await pool.query("SELECT id FROM kb_revisions WHERE collection='restricted' AND path='secret.md'")
+        ).rows[0].id;
+        assert.equal((await http('notes/' + hiddenId)).status, 404);
+        assert.deepEqual(await call('get_note', { id: hiddenId }), await call('get_note', { id: 'absent' }));
+        assert.deepEqual(await call('get_note', { id: hiddenId, view: 'history' }), { code: 'not_found' });
+        assert.deepEqual(await call('search_notes', query), hits);
+        assert.equal(tree(v.repo, f.head).has('secret.md'), false);
+        assert.deepEqual(await call('search_notes', { ...query, limit: 1 }), first);
+        assert.deepEqual(await call('get_note', { id: pilot.id, view: 'links' }), links);
+        await stale(pool, v);
+        assert.equal((await call('search_notes', query)).stale, true);
+        for (let i = 0; i < 2; i++) await refresh(pool, v, offline, true);
+        assert.deepEqual(await notes(pool), all);
+        assert.equal(
+          (await call('search_notes', { ...query, limit: 1, cursor: first.nextCursor })).code,
+          'invalid_input'
+        );
+        await assert.rejects(refresh(pool, v, { ...offline, version: 'new' }));
+        assert.equal((await call('search_notes', query)).stale, true);
+        await refresh(pool, v, { ...encoder, version: 'new' });
+        assert.equal((await call('search_notes', query)).status, 'degraded');
+        await refresh(pool, v);
+        console.log('Hybrid recall, permissions, pagination, rebuild, exact Markdown and export passed');
+        const capture = {
+          op: 'capture',
+          captureId: 'signed',
+          expectedVersion: 0,
+          title: 'Signed estimate',
+          source: 'Vendor',
+          date: '2025-02-01',
+          text: 'Four weeks from order to arrival.',
+        };
+        const revise = {
+          op: 'revise',
+          id: pilot.id,
+          revision: pilot.revision,
+          expectedVersion: pilot.version,
+          before: 'six weeks',
+          after: 'four weeks',
+          evidence: ['signed'],
+        };
+        const save = {
+          requestId: 'correction',
+          reason: 'Signed estimate',
+          expectedVersion: 0,
+          edits: [capture, revise],
+        };
+        const send = (input: object) => call('save_notes', input);
+        const receipt = (id: string) => call('get_note_change', { id });
+        await pool.query(grantSQL, ['capture']);
+        assert.equal((await call()).length, 10);
+        assert.equal((await send(save)).code, 'forbidden');
+        assert.equal((await pool.query('SELECT * FROM kb_requests')).rowCount, 0);
+        await pool.query(grantSQL, ['revise']);
+        assert.equal(
+          (await send({ ...save, edits: [capture, { ...revise, id: quote.id }] })).code,
+          'forbidden'
+        );
+        assert.equal(
+          (await send({ ...save, edits: [{ ...capture, captureId: '../file' }] })).code,
+          'invalid_input'
+        );
+        assert.equal((await http('actions/save_notes', { ...save, reason: 'x'.repeat(34000) })).status, 413);
+        const [job, retry] = await Promise.all([send(save), send(save)]);
+        assert.equal(job.status, 'queued', JSON.stringify(job));
+        assert.deepEqual(job, retry);
+        assert.equal((await send({ ...save, reason: 'changed' })).code, 'version_conflict');
+        assert.equal((await http('actions/save_notes', save)).status, 200);
+        await assert.rejects(
+          pool.query(
+            "INSERT INTO intelli_events VALUES(DEFAULT,'studio','composio-test','correction','x',now(),'{}')"
+          ),
+          { code: '23505' }
+        );
+        await publish(pool, v, policy);
+        const result = await receipt(job.id);
+        assert.equal(result.status, 'verified', JSON.stringify(result));
+        assert.deepEqual(result, await (await http('note-changes/' + job.id)).json());
+        assert.equal(result.history.at(-1).ids.length, 2);
+        assert.deepEqual(await send(save), result);
+        const amended = await call('get_note', { id: pilot.id });
+        assert.match(amended.markdown, /four weeks/);
+        assert.match(amended.markdown, /custom: keep # comment/);
+        assert.equal(amended.links.length, 2);
+        assert.equal((await call('get_note', { id: pilot.id, view: 'history' })).items.length, 2);
+        assert.equal(
+          (await call('get_note', { id: pilot.id, revision: pilot.revision })).markdown,
+          pilot.document.raw
+        );
+        assert.equal((await call('get_note', { id: quote.id })).markdown, quote.document.raw);
+        assert.equal((await send({ ...save, requestId: 'old-base' })).code, 'version_conflict');
+        assert.equal(
+          (await send({ ...save, requestId: 'new-content', edits: [{ ...capture, text: 'Changed' }] })).code,
+          'version_conflict'
+        );
+        const duplicate = await send({ ...save, requestId: 'duplicate', edits: [capture] });
+        await publish(pool, v, policy);
+        assert.equal((await receipt(duplicate.id)).status, 'verified');
+        assert.equal(head(v), amended.snapshot);
+        assert.equal(readFileSync(join(f.work, 'scratch.txt'), 'utf8'), 'uncommitted draft');
+        console.log('Atomic corrections, retry namespace and dated evidence passed');
+        const thought = (key: string, hold = false) =>
+          send({
+            requestId: key,
+            expectedVersion: 0,
+            reason: 'Synthetic idea',
+            hold,
+            edits: [
+              {
+                op: 'capture',
+                expectedVersion: 0,
+                captureId: key,
+                title: 'Idea ' + key,
+                text: 'Private marker ' + key,
+              },
+            ],
+          });
+        const held = await thought('held', true);
+        await publish(pool, v, policy);
+        assert.equal((await receipt(held.id)).status, 'held');
+        assert.equal(head(v), amended.snapshot);
+        assert.equal(
+          (await call('search_notes', { query: 'Private marker held', scope: 'inbox' })).items.some(
+            (item: Hit) => item.text.includes('marker held')
+          ),
+          false
+        );
+        await publish(pool, v, {
+          ...policy,
+          check: async (stage, repo, revision) => ({
+            revision,
+            decision: stage === 'review' ? 'reject' : 'pass',
+            feedback: 'Requires a source',
+          }),
+        });
+        assert.equal((await receipt(held.id)).history.at(-1).feedback, 'Requires a source');
+        assert.equal((await receipt(held.id)).status, 'rejected');
+        const denied = await thought('invalid');
+        await publish(pool, v, {
+          ...policy,
+          check: async (stage, repo, revision) => ({ revision, decision: 'reject' }),
+        });
+        assert.equal((await receipt(denied.id)).status, 'rejected');
+        assert.equal(git(v.repo, 'for-each-ref', 'refs/heads/intelli/' + denied.id), '');
+        const replaced = await thought('altered');
+        await publish(pool, v, {
+          ...policy,
+          check: async (stage, repo, revision, job) => {
+            if (stage === 'branch')
+              git(repo, 'update-ref', 'refs/heads/intelli/' + job.id, job.base, revision);
+            return { revision, decision: 'pass' };
+          },
+        });
+        assert.equal((await receipt(replaced.id)).status, 'conflict');
+        assert.equal(head(v), amended.snapshot);
+        const revoke = async () => {
+          await pool.query("DELETE FROM kb_grants WHERE capability='capture'");
+        };
+        for (const stage of ['validate', 'branch']) {
+          const revoked = await thought('revoke-' + stage);
+          await publish(pool, v, {
+            ...policy,
+            check: async (phase, repo, revision) => {
+              if (phase === stage) await revoke();
+              return { revision, decision: 'pass' };
+            },
+          });
+          assert.equal((await receipt(revoked.id)).code, 'forbidden');
+          assert.equal((await thought('revoke-' + stage)).code, 'forbidden');
+          if (stage === 'validate')
+            assert.equal(git(v.repo, 'for-each-ref', 'refs/heads/intelli/' + revoked.id), '');
+          assert.equal(head(v), amended.snapshot);
+          await pool.query(grantSQL, ['capture']);
+          assert.equal((await receipt(revoked.id)).code, 'forbidden');
+        }
+        const competing = await thought('competing');
+        f.git('fetch', '-q', 'origin', 'main');
+        f.git('merge', '--ff-only', 'FETCH_HEAD');
+        f.git('mv', 'wiki/Other.md', 'wiki/Moved.md');
+        f.git('rm', 'wiki/b/Pilot.md');
+        f.put(
+          'wiki/Reminder.md',
+          '---\ntitle: Disagreement\nconflicting: true\n---\nSources disagree about dispatch.\n\n[[sources/Quote]] and [[sources/signed]]\n'
+        );
+        f.git('add', 'wiki/Reminder.md');
+        f.git('commit', '-qm', 'docs: user edit');
+        f.git('push', '-q', 'origin', 'main');
+        let encoded = 0;
+        await publish(pool, v, policy, {
+          ...encoder,
+          async encode(text) {
+            encoded++;
+            return encoder.encode(text);
+          },
+        });
+        assert.ok(encoded > 0 && encoded <= 2);
+        assert.equal((await receipt(competing.id)).status, 'conflict');
+        const moved = await call('get_note', { id: other.id, view: 'history' });
+        assert.equal(moved.items[0].path, 'wiki/Moved.md');
+        assert.equal(moved.items[1].path, 'wiki/Other.md');
+        assert.equal((await call('get_note', { id: find('Research').id })).code, 'not_found');
+        assert.ok(
+          !(await call('search_notes', { query: 'C++' })).items.some(
+            (item: Hit) => item.id === find('Research').id
+          )
+        );
+        assert.equal((await call('search_notes', { query: 'Sources disagree' })).items[0].conflicting, true);
+        const before = head(v);
+        const pending = await thought('resume');
+        await publish(pool, v, {
+          ...policy,
+          check: async (stage, repo, revision) => ({
+            revision: stage === 'branch' ? f.head : revision,
+            decision: 'pass',
+          }),
+        });
+        const pendingState = await receipt(pending.id);
+        assert.equal(pendingState.status, 'pending');
+        assert.equal(head(v), before);
+        // A successful merge with a lost response must be recovered from Git.
+        const commit = pendingState.history.at(-1).candidate;
+        git(f.repo, 'update-ref', 'refs/heads/main', commit, before);
+        await publish(pool, v, {
+          ...policy,
+          check: async (stage, repo, revision) => ({ revision, decision: 'reject' }),
+        });
+        assert.equal((await receipt(pending.id)).status, 'merged');
+        assert.equal((await call('search_notes', query)).stale, true);
+        await publish(pool, v, policy, offline);
+        assert.equal((await receipt(pending.id)).history.at(-1).stage, 'index');
+        await publish(pool, v, policy);
+        assert.equal((await receipt(pending.id)).status, 'verified');
+        assert.equal(head(v), commit);
+        assert.equal(git(f.repo, 'rev-list', '--count', before + '..main'), '1');
+        assert.ok(git(f.repo, 'show', 'main:index.md').includes('inbox/resume'));
+        assert.ok(git(f.repo, 'show', 'main:log.md').includes('inbox/resume'));
+        assert.ok(!git(f.repo, 'show', 'main:inbox/resume.md').includes('source:'));
+        f.git('fetch', '-q', 'origin', 'main');
+        f.git('merge', '--ff-only', 'FETCH_HEAD');
+        f.put('wiki/Later.md', '---\ntitle: Later\n---\nIntervening work.\n');
+        f.git('add', 'wiki/Later.md');
+        f.git('commit', '-qm', 'docs: later work');
+        f.git('revert', '--no-edit', commit);
+        assert.ok(tree(f.work, 'HEAD').has('wiki/Later.md'));
+        assert.ok(!tree(f.work, 'HEAD').has('inbox/resume.md'));
+        f.git('push', '-q', 'origin', 'main');
+        await publish(pool, v, policy);
+        assert.ok((await notes(pool)).some((n) => n.path === 'wiki/Later.md'));
+        for (const mode of ['100755', '120000']) {
+          const blob = f.git('hash-object', '-w', 'scratch.txt');
+          f.git('update-index', '--add', '--cacheinfo', mode, blob, 'wiki/unsafe.md');
+          assert.throws(() => tree(f.work, f.git('write-tree')));
+          f.git('update-index', '--force-remove', 'wiki/unsafe.md');
+        }
+        await pool.query("UPDATE kb_grants SET expires_at=now() WHERE capability='read'");
+        assert.equal((await call()).length, 6);
+        assert.equal((await call('search_notes', query)).code, 'forbidden');
+        await pool.query("UPDATE kb_grants SET expires_at=now()+interval '1 hour' WHERE capability='read'");
+        const longText = 'A long passage. '.repeat(300);
+        const long = await send({
+          requestId: 'long',
+          expectedVersion: 0,
+          reason: 'Pagination',
+          edits: [
+            { op: 'capture', captureId: 'long', expectedVersion: 0, title: 'Long note', text: longText },
+          ],
+        });
+        await publish(pool, v, policy);
+        const longId = (await receipt(long.id)).history.at(-1).ids[0];
+        const part = await call('get_note', { id: longId, view: 'markdown' });
+        assert.equal(part.markdown.length, 4096);
+        const rest = await call('get_note', { id: longId, view: 'markdown', cursor: part.nextCursor });
+        assert.equal(rest.nextCursor, null);
+        assert.ok((part.markdown + rest.markdown).endsWith(longText));
+        // One assistant connection can use a stable project ID across both features.
+        const [project] = (await call('get_today', { workspace: 'projects', unassigned: true })).items;
+        assert.equal(project.id, 'studio');
+        const area = await (
+          await http(
+            'actions/create_area',
+            {
+              requestId: 'area',
+              expectedVersion: 0,
+              label: 'Business',
+            },
+            reviewer.token
+          )
+        ).json();
+        assert.ok(area.areaId);
+        const link = {
+          requestId: 'studio-link',
+          expectedVersion: 0,
+          reason: 'Group related work',
+          change: { action: 'link_area', areaId: area.areaId, initiativeId: project.id },
+        };
+        assert.equal((await call('propose_change', link)).code, 'forbidden');
+        proposal = { id: 'workspace-suggestions', expiresAt };
+        const catalog = await call();
+        const discovery = (await request()).tools as { name: string; description: string }[];
+        for (const name of ['save_notes', 'search_notes'])
+          assert.ok(discovery.find((t) => t.name === name)?.description.includes('[project:ID]'));
+        for (const name of ['get_today', 'propose_change', 'save_notes', 'search_notes'])
+          assert.ok(catalog.includes(name));
+        for (const name of ['link_area', 'approve_change']) assert.ok(!catalog.includes(name));
+        const pendingLink = await call('propose_change', link);
+        assert.equal(pendingLink.status, 'pending');
+        const projects = () => call('get_today', { workspace: 'projects', areaId: area.areaId });
+        assert.deepEqual((await projects()).items, []);
+        const marker = '[project:' + project.id + ']';
+        const projectNote = {
+          requestId: 'studio-note',
+          expectedVersion: 0,
+          reason: 'Remember interview preparation',
+          edits: [
+            {
+              op: 'capture',
+              captureId: 'buyer-prep',
+              expectedVersion: 0,
+              title: 'Buyer prep',
+              text: marker + ' Ask the buyer about seasonal demand.',
+            },
+          ],
+        };
+        assert.equal((await send({ ...projectNote, requestId: link.requestId })).code, 'version_conflict');
+        const saved = await send(projectNote);
+        assert.equal(saved.status, 'queued');
+        assert.equal(
+          (await call('propose_change', { ...link, requestId: projectNote.requestId })).code,
+          'version_conflict'
+        );
+        await publish(pool, v, policy);
+        const published = await receipt(saved.id);
+        assert.equal(published.status, 'verified');
+        const recall = {
+          query: 'seasonal demand',
+          pattern: '\\[project:' + project.id + '\\]',
+          scope: 'all',
+        };
+        const matches = await call('search_notes', recall);
+        assert.equal(matches.status, 'complete');
+        const match = matches.items.find((h: Hit) => h.text.includes(marker));
+        assert.ok(match?.matchedBy.includes('regex'));
+        assert.ok(
+          (await call('get_note', { id: match.id, revision: match.revision })).markdown.includes(marker)
+        );
+        assert.deepEqual((await projects()).items, []);
+        const verdict = await http(
+          'actions/approve_change',
+          {
+            requestId: 'studio-verdict',
+            expectedVersion: 0,
+            proposalId: pendingLink.proposalId,
+            reason: 'Confirmed',
+          },
+          reviewer.token
+        );
+        assert.equal(verdict.status, 200);
+        assert.equal((await projects()).items[0].id, project.id);
+        assert.deepEqual(await send(projectNote), published);
+        await pool.query("UPDATE kb_grants SET expires_at=now() WHERE capability='read'");
+        assert.equal((await call('search_notes', recall)).code, 'forbidden');
+        assert.equal((await receipt(saved.id)).code, 'forbidden');
+        assert.equal((await projects()).items[0].id, project.id);
+        assert.ok((await call()).includes('propose_change'));
+        await pool.query("UPDATE kb_grants SET expires_at=now()+interval '1 hour' WHERE capability='read'");
+        proposal = undefined;
+        assert.equal((await call('propose_change', link)).code, 'forbidden');
+        assert.deepEqual(await call('search_notes', recall), matches);
+        console.log(
+          'Workspace and Knowledge Base shared session, review, retry keys and independent revocation passed'
+        );
+        const waiting = await thought('awaiting-review', true);
+        await publish(pool, v, policy);
+        assert.equal((await receipt(waiting.id)).status, 'held');
+        assert.equal(f.git('status', '--porcelain'), '?? scratch.txt');
+        console.log('Holds, revoked grants, external edits, recovery and scoped revert passed');
+      } finally {
+        web.close();
+        rpc.close();
+        await reader.end();
+        await writer.end();
+      }
+    },
+    async (original, copy) => {
+      const bundle = join(f.root, 'restore.bundle');
+      writeFileSync(bundle, encryptedCopy(gitBytes(v.repo, 'bundle', 'create', '-', '--all')), {
+        mode: 0o600,
+      });
+      const restored = { ...v, repo: join(f.root, 'recovered.git') };
+      git(f.root, 'clone', '-q', '--mirror', bundle, restored.repo);
+      assert.equal(head(restored), head(v));
+      await copy.query('DELETE FROM kb_vectors WHERE owner=$1 AND collection=$2', scope);
+      await refresh(copy, restored, encoder, true);
+      assert.deepEqual(await notes(copy), await notes(original));
+      const recall = async (db: pg.Pool) => (await knowledge(db, null, current, 'search_notes', query)).items;
+      assert.deepEqual(await recall(copy), await recall(original));
+      const waiting = (await copy.query("SELECT id FROM kb_requests WHERE request='awaiting-review'"))
+        .rows[0];
+      assert.equal((await knowledge(copy, null, current, 'get_note_change', waiting)).status, 'held');
+      console.log('Encrypted Git and PostgreSQL restore, reindex, held receipt and recall passed');
+    }
+  );
+} finally {
+  f.close();
+}
