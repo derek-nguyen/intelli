@@ -11,7 +11,7 @@ last_updated: "2026-12-21"
 | Work | Status | Next step |
 | --- | --- | --- |
 | [Grant renewal](doc/ontology-api.md#remote-access-through-composio-for-you) | Owner decision pending | Decide separately whether to renew progress reports and change proposals. Reads remain available while the connection is valid. |
-| [Access checks](openspec/changes/add-private-deployment/tasks.md) | Private HTTPS and emulated browser checks passed | Verify the private sample on an authorized phone and laptop. Confirm unauthorized and external clients are blocked. |
+| [Access checks](openspec/changes/add-private-deployment/tasks.md) | Private HTTPS and browser checks passed. Owner confirmed denial with Tailscale off. | Verify access on an authorized phone and laptop and denial on an unauthorized tailnet device. |
 
 ## Next up
 
