@@ -99,3 +99,113 @@ Each write SHALL require a request ID and expected version. The service SHALL at
 #### Scenario: Competing writes
 - **WHEN** two reviewers act on the same pending version or the goal changes before approval
 - **THEN** at most one change for that version succeeds and stale actions return 409 without overwriting newer work
+
+### Requirement: Composio connection identity
+
+Intelli SHALL authenticate remote calls through Composio for You and bind them to an owner and a revocable client identity for the authorized connection. Interfaces using the same connection SHALL share that identity. The existing reader SHALL be limited to scoped reads. A client name, tool argument, prompt, session ID or unverified header SHALL NOT confer authority.
+
+#### Scenario: Shared reader remains read-only
+
+- **WHEN** the owner discovers Intelli tools through the Composio reader
+- **THEN** it discovers exactly the six existing read tools
+- **AND** attempts to report, propose or decide fail without changing history even when a caller supplies another client's name
+
+#### Scenario: Wrong credential or audience
+
+- **WHEN** authentication is missing, expired, revoked, issued for another service or cannot be verified
+- **THEN** discovery and execution fail without returning records, tool results or credentials
+
+#### Scenario: Read through Composio for You
+
+- **WHEN** the active Composio connection requests 2025 USD income as of 2026-01-05 in the studio
+- **THEN** it returns 110000 gross, 78000 from ownership and a 12000 gap to the minimum
+- **AND** restricted evidence is indistinguishable from missing evidence
+
+### Requirement: Individually delegated remote actions
+
+Intelli SHALL grant remote reporting and proposal rights independently to an authorized Composio writer connection, with expiry and revocation for each grant. Each accepted action SHALL record the verified connection identity and grant. Workspace membership and reader credentials SHALL convey neither right. Review decisions SHALL remain unavailable through Composio.
+
+#### Scenario: A new session retries through the same connection
+
+- **WHEN** a fresh Composio session uses the same authorized connection to retry an identical report with the same request ID
+- **THEN** Intelli returns the original receipt and records only one observation under the connection's identity
+- **AND** a supplied chat application name cannot change attribution, acquire another grant or bypass conflict checks
+
+#### Scenario: Report and independent readback
+
+- **WHEN** a client with a current 2025 USD ownership grant appends a report for the income goal at the current version
+- **THEN** the receipt identifies the observation and version, and a fresh Composio reader session sees the matching client, grant, source and timestamp in history
+- **AND** an exact retry returns that receipt without a second observation, and verified payments stay unchanged
+
+#### Scenario: Proposal-only client
+
+- **WHEN** a client with only proposal rights suggests a target change with a reason and current version
+- **THEN** the reviewer sees a pending proposal with its authenticated origin while the accepted target stays fixed
+- **AND** the client cannot submit a direct report, approve the proposal or reject it
+
+#### Scenario: Expired, revoked or mismatched access
+
+- **WHEN** a previously authorized client loses its grant, attempts an out-of-scope write or retries another client's request
+- **THEN** it cannot use the previous authority or retrieve another client's private retry receipt
+- **AND** a revoked or expired tool disappears from fresh discovery and cached calls are refused without a new event
+
+#### Scenario: Disable remote writes
+
+- **WHEN** the owner disables remote writing
+- **THEN** new and previously connected remote writers can no longer mutate records
+- **AND** the shared reader, local grants, accepted history and pending proposals are preserved
+
+### Requirement: One remote Intelli connection
+
+Intelli SHALL expose one authenticated MCP endpoint through one Composio for You toolkit. The effective catalog SHALL include the six existing reads and only the independently authorized report and proposal actions. Intelli SHALL derive the owner and client from verified credentials and enforce the same permissions during discovery and execution. A shared reader credential SHALL never acquire authority from an owner grant.
+
+#### Scenario: One owner reads, reports and reviews history
+
+- **WHEN** an owner with both grants discovers tools and uses the same connection to read a goal, report progress, suggest a milestone and read decisions
+- **THEN** discovery lists exactly six reads plus record_progress and propose_change
+- **AND** the report and pending proposal identify the authenticated client and their respective grants, with accepted milestones and verified payments unchanged
+- **AND** a fresh authorized retry returns the original receipt without adding a record
+
+#### Scenario: No privilege crossover
+
+- **WHEN** a reader and an owner use the same server in alternating or concurrent sessions
+- **THEN** the reader sees only the six reads, cannot invoke either action or retrieve a private retry result, and cannot gain rights by copying a name, header or session ID
+- **AND** neither connection can approve, reject, directly edit goals or milestones, or distinguish hidden evidence from missing evidence
+
+#### Scenario: Grant expiry while the connection remains valid
+
+- **WHEN** the report grant expires while the proposal grant remains active
+- **THEN** a fresh discovery returns seven tools, including propose_change, and cached reports and exact report retries fail
+- **AND** disabling all writes leaves six working reads through the same valid credential
+- **AND** revoking or expiring the credential itself blocks all discovery and execution
+
+### Requirement: Privilege separation within one service
+
+The remote service SHALL perform every read through a SELECT-only database role and every allowed action through a separate role limited to reads and appends. It SHALL keep reviewer authority outside the remote service and refuse writes when the action configuration or role is unavailable.
+
+#### Scenario: Action path unavailable
+
+- **WHEN** the action role or grant configuration is unavailable and the reader identity remains verifiable
+- **THEN** reads still succeed without an elevated fallback, writes fail without committing any change and no reviewer credential is needed
+
+#### Scenario: Authorization changes while waiting to write
+
+- **WHEN** the effective grant is revoked or the authenticated binding changes while an action waits for the owner lock
+- **THEN** the action fails without a new record, event or successful retry result
+
+### Requirement: Safe consolidation of deployed endpoints
+
+The operator SHALL verify the replacement through Composio before retiring the old routes. Migration SHALL preserve existing records, pending proposals, grant expiry limits, versions and retry ownership. An unrelated replacement account SHALL NOT inherit another account's private retry namespace.
+
+#### Scenario: Cutover or recovery
+
+- **WHEN** the replacement passes read, scoped write, retry, revocation and denial checks
+- **THEN** there is one active Intelli toolkit and one hosted MCP server with a single private backend listener, and obsolete routes and tokens cannot perform actions
+- **AND** if verification fails the operator can disable new writes, recover prior authorized access and reconcile receipts without replacing live history
+
+#### Scenario: One private studio application
+
+- **WHEN** the operator consolidates the existing Docker deployment
+- **THEN** a single Compose project runs three containers for the app, MCP and PostgreSQL
+- **AND** the app serves only the approved sample files on the existing web origin, with no access through that listener to Goals, the reviewer API, MCP or local files
+- **AND** the app and MCP share a tested image with separate credentials, the reviewer and database have no host ports, and the original sample version, browser storage and database history survive a restart

@@ -10,9 +10,8 @@ last_updated: "2026-12-21"
 
 | Work | Status | Next step |
 | --- | --- | --- |
-| Grant renewal | Owner decision pending | Decide separately whether to renew progress reports and change proposals. Reads remain available while the connection is valid. |
-| [Access checks](openspec/changes/add-private-deployment/tasks.md) | Browser checks passed | Verify the private sample on an authorized phone and laptop. Confirm unauthorized and external clients are blocked. |
-| Release review | Deployed to the synthetic studio | Open a PR for Composio access and the three-container deployment. |
+| [Grant renewal](doc/ontology-api.md#remote-access-through-composio-for-you) | Owner decision pending | Decide separately whether to renew progress reports and change proposals. Reads remain available while the connection is valid. |
+| [Access checks](openspec/changes/add-private-deployment/tasks.md) | Private HTTPS and browser checks passed. Owner confirmed denial with Tailscale off. | Verify access on an authorized phone and laptop and denial on an unauthorized tailnet device. |
 
 ## Next up
 
@@ -43,7 +42,7 @@ Before importing personal records, define who can access them, how to revoke acc
 
 ## Available today
 
-The hosted studio uses synthetic records. One Composio connection supports six [assistant views](doc/ontology-api.md#assistant-walkthrough) and, with permission, progress reports and change proposals. The remote setup is pending release review.
+The hosted studio uses synthetic records. One Composio connection supports six [assistant views](doc/ontology-api.md#assistant-walkthrough) and, with permission, progress reports and change proposals. See the [single-project deployment guide](deploy/studio.md) for the three-container setup.
 
 - **Workspace** — Open [Today](today.html) offline to review sample priorities and upcoming events.
 - **Goals** — Use [local Goals](doc/ontology-api.md#start) to track milestones, record progress and review proposed changes.

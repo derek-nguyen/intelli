@@ -10,7 +10,12 @@ const version = z.number().int().nonnegative();
 export const tier = z.enum(['minimum', 'target', 'aspiration']);
 const target = { goalId: id, metricId: id, unit, value: amount };
 export const create = z.strictObject({ label, unit, parents: z.array(id).max(10).optional() });
-export const milestone = z.strictObject({ ...target, tier, window: label.optional(), deadline: day.optional() });
+export const milestone = z.strictObject({
+  ...target,
+  tier,
+  window: label.optional(),
+  deadline: day.optional(),
+});
 export const progress = z.strictObject({ ...target, period, observedOn: day, source: label });
 export const change = z.discriminatedUnion('action', [
   create.extend({ action: z.literal('create_goal') }),
@@ -100,7 +105,15 @@ export function parse<T extends z.ZodType>(schema: T, value: unknown): z.infer<T
   if (!result.success) throw new Problem('invalid_input');
   return result.data;
 }
-export const grant = z.strictObject({ id, goalId: id, metricId: id, unit, period, expiresAt: z.iso.datetime() });
+export const permission = z.strictObject({ id, expiresAt: z.iso.datetime() });
+export const grant = z.strictObject({
+  id,
+  goalId: id,
+  metricId: id,
+  unit,
+  period,
+  expiresAt: z.iso.datetime(),
+});
 export const access = z
   .strictObject({
     owner: id,
@@ -112,6 +125,7 @@ export const access = z
           reviewer: z.boolean().optional(),
           deal: z.boolean().optional(),
           propose: z.boolean().optional(),
+          proposal: permission.optional(),
           report: grant.optional(),
         })
       )
@@ -129,4 +143,8 @@ export type Principal = { owner: string; client: Client };
 export const today = () => new Date().toISOString().slice(0, 10);
 export function canReport(client: Client) {
   return !!client.report && Date.parse(client.report.expiresAt) > Date.now();
+}
+
+export function canPropose(client: Client) {
+  return client.proposal ? Date.parse(client.proposal.expiresAt) > Date.now() : client.propose === true;
 }

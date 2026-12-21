@@ -1,5 +1,7 @@
 # Private sample release
 
+This guide covers the standalone site. For an existing [three-service studio](studio.md), keep the studio Compose file and follow its update and recovery steps. Both installations use the same reviewed static image and approval receipt.
+
 The web root contains Today, the studio review, sample SEC Filing Analysis and a release identifier. Each browser stores its own research at its own origin. Keep the HTTPS hostname and port stable across upgrades. Do not use this edition for personal records.
 
 ## Prepare a candidate

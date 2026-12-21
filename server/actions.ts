@@ -5,6 +5,7 @@ import { snapshot, validate } from '../ontology/review.ts';
 import {
   actions,
   canReport,
+  canPropose,
   change,
   parse,
   Problem,
@@ -21,7 +22,7 @@ import { goalState, scopes } from './queries.ts';
 function permit(who: Principal, action: Action, intent?: Change) {
   const { client } = who;
   if (client.reviewer) return;
-  if (action === 'propose_change' && client.propose) return;
+  if (action === 'propose_change' && canPropose(client)) return;
   if (action === 'record_progress' && canReport(client)) {
     const grant = client.report!;
     if (
@@ -43,7 +44,8 @@ function prepare(rows: Row[], who: Principal, intent: Change, base: number, on: 
   if (intent.action === 'create_goal') {
     if (base !== 0) throw new Problem('version_conflict');
     const parents = intent.parents ?? [];
-    if (parents.some((id) => !rows.some((r) => r.type === 'Goal' && r.id === id))) throw new Problem('not_found');
+    if (parents.some((id) => !rows.some((r) => r.type === 'Goal' && r.id === id)))
+      throw new Problem('not_found');
     if (new Set(parents).size !== parents.length) throw new Problem('invalid_input');
     const goalId = randomUUID(),
       metric = randomUUID();
@@ -82,7 +84,8 @@ function prepare(rows: Row[], who: Principal, intent: Change, base: number, on: 
     });
   } else {
     if (intent.observedOn > on) throw new Problem('invalid_input');
-    if (delegated && state.latest && intent.observedOn <= state.latest.effective) throw new Problem('forbidden');
+    if (delegated && state.latest && intent.observedOn <= state.latest.effective)
+      throw new Problem('forbidden');
     const prior = [...rows]
       .reverse()
       .find(
@@ -123,6 +126,12 @@ export async function write(
   const { requestId, expectedVersion } = command;
   const fingerprint = createHash('sha256').update(JSON.stringify(command)).digest('hex');
   const { owner, client } = who;
+  const grant =
+    action === 'propose_change'
+      ? client.proposal?.id
+      : action === 'record_progress' && !client.reviewer
+        ? client.report?.id
+        : undefined;
   return transaction(pool, async (db) => {
     await lock(db, owner);
     const stamp = new Date().toISOString(),
@@ -146,6 +155,7 @@ export async function write(
       if (!event) throw new Problem('not_found');
       check(event.change);
       if (prior.rows[0].fingerprint !== fingerprint) throw new Problem('version_conflict');
+      if (event.grant !== grant) throw new Problem('forbidden');
       return publicReceipt(event);
     }
     let intent: Change,
@@ -191,7 +201,14 @@ export async function write(
     let previous: Event['previous'];
     let version = expectedVersion;
     if (status !== 'rejected') {
-      const prepared = prepare(rows, who, intent, expectedVersion, day, !client.reviewer && status === 'recorded');
+      const prepared = prepare(
+        rows,
+        who,
+        intent,
+        expectedVersion,
+        day,
+        !client.reviewer && status === 'recorded'
+      );
       const replaced = prepared.additions.find((row) => row.supersedes)?.supersedes;
       const previousRow = rows.find((row) => row.id === replaced);
       if (
@@ -225,7 +242,7 @@ export async function write(
       evidenceIds,
       change: intent,
       previous,
-      grant: status === 'recorded' && !client.reviewer ? client.report?.id : undefined,
+      grant,
     };
     await db.query(
       'INSERT INTO intelli_events(owner,client,request,fingerprint,recorded_at,data) VALUES($1,$2,$3,$4,$5,$6)',

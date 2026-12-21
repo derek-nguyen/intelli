@@ -11,7 +11,8 @@
     "build": "npm run typecheck && python3 scripts/build.py && npm run build:goals",
     "db": "node server/db.ts",
     "start": "node server/main.ts",
-    "test:api": "node tests/api.ts",
+    "test:api": "node tests/sample.ts && node tests/api.ts && node tests/remote.ts",
+    "test:codex": "node tests/codex.ts",
     "build:goals": "node scripts/goals.ts"
   },
   "devDependencies": {
@@ -27,14 +28,14 @@
     "playwright-core": "1.66.0",
     "storybook": "11.0.7",
     "typescript": "6.0.3",
-    "vite": "8.4.4",
-    "yaml": "2.9.1"
+    "vite": "8.4.4"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",
     "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "yaml": "2.9.1",
     "zod": "4.6.7"
   }
 }

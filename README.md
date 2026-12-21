@@ -89,4 +89,6 @@ The [original filing desk](doc/design/prototypes/filing-desk.html) and [inbox pr
 
 ## Private sample
 
+For an installation with Goals and Composio, follow the [single-project Docker guide](deploy/studio.md). It keeps the static site, local reviewer, MCP and PostgreSQL in one Compose application.
+
 Run `python3 scripts/build.py --hosted --version preview` after installing development dependencies to build only the sample files in `dist/hosted/`. Open `dist/hosted/index.html` for a local preview. The hosted catalog uses fictional records. Local files and HTTPS addresses have separate browser storage. See the [release runbook](deploy/README.md) for Docker checks, private access and rollback.

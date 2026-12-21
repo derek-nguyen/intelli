@@ -1,0 +1,12 @@
+**
+!package.json
+!package-lock.json
+!scripts/goals.ts
+!src/ui/goals-entry.tsx
+!src/ui/Goals.tsx
+!src/ui/Workspace.tsx
+!src/design-system.css
+!src/goals.css
+!ontology/*.ts
+!ontology/relationships.yaml
+!server/*.ts

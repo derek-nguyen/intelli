@@ -1,0 +1,77 @@
+name: intelli
+x-service: &service
+  image: ${INTELLI_API_IMAGE:?Set the tested API image digest}
+  pull_policy: never
+  network_mode: service:db
+  read_only: true
+  user: "1000:1000"
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  restart: unless-stopped
+  depends_on:
+    db: {condition: service_healthy, restart: true}
+services:
+  db:
+    networks: [backend]
+    image: postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+    pull_policy: never
+    restart: unless-stopped
+    command: ["postgres","-c","listen_addresses=127.0.0.1","-c","log_statement=none","-c","log_min_error_statement=panic"]
+    environment:
+      POSTGRES_DB: studio
+      POSTGRES_PASSWORD_FILE: /run/db/admin
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    volumes:
+      - data:/var/lib/postgresql/data
+      - ./backend/db:/run/db:ro
+    # All three services share this network namespace. Never publish 4310 or 5432.
+    ports:
+      - "127.0.0.1:${INTELLI_PORT:?Choose a free loopback port}:8080"
+      - "127.0.0.1:${INTELLI_MCP_PORT:?Choose a free loopback port}:4311"
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -h 127.0.0.1 -U postgres -d studio"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  app:
+    <<: *service
+    environment:
+      INTELLI_SERVE_SAMPLE: "1"
+    volumes:
+      - ./backend/app:/run/app:ro
+      - type: image
+        source: ${INTELLI_IMAGE:?Set the approved static image digest}
+        target: /site
+        read_only: true
+        image:
+          subpath: site
+    command: ["node","--env-file=/run/app/env","server/main.ts"]
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          Promise.all(['4310/', '8080/today.html'].map(p => fetch('http://127.0.0.1:' + p)))
+          .then(responses => process.exit(responses.every(r => r.ok) ? 0 : 1))
+      interval: 30s
+      timeout: 5s
+      start_interval: 2s
+      start_period: 20s
+  mcp:
+    <<: *service
+    volumes: ["./backend/remote:/run/remote:ro"]
+    command: ["node","--env-file=/run/remote/env","server/remote.ts"]
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:4311/mcp',{method:'POST'}).then(r=>process.exit(+(r.status!==401)))"]
+      interval: 30s
+      timeout: 5s
+      start_interval: 2s
+      start_period: 20s
+networks:
+  backend:
+    driver: bridge
+volumes:
+  data:
+    external: true
+    name: ${INTELLI_VOLUME:?Select the existing PostgreSQL volume}

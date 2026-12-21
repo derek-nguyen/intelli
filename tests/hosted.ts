@@ -4,6 +4,8 @@ import {chromium} from 'playwright-core';
 import {readFileSync} from 'node:fs';
 
 const [base, version, broken, receipt] = process.argv.slice(2);
+const studio = broken === '--studio';
+assert.ok(base && version && (studio || (broken && receipt)), 'Expected URL, version and --studio or broken image and receipt');
 const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
 const file = new URL('../filing-desk.html', import.meta.url).href;
 const promote = (tested: string, approval: string) => execFileSync('sh',['deploy/promote.sh',tested,approval], {stdio:'pipe'});
@@ -48,7 +50,7 @@ try {
     await other.goto(base + '/filing-desk.html');
     assert.equal(await other.locator('#fi-count').innerText(),'0');
     await other.close();
-    if (width === 1280) {
+    if (width === 1280 && !studio) {
       const approved = readFileSync(receipt,'utf8').trim();
       assert.throws(() => promote(receipt,''));
       assert.throws(() => promote(receipt,broken));

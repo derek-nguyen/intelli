@@ -4,7 +4,9 @@ import pg from 'pg';
 import assert from 'node:assert/strict';
 import { migrate, records, seed, transaction } from '../server/db.ts';
 
-export async function isolated(work: (pool: pg.Pool) => Promise<void>) {
+export async function isolated(
+  work: (pool: pg.Pool, connectAs: (user: string, password: string) => pg.Pool) => Promise<void>
+) {
   const password = randomBytes(24).toString('hex');
   function docker(...args: string[]) {
     return execFileSync('docker', args, {
@@ -46,7 +48,10 @@ export async function isolated(work: (pool: pg.Pool) => Promise<void>) {
       assert.equal((await pool.query('SELECT * FROM intelli_migrations')).rowCount, 1);
       await seed(pool, 'studio');
       await assert.rejects(seed(pool, 'studio'));
-      await work(pool);
+      await work(
+        pool,
+        (user, password) => new pg.Pool({ host: '127.0.0.1', port, user, password, database: 'postgres' })
+      );
       const before = await transaction(pool, (db) => records(db, 'studio'));
       await pool.query('CREATE DATABASE recovered');
       docker(
