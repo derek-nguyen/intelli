@@ -98,11 +98,18 @@ try {
   if (!/^[a-f0-9]{40}$/.test(revision)) throw Error();
   checkRevision(repo, revision);
   failure = 'Unsafe or unsupported vault entry, or unreadable tree.';
-  // The shared tree helper stores paths in a Map. Detect duplicate paths
-  // before it can collapse them, including file/directory name collisions.
-  const names = gitBytes(repo, 'ls-tree', '-rtz', '--name-only', revision).toString().split('\0');
-  if (new Set(names).size !== names.length) throw Error();
   const files = tree(repo, revision);
+  // Export reconstructs directories from file paths. Account for each Git entry
+  // exactly once, including directories that the shared file map omits.
+  const expected = new Set(files.keys());
+  for (const path of files.keys()) {
+    for (let dir = posix.dirname(path); dir !== '.'; dir = posix.dirname(dir)) {
+      if (expected.has(dir)) break;
+      expected.add(dir);
+    }
+  }
+  const names = gitBytes(repo, 'ls-tree', '-rtz', '--name-only', revision).toString().split('\0');
+  if (names.pop() !== '' || !names.every(name => expected.delete(name)) || expected.size) throw Error();
   failure = 'Unreadable vault blob or unsupported Markdown note.';
   writeFileSync(1, JSON.stringify(report(repo, revision, files), null, 2) + '\n');
 } catch {

@@ -56,9 +56,9 @@ try {
   git('tag', '-a', 'tagged-note', '-m', 'PRIVATE', note);
   const tagged = git('rev-parse', 'refs/tags/tagged-note');
   const unsafe = /^Unsafe or unsupported vault entry, or unreadable tree\.\n$/;
-  function malformed(objects: string[], expected: RegExp) {
+  function malformed(objects: string[], expected: RegExp, entry = '100644 PRIVATE.md') {
     const input = Buffer.concat(objects.flatMap(oid => [
-      Buffer.from('100644 PRIVATE.md\0'), Buffer.from(oid, 'hex'),
+      Buffer.from(entry + '\0'), Buffer.from(oid, 'hex'),
     ]));
     const raw = join(root, 'synthetic-tree');
     writeFileSync(raw, input);
@@ -73,6 +73,11 @@ try {
   }
   malformed([tagged], unreadable);
   malformed([note, note], unsafe);
+  const empty = join(root, 'empty');
+  writeFileSync(empty, '');
+  const emptyTree = git('hash-object', '-w', '-t', 'tree', empty);
+  malformed([emptyTree], unsafe, '40000 .git');
+  malformed([emptyTree], unsafe, '40000 empty');
 
   git('add', 'scratch.txt');
   put('wiki/Checklist.md', 'PRIVATE dirty edit');
