@@ -7,6 +7,7 @@ import { database, configuration } from './db.ts';
 import { read } from './queries.ts';
 import { write } from './actions.ts';
 import { mcp, protocol } from './mcp.ts';
+import { sample } from './sample.ts';
 
 async function json(req: IncomingMessage) {
   if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw new Problem('invalid_input');
@@ -34,6 +35,18 @@ const rpc = z.object({
   method: z.string(),
   params: z.record(z.string(), z.unknown()).optional(),
 });
+
+export async function mcpBody(req: IncomingMessage) {
+  const body = await json(req);
+  const message = parse(rpc, body);
+  const requested = req.headers['mcp-protocol-version'];
+  if (
+    (requested && requested !== protocol) ||
+    (message.method === 'initialize' && message.params?.protocolVersion !== protocol)
+  )
+    throw new Problem('invalid_input');
+  return body;
+}
 
 export function app(pool: pg.Pool, load: () => Access = configuration) {
   load();
@@ -80,14 +93,7 @@ export function app(pool: pg.Pool, load: () => Access = configuration) {
           res.end();
           return;
         }
-        const body = await json(req);
-        const message = parse(rpc, body);
-        const requested = req.headers['mcp-protocol-version'];
-        if (
-          (requested && requested !== protocol) ||
-          (message.method === 'initialize' && message.params?.protocolVersion !== protocol)
-        )
-          throw new Problem('invalid_input');
+        const body = await mcpBody(req);
         await mcp(pool, current, req, res, body);
         return;
       }
@@ -124,9 +130,15 @@ if (import.meta.main) {
   const server = app(pool);
   const schema = await pool.query('SELECT 1 FROM intelli_migrations WHERE version=1');
   if (!schema.rowCount) throw Error('Run npm run db -- migrate before starting Intelli.');
+  const site = process.env.INTELLI_SERVE_SAMPLE === '1' ? sample('/site') : undefined;
+  site?.listen(8080, '0.0.0.0');
   server.listen(port, '127.0.0.1', () => {
     const address = server.address();
     if (address && typeof address !== 'string') console.log('Intelli · http://127.0.0.1:' + address.port);
   });
-  for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => server.close(() => void pool.end()));
+  for (const signal of ['SIGINT', 'SIGTERM'])
+    process.once(signal, () => {
+      site?.close();
+      server.close(() => void pool.end());
+    });
 }

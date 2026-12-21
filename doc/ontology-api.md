@@ -36,7 +36,7 @@ The client may append reports within that grant until expiry. A grant does not p
 
 ## Assistant walkthrough
 
-Configure a local Streamable HTTP client with `http://127.0.0.1:4310/mcp` and a bearer authorization header from the client's secret store. The tested protocol is `2025-11-25`. The integration suite uses two independent TypeScript MCP SDK 1.32.3 clients against the running service. Codex, ChatGPT, Claude and hosted access have not been verified. The service accepts one JSON-RPC message per POST. It has no long-lived transport sessions.
+Configure a local Streamable HTTP client with `http://127.0.0.1:4310/mcp` and a bearer authorization header from the client's secret store. The tested protocol is `2025-11-25`. The integration suite uses two independent TypeScript MCP SDK 1.32.3 clients against the running service. The service accepts one JSON-RPC message per POST. It has no long-lived transport sessions.
 
 1. Discover tools. Call `get_income` with `{"day":"2026-01-05","year":2025,"currency":"USD"}`. Confirm USD 78,000 of USD 110,000 came from ownership. The USD 90,000 minimum leaves a USD 12,000 gap. After the synthetic source expires, the verified figure is unknown.
 2. Use `get_goals` with `{"goalId":"income"}` for the current metric ID and version. Supply that version in the following `record_progress` example. The initial current version is 5 after three initial milestones and one revision.
@@ -69,7 +69,54 @@ POST JSON to `/api/actions/{action}`. Use a unique requestId per intent and the 
 
 A proposal can carry evidenceIds. Use `approve_change` or `reject_change` with requestId, proposalId, the proposal's expectedVersion and reason. Approval checks the goal version too. A reviewer can reject a stale suggestion. Exact authorized retries return the previous receipt. A different payload under the same request ID or a competing edit returns 409. Reload and review before retrying. Invalid input returns 400, missing authentication 401, disallowed actions 403 and inaccessible or unknown records 404. Tool errors carry a stable code.
 
+## Remote access through Composio for You
+
+Use one Intelli connection to read, report and check history in the synthetic studio. Six views are always available to an authenticated reader. Current grants add `propose_change` and `record_progress` independently. Chat interfaces using the same connection share its identity, permissions and request IDs. Only the local Goals reviewer can approve or reject proposals.
+
+Run `node server/remote.ts` on port 4311 with its own runtime directory. Keep local reviewer credentials outside that directory. The listener accepts only authenticated POST requests to `/mcp` with no browser origin. Only set `INTELLI_REMOTE_BIND=bridge` inside the isolated Compose network with a loopback-only host port. Limit the Horizon gateway to that one private destination and network port. Never publish the reviewer or database.
+
+- `INTELLI_DATABASE_URL` supplies the SELECT-only role used for every view.
+- `INTELLI_ACTION_DATABASE_URL` supplies the separate SELECT and INSERT role with sequence usage for authorized actions. Omit it for a read-only deployment.
+- `INTELLI_REMOTE_FILE` binds the gateway's private credentials to verified connection IDs. Missing, disabled or invalid authentication rejects all requests.
+- `INTELLI_GRANTS_FILE` delegates actions to one owner connection. Missing or invalid grants leave authenticated reads available. Replace files atomically in a mounted directory to update permissions without restarting.
+
+Start with the following disabled configuration outside the checkout. Replace the token placeholder with an independent random 32-byte hex backend secret and set a suitable credential expiry. Bind the actual owner connection using a stable ID prefixed with `composio-`. The gateway must authenticate that one connection separately and strip caller-controlled headers. Never give Composio a backend token or reviewer credential.
+
+```json
+{
+  "enabled": false,
+  "audience": "intelli-mcp",
+  "owner": "studio",
+  "clients": [
+    { "id": "composio-example", "token": "<separate private token>", "expiresAt": "2027-03-01T00:00:00Z" }
+  ]
+}
+```
+
+Enable authentication with the grant file absent and verify six reads plus anonymous and wrong-key rejection. To authorize actions, supply only the desired entries in the separate grant file.
+
+```json
+{
+  "clientId": "composio-example",
+  "proposal": { "id": "suggest-01", "expiresAt": "2027-01-01T00:00:00Z" },
+  "report": {
+    "id": "report-01", "expiresAt": "2027-01-01T00:00:00Z",
+    "goalId": "income", "metricId": "ownership-income", "unit": "USD", "period": "2025"
+  }
+}
+```
+
+Check the connected account and sync discovery in Composio after permission changes. For a new intent use a fresh request ID and current goal version. Retry an ambiguous result with the exact same arguments and verified connection. Confirm client, grant, timestamp and source through `get_decisions`. Reports never create payments. Proposed goals and targets stay pending until local review.
+
+Remove one grant to revoke that action or withdraw the grant file to disable both. Verify cached calls fail and the same account still reads history. Credential expiry or removal blocks all tools. During rotation keep the original grant deadlines and do not reassign identity or reuse withdrawn grant IDs for another account. Before retiring a split deployment, reconcile outstanding receipts, migrate saved toolkit references and verify the single connection. Restore prior authorized routing on failure without replacing live history.
+
+See the [single-project Docker setup](../deploy/studio.md) for installation and recovery.
+
 ## Verify and recover
+
+With Docker and Codex CLI installed, run `npm run test:codex` to exercise the Codex app server's MCP client. The test creates a temporary Codex home, a disposable PostgreSQL database and separate synthetic identities. It uses direct tool calls without a model turn or personal login. Codex CLI 0.170.0 requested protocol `2025-06-18` over HTTP, which Intelli rejected. The test's [stdio adapter](../tests/codex-stdio.ts) negotiates with Codex and the local HTTP service separately using the MCP SDK.
+
+The check submits a scoped report, retries it, proposes a target, revokes reporting and tests the old request again. A fresh read-only session checks the recorded measurement and both audit entries. Reported progress can change a gap. Accepted milestones and verified income must stay unchanged. This local check does not test a hosted assistant, Composio authorization or the owner's configured clients.
 
 After building, run `npm run test:api` with Docker and Playwright Chromium. The suite creates a disposable network and loopback PostgreSQL 17 container. It exercises the SDK, HTTP API and browser, restarts the app, then dumps and restores the database into a separate database and compares records and audit history.
 

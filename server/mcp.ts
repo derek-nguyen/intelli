@@ -3,8 +3,21 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { CallToolRequestSchema, ListToolsRequestSchema, ToolSchema } from '@modelcontextprotocol/sdk/types.js';
-import { actions, canReport, queries, receipt, Problem, type Principal, type View } from './contracts.ts';
+import {
+  CallToolRequestSchema,
+  ListToolsRequestSchema,
+  ToolSchema,
+} from '@modelcontextprotocol/sdk/types.js';
+import {
+  actions,
+  canReport,
+  canPropose,
+  queries,
+  receipt,
+  Problem,
+  type Principal,
+  type View,
+} from './contracts.ts';
 import { read } from './queries.ts';
 import { write } from './actions.ts';
 
@@ -40,7 +53,10 @@ const rowSchemas = {
   }),
 };
 function tools(who: Principal) {
-  const entries = new Map<string, { description: string; input: z.ZodType; output: z.ZodType; view?: View }>();
+  const entries = new Map<
+    string,
+    { description: string; input: z.ZodType; output: z.ZodType; view?: View }
+  >();
   for (const view of Object.keys(queries) as View[]) {
     const output = z.looseObject({
       day: z.string(),
@@ -49,7 +65,7 @@ function tools(who: Principal) {
     });
     entries.set('get_' + view, { description: descriptions[view], input: queries[view], output, view });
   }
-  if (who.client.propose)
+  if (canPropose(who.client))
     entries.set('propose_change', {
       description: 'Submit a proposed goal, milestone or report for human review. Returns pending status.',
       input: actions.propose_change,
@@ -98,7 +114,8 @@ export async function mcp(
   current: () => Principal,
   req: IncomingMessage,
   res: ServerResponse,
-  body: unknown
+  body: unknown,
+  actionPool: pg.Pool | null = pool
 ) {
   if (current().client.reviewer) throw new Problem('forbidden');
   const server = new Server({ name: 'intelli', version: '1.0.0' }, { capabilities: { tools: {} } });
@@ -120,12 +137,12 @@ export async function mcp(
     try {
       const who = current();
       const tool = tools(who).get(params.name);
-      if (!tool) throw new Problem('forbidden');
+      if (!tool || (!tool.view && !actionPool)) throw new Problem('forbidden');
       const input = params.arguments ?? {};
       const result = tool.view
         ? await read(pool, who, tool.view, input)
         : await write(
-            pool,
+            actionPool!,
             current,
             params.name === 'record_progress' ? 'record_progress' : 'propose_change',
             input
@@ -139,7 +156,10 @@ export async function mcp(
       return { isError: true, structuredContent: { code }, content: [{ type: 'text' as const, text: code }] };
     }
   });
-  const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+  const transport = new StreamableHTTPServerTransport({
+    sessionIdGenerator: undefined,
+    enableJsonResponse: true,
+  });
   res.once('close', () => {
     void server.close();
   });

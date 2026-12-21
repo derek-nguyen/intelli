@@ -5,8 +5,7 @@ import { validate } from '../ontology/review.ts';
 import type { Row } from '../ontology/records.ts';
 import { access, type Access, type Event, type Principal } from './contracts.ts';
 
-export function database() {
-  const connectionString = process.env.INTELLI_DATABASE_URL;
+export function database(connectionString = process.env.INTELLI_DATABASE_URL) {
   if (!connectionString || !['localhost', '127.0.0.1', '[::1]'].includes(new URL(connectionString).hostname))
     throw Error('Set INTELLI_DATABASE_URL to a dedicated local database.');
   return new pg.Pool({ connectionString, connectionTimeoutMillis: 4000, statement_timeout: 10000 });
@@ -101,7 +100,9 @@ export async function lock(db: pg.PoolClient, owner: string) {
 }
 export async function records(db: pg.PoolClient, owner: string) {
   return (
-    await db.query<{ payload: Row }>('SELECT payload FROM intelli_records WHERE owner=$1 ORDER BY seq', [owner])
+    await db.query<{ payload: Row }>('SELECT payload FROM intelli_records WHERE owner=$1 ORDER BY seq', [
+      owner,
+    ])
   ).rows.map((r) => r.payload);
 }
 export async function events(db: pg.PoolClient, { owner }: Principal, day: string, ids: Set<string>) {

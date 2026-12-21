@@ -8,4 +8,9 @@ test "$tested" = "$approved" || { echo "No passing checks for that image" >&2; e
 test "$(docker image inspect --format '{{.Id}}' "$approved")" = "$approved"
 export INTELLI_IMAGE="$approved"
 docker compose config --quiet
-docker compose up -d --wait --wait-timeout 40 web
+if docker compose config --services | grep -qx web; then
+  docker compose up -d --wait --wait-timeout 40 web
+else
+  # Studio mounts the approved site inside app. Keep PostgreSQL and MCP running.
+  docker compose up -d --no-build --no-deps --wait --wait-timeout 40 app
+fi
