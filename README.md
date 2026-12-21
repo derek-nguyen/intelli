@@ -1,5 +1,7 @@
 # Intelli
 
+Try the [Offline sample](#offline-sample) or follow the [Development](#development) instructions.
+
 See the [product roadmap](ROADMAP.md) for current work, pending decisions and planned features.
 
 See [local Goals, Workspace and the MCP server](doc/ontology-api.md) to try the assistant workflow with a synthetic PostgreSQL database.
