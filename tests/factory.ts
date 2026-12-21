@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   eligible,
+  canRepair,
   approval,
   dashboard,
   scope,
@@ -53,7 +54,7 @@ const run = {
     })),
   },
 };
-test('only the owner can approve an unchanged open issue and one label event identifies one attempt', () => {
+test('only the owner can approve an unchanged open issue and one label event identifies one approval', () => {
   assert.ok(approval(issue));
   assert.equal(approval({ ...issue, author: { login: 'visitor' } }), undefined);
   assert.equal(approval({ ...issue, state: 'CLOSED' }), undefined);
@@ -136,4 +137,25 @@ test('duplicate scans do not replay a run or open a second draft', () => {
       timelineItems: { nodes: [event, { ...event, __typename: 'RenamedTitleEvent', label: null }] },
     }),
   );
+});
+
+test('a complete defect review allows one correction under the same approval', () => {
+  const rejected = { ...run, completed_outcome: 'needs_changes' };
+  assert.ok(canRepair(job, issue, rejected, [job]));
+  for (const change of [
+    { completed_outcome: 'blocked' }, { completed_outcome: 'verified' },
+    { status: 'failed' }, { terminal_record: { nodes: [] } },
+    { checkout_baseline: { commit: 'changed' } }, { id: 'another' },
+    { metadata: { inputs: { ...run.metadata.inputs, task: 'different' } } },
+  ]) assert.ok(!canRepair(job, issue, { ...rejected, ...change }, [job]));
+  assert.ok(!canRepair(job, { ...issue, state: 'CLOSED' }, rejected, [job]));
+  assert.ok(!canRepair(job, { ...issue, body: issue.body + ' edit' }, rejected, [job]));
+  assert.ok(!canRepair({ ...job, pr: 1 }, issue, rejected, [job]));
+  const repair = { ...job, run: 'second', repairOf: job.run };
+  assert.ok(!canRepair(job, issue, rejected, [job, repair]));
+  const corrected = { ...run, id: 'second',
+    metadata: { inputs: { ...run.metadata.inputs, repair: job.run } } };
+  assert.ok(!canRepair(repair, issue, { ...corrected, completed_outcome: 'needs_changes' }, [repair]));
+  assert.ok(!verified(repair, issue, { ...run, id: 'second' }));
+  assert.ok(verified(repair, issue, corrected));
 });
