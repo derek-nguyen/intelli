@@ -81,12 +81,16 @@ test('restrict publication to explicitly approved regular text files', () => {
   assert.equal(scope({ ...issue, body: 'Files: README.md' }), undefined);
   assert.equal(scope({ ...issue, body: issue.body.replace('Add links', '<!-- fill me in -->') }), undefined);
   assert.deepEqual(scope({ ...issue, body: issue.body.replaceAll('\n', '\r\n') }), ['README.md']);
-  const change = ':100644 100644 a001100 b002200 M\tREADME.md';
+  const change = ':100644 100644 a001100 b002200 M\0README.md\0';
   checkPaths(change, ['README.md']);
   for (const raw of [
     change.replace('README', 'other'),
+    change.replace('README.md', 'README.md '),
+    change.replace('README.md', 'README.md\t'),
+    change.replace('README.md', 'README.md\n'),
+    change.slice(0, -1),
     change.replace('100644', '120000'),
-    change + '\n:000000 100644 0000000 abcdef0 A\tother.ts',
+    change + ':000000 100644 0000000 abcdef0 A\0other.ts\0',
     '',
   ]) {
     assert.throws(() => checkPaths(raw, ['README.md']));
@@ -109,6 +113,8 @@ test('completed runs require the exact scope and base, a verified outcome and al
 test('the dashboard reports the queue once and never prints issue text or private worker output', () => {
   const time = new Date(start);
   const body = dashboard([issue], [job], time, 'Checks');
+  assert.match(body, /Last heartbeat 2026-01-01 00:00 UTC/);
+  assert.match(body, /over 20 minutes old/);
   assert.match(body, /In progress \| #42/);
   assert.match(body, /Approved backlog \| —/);
   assert.doesNotMatch(body, /Add links|improve navigation/);

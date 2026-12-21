@@ -209,15 +209,19 @@ function requireCheck(ok: unknown, message: string): asserts ok {
   if (!ok) throw Error(message);
 }
 export function checkPaths(raw: string, files: string[]) {
-  const entries = raw.split('\n');
-  requireCheck(
-    entries.length > 0 &&
-      entries.every((line) => {
-        const [metadata, file] = line.split('\t');
-        return /^:(000000|100644) 100644 [a-f0-9]+ [a-f0-9]+ [AM]$/.test(metadata) && files.includes(file);
-      }),
-    'Unexpected path or file mode',
-  );
+  // Git --raw -z alternates metadata and a literal path, including any trailing spaces.
+  const entries = raw.split('\0');
+  requireCheck(entries.pop() === '' && entries.length > 0 && entries.length % 2 === 0, 'Invalid Git diff');
+  const paths: string[] = [];
+  for (let index = 0; index < entries.length; index += 2) {
+    const path = entries[index + 1];
+    requireCheck(
+      /^:(000000|100644) 100644 [a-f0-9]+ [a-f0-9]+ [AM]$/.test(entries[index]) && files.includes(path),
+      'Unexpected path or file mode',
+    );
+    paths.push(path);
+  }
+  return paths;
 }
 function stillApproved(job: Job) {
   return (
@@ -266,9 +270,8 @@ function publish(job: Job, i: Brief, run: Run) {
   command('git', ['apply', '--cached', '--whitespace=error', '-'], patch, cwd);
   work('diff', '--cached', '--check');
   work('diff', '--quiet');
-  requireCheck(!work('ls-files', '--others', '--exclude-standard'), 'Extra files');
-  checkPaths(work('diff', '--cached', '--raw', '--no-renames'), files);
-  const paths = work('diff', '--cached', '--name-only').split('\n');
+  requireCheck(!work('ls-files', '-z', '--others', '--exclude-standard'), 'Extra files');
+  const paths = checkPaths(work('diff', '--cached', '--raw', '-z', '--no-renames'), files);
   const tree = work('write-tree');
   requireCheck(stillApproved(job), 'Approval or base changed');
   work('commit', '-m', i.title);
