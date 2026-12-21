@@ -20,7 +20,7 @@ Intelli helps you decide what deserves attention, remember why you chose it and 
 | Priority | Feature | Outcome | First milestone with personal records |
 | --- | --- | --- | --- |
 | 1 | **Knowledge Base** | Replace the second-brain repository with one searchable collection of notes and sources. | Save a note with its source through an assistant. Find and correct it in another session, inspect its history and export it as Markdown with links intact. |
-| 2 | **Workspace** | Create areas such as Business, Finance, Career and Learning. Use **Today** as the home screen and review the same commitments by week or area. | Create an area, link an existing project and see a shared task once in Today even when it serves two areas. |
+| 2 | **Workspace** | Create areas such as Business, Finance, Career and Learning. Use **Today** as the home screen and review the same commitments by week or area. [Proposed synthetic pilot](openspec/changes/add-workspace-areas/proposal.md) | Create an area, link an existing project and see a shared task once in Today even when it serves two areas. |
 | 3 | **Goals** | Track milestones across areas using dated evidence of income, skills and other progress. | Compare verified income from business ownership with a milestone, trace the gap to its sources and review an assistant’s proposed change. |
 | 4 | **Opportunities** | Discover, compare and test ideas against goals. Keep each idea, its sources and its decision history together. | Link a filing to an existing idea, choose a buyer test and revisit the result without counting research as proof of demand. |
 
