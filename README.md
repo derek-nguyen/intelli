@@ -63,6 +63,8 @@ The published catalog contains a dated snapshot of idea metadata. The source-not
 
 ## Development
 
+The opt-in [Knowledge Base](doc/knowledge-base.md) uses Git, PostgreSQL and local hybrid search. Run `npm run knowledge:model` once, then `npm run test:knowledge` with Docker available. The suite creates and removes a synthetic vault and database.
+
 Use [Intelli’s design system](doc/DESIGN.md) for new screens. Open the [interactive guide](doc/design/system.html) locally to inspect colors and typography, try the calendar states and reuse the component HTML. The guide, app and Storybook share [one stylesheet](src/design-system.css).
 
 See the [OpenSpec workflow](AGENTS.md#openspec-workflow) and [planned changes](openspec/changes/). Run OpenSpec commands from the repository root.

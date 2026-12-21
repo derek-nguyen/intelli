@@ -33,14 +33,14 @@ export async function transaction<T>(pool: pg.Pool, work: (db: pg.PoolClient) =>
   }
 }
 
-export async function migrate(pool: pg.Pool) {
+export async function migrate(pool: pg.Pool, target: 1 | 2 = 2) {
   await transaction(pool, async (db) => {
     await db.query('SELECT pg_advisory_xact_lock(761305)');
     await db.query(
       'CREATE TABLE IF NOT EXISTS intelli_migrations(version int PRIMARY KEY, applied_at timestamptz DEFAULT now())'
     );
-    if ((await db.query('SELECT 1 FROM intelli_migrations WHERE version=1')).rowCount) return;
-    await db.query(`
+    if (!(await db.query('SELECT 1 FROM intelli_migrations WHERE version=1')).rowCount)
+      await db.query(`
       CREATE TABLE intelli_records (
         seq bigint GENERATED ALWAYS AS IDENTITY,
         owner text NOT NULL, id text NOT NULL, kind text NOT NULL, scope text NOT NULL,
@@ -57,6 +57,62 @@ export async function migrate(pool: pg.Pool) {
       CREATE UNIQUE INDEX one_verdict ON intelli_events(owner,(data->>'proposalId'))
         WHERE data->>'status' IN ('approved','rejected');
       INSERT INTO intelli_migrations(version) VALUES(1);
+    `);
+    if (target === 1 || (await db.query('SELECT 1 FROM intelli_migrations WHERE version=2')).rowCount) return;
+    await db.query(`
+      CREATE TABLE kb_collections (
+        owner text NOT NULL, collection text NOT NULL, generation uuid NOT NULL, revision text NOT NULL,
+        model text NOT NULL, dimensions int NOT NULL, checked_at timestamptz, stale boolean NOT NULL,
+        PRIMARY KEY(owner,collection)
+      );
+      CREATE TABLE kb_revisions (
+        owner text NOT NULL, collection text NOT NULL, id text NOT NULL, version int NOT NULL,
+        revision text NOT NULL, path text NOT NULL, recorded timestamptz NOT NULL, document jsonb NOT NULL,
+        PRIMARY KEY(owner,collection,id,version), UNIQUE(owner,collection,revision,path)
+      );
+      CREATE TABLE kb_current (
+        links jsonb NOT NULL,
+        owner text NOT NULL, collection text NOT NULL, id text NOT NULL, version int NOT NULL,
+        PRIMARY KEY(owner,collection,id),
+        FOREIGN KEY(owner,collection,id,version) REFERENCES kb_revisions
+      );
+      CREATE TABLE kb_vectors (
+        owner text NOT NULL, collection text NOT NULL, fingerprint text NOT NULL, vector real[] NOT NULL,
+        PRIMARY KEY(owner,collection,fingerprint)
+      );
+      CREATE TABLE kb_grants (
+        owner text NOT NULL, collection text NOT NULL, client text NOT NULL,
+        capability text NOT NULL CHECK (capability IN ('read','capture','revise')),
+        grant_id uuid NOT NULL DEFAULT gen_random_uuid(), expires_at timestamptz NOT NULL,
+        PRIMARY KEY(owner,collection,client,capability), UNIQUE(grant_id)
+      );
+      CREATE TABLE kb_requests (
+        owner text NOT NULL, collection text NOT NULL, client text NOT NULL, request text NOT NULL,
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(), created timestamptz NOT NULL DEFAULT now(),
+        grants jsonb NOT NULL, payload jsonb NOT NULL, base text NOT NULL,
+        UNIQUE(owner,client,request)
+      );
+      CREATE TABLE kb_journal (
+        seq bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, job uuid REFERENCES kb_requests NOT NULL,
+        recorded timestamptz NOT NULL DEFAULT now(), event jsonb NOT NULL
+      );
+      CREATE INDEX kb_journal_job ON kb_journal(job,seq DESC);
+      -- A single retry namespace, without granting goal clients access to note payloads.
+      CREATE TABLE intelli_request_keys (
+        owner text, client text, request text, PRIMARY KEY(owner,client,request)
+      );
+      INSERT INTO intelli_request_keys SELECT owner,client,request FROM intelli_events;
+      CREATE FUNCTION reserve_intelli_request() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+      SET search_path = pg_catalog, public AS $$
+      BEGIN
+        INSERT INTO public.intelli_request_keys VALUES(NEW.owner,NEW.client,NEW.request);
+        RETURN NEW;
+      END $$;
+      CREATE TRIGGER request_key BEFORE INSERT ON intelli_events
+        FOR EACH ROW EXECUTE FUNCTION reserve_intelli_request();
+      CREATE TRIGGER request_key BEFORE INSERT ON kb_requests
+        FOR EACH ROW EXECUTE FUNCTION reserve_intelli_request();
+      INSERT INTO intelli_migrations(version) VALUES(2);
     `);
   });
 }

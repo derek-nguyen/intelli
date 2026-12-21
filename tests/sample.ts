@@ -29,6 +29,7 @@ try {
     assert.equal(post.status, 405);
     assert.equal(post.headers.get('allow'), 'GET, HEAD');
     for (const path of [
+      '/api/notes', '/api/note-changes/example', '/api/actions/save_notes',
       '/api/goals', '/api/actions/approve_change', '/mcp', '/goals.js', '/goals.css',
       '/workspace', '/api/today?workspace=areas', '/api/today?workspace=history',
       '/api/actions/create_area', '/api/actions/link_area', '/api/actions/propose_change',

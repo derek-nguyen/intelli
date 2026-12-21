@@ -10,6 +10,7 @@ last_updated: "2026-12-21"
 
 | Work | Status | Next step |
 | --- | --- | --- |
+| [Knowledge Base](doc/knowledge-base.md) | Local capture, search, correction and recovery tested on synthetic notes. | Reopen the export in Obsidian and repeat the workflow through an isolated Composio connection before personal onboarding. |
 | [Grant renewal](doc/ontology-api.md#remote-access-through-composio-for-you) | Owner decision pending | Decide separately whether to renew progress reports and change proposals. Reads remain available while the connection is valid. |
 | [Access checks](openspec/changes/add-private-deployment/tasks.md) | Private HTTPS and browser checks passed. Owner confirmed denial with Tailscale off. | Verify access on an authorized phone and laptop and denial on an unauthorized tailnet device. |
 
@@ -19,7 +20,7 @@ Intelli helps you decide what deserves attention, remember why you chose it and 
 
 | Priority | Feature | Outcome | First milestone with personal records |
 | --- | --- | --- | --- |
-| 1 | **Knowledge Base** | Replace the second-brain repository with one searchable collection of notes and sources. | Save a note with its source through an assistant. Find and correct it in another session, inspect its history and export it as Markdown with links intact. |
+| 1 | **[Knowledge Base](openspec/changes/add-knowledge-base/proposal.md)** | Manage one searchable collection through assistants while keeping Git history and Obsidian editing during the transition. | Save a note with its source through an assistant. Find and correct it in another session, inspect its history and export it as Markdown with links intact. |
 | 2 | **Workspace** | Create areas such as Business, Finance, Career and Learning. Use **Today** as the home screen and review the same commitments by week or area. | Create an area, link an existing project and see a shared task once in Today even when it serves two areas. |
 | 3 | **Goals** | Track milestones across areas using dated evidence of income, skills and other progress. | Compare verified income from business ownership with a milestone, trace the gap to its sources and review an assistant’s proposed change. |
 | 4 | **Opportunities** | Discover, compare and test ideas against goals. Keep each idea, its sources and its decision history together. | Link a filing to an existing idea, choose a buyer test and revisit the result without counting research as proof of demand. |
@@ -36,7 +37,7 @@ Before importing personal records, define who can access them, how to revoke acc
 
 | Feature | Proposal | Scope under review |
 | --- | --- | --- |
-| Knowledge Base | [Personal notebook](https://github.com/derek-nguyen/intelli/pull/1) | Capture thoughts across sessions and review assistant suggestions. |
+| Knowledge Base | [Git-backed notes](openspec/changes/add-knowledge-base/proposal.md) | Preserve checked publishing and add cited recall, revision history and correction impact. The [notebook draft](https://github.com/derek-nguyen/intelli/pull/1) is prior work. |
 | Workspace | Monarch Money | Inspect balances and transactions in a temporary, read-only Finance session. |
 | Opportunities | [News feed](https://github.com/derek-nguyen/intelli/pull/10) | See headlines relevant to goals and watched companies in Today and Composio. |
 

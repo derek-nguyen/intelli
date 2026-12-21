@@ -1,0 +1,197 @@
+import { RE2JS } from 're2js';
+import { z } from 'zod';
+import { createHmac } from 'node:crypto';
+import { id, Problem } from './contracts.ts';
+import { type Encoder } from './embedding.ts';
+import type { Note, Passage } from './markdown.ts';
+
+const paging = {
+  limit: z.number().int().min(1).max(100).default(20),
+  cursor: z.string().max(140).optional(),
+};
+const query = z.string().trim().min(1).max(512);
+export const searchInput = z.strictObject({
+  ...paging,
+  query,
+  pattern: z.string().min(1).max(256).optional(),
+  scope: z.enum(['compiled', 'inbox', 'sources', 'all']).default('compiled'),
+});
+export const noteInput = z.strictObject({
+  ...paging,
+  id,
+  revision: z
+    .string()
+    .regex(/^[0-9a-f]{40}$/)
+    .optional(),
+  asOf: z.iso.datetime().optional(),
+  view: z.enum(['content', 'history', 'links', 'impact', 'markdown']).default('content'),
+  query: query.optional(),
+  pattern: searchInput.shape.pattern,
+});
+export type Search = z.infer<typeof searchInput>;
+export function expression({ query, pattern }: Pick<Search, 'query' | 'pattern'>) {
+  if (pattern !== undefined && !pattern.trim()) throw new Problem('invalid_input');
+  try {
+    return RE2JS.compile(pattern ?? RE2JS.quote(query), RE2JS.CASE_INSENSITIVE);
+  } catch {
+    throw new Problem('invalid_input');
+  }
+}
+export function page<T>(
+  items: T[],
+  args: { limit: number; cursor?: string },
+  token: string,
+  context: unknown
+) {
+  const binding = JSON.stringify(context);
+  const sign = (offset: number) =>
+    offset +
+    '.' +
+    createHmac('sha256', token)
+      .update(binding + '|' + offset)
+      .digest('base64url');
+  const offset = args.cursor === undefined ? 0 : Number(args.cursor.split('.')[0]);
+  if (
+    args.cursor !== undefined &&
+    (!Number.isSafeInteger(offset) || offset < 1 || offset >= items.length || sign(offset) !== args.cursor)
+  )
+    throw new Problem('invalid_input');
+  const end = offset + args.limit;
+  return { items: items.slice(offset, end), nextCursor: end < items.length ? sign(end) : null };
+}
+export function identity(n: Note) {
+  return {
+    id: n.id,
+    version: n.version,
+    revision: n.revision,
+    path: n.path,
+    title: n.document.title,
+    recorded: new Date(n.recorded).toISOString(),
+    source: n.document.source,
+    date: n.document.date,
+    conflicting: n.document.conflicting,
+  };
+}
+interface Candidate {
+  key: string;
+  note: Note;
+  passage: Passage;
+}
+type Match = { candidate: Candidate; score: number; field?: string };
+const rank = (matches: Match[]) =>
+  matches.sort((a, b) => b.score - a.score || a.candidate.key.localeCompare(b.candidate.key)).slice(0, 100);
+function regexRank(regex: RE2JS, entries: Candidate[], maxBytes: number, deadline: number) {
+  const results: Match[] = [];
+  for (const candidate of entries) {
+    const {
+      passage: p,
+      note: { document: d },
+    } = candidate;
+    let best: Match | undefined;
+    const values: [string, string][] = [
+      ['heading', p.heading],
+      ['body', p.text],
+    ];
+    if (p === d.passages[0])
+      values.push(['title', d.title], ...d.aliases.map((s): [string, string] => ['alias', s]));
+    for (const [field, value] of values) {
+      maxBytes -= Buffer.byteLength(value);
+      if (maxBytes < 0 || performance.now() > deadline) throw Error('budget');
+      const m = regex.matcher(value);
+      if (!m.find()) continue;
+      const exact = m.start() === 0 && m.end() === value.length;
+      const priority = field === 'body' ? 1 : field === 'heading' ? 2 : exact ? 4 : 3;
+      const score = priority + 1 / (m.start() + 2);
+      if (!best || score > best.score) best = { candidate, score, field };
+    }
+    if (best) results.push(best);
+  }
+  if (performance.now() > deadline) throw Error('budget');
+  return rank(results);
+}
+async function semanticRank(
+  model: Encoder,
+  query: string,
+  entries: Candidate[],
+  vectors: Map<string, number[]>
+) {
+  const q = await model.encode(query);
+  if (q.length !== model.dimensions || !q.every(Number.isFinite)) throw Error('model');
+  const hits: Match[] = [];
+  for (const candidate of entries) {
+    const vector = vectors.get(candidate.passage.fingerprint);
+    if (!vector || vector.length !== q.length) throw Error('index');
+    const score = vector.reduce((sum, n, i) => sum + n * q[i], 0);
+    if (!Number.isFinite(score)) throw Error('index');
+    if (score >= 0.4) hits.push({ candidate, score });
+  }
+  return rank(hits);
+}
+export async function hybrid(
+  notes: Note[],
+  args: Search,
+  model: Encoder,
+  vectors: Map<string, number[]> | null,
+  regex = expression(args),
+  limits = { bytes: 16 * 1024 * 1024, ms: 500 }
+) {
+  const entries = notes
+    .filter((n) => args.scope === 'all' || n.document.scope === args.scope)
+    .flatMap((note) =>
+      note.document.passages.map((passage) => ({
+        note,
+        passage,
+        key: [note.id, note.revision, passage.start, passage.end].join(':'),
+      }))
+    );
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const semantic = vectors
+    ? Promise.race([
+        semanticRank(model, args.query, entries, vectors),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(Error('timeout')), 10000);
+        }),
+      ]).finally(() => clearTimeout(timer))
+    : Promise.reject(Error('index'));
+  const results = await Promise.allSettled([
+    semantic,
+    Promise.resolve().then(() => regexRank(regex, entries, limits.bytes, performance.now() + limits.ms)),
+  ]);
+  const branches = {
+    semantic: results[0].status === 'fulfilled' ? 'ok' : 'model_or_index_unavailable',
+    regex: results[1].status === 'fulfilled' ? 'ok' : 'scan_unavailable',
+  };
+  if (results.every((r) => r.status === 'rejected')) throw new Problem('unavailable');
+  const hits = new Map<
+    string,
+    { candidate: Candidate; score: number; matchedBy: string[]; field?: string }
+  >();
+  results.forEach((r, branch) => {
+    if (r.status === 'rejected') return;
+    r.value.forEach(({ candidate, field }, i) => {
+      const hit = hits.get(candidate.key) ?? { candidate, score: 0, matchedBy: [] as string[] };
+      hit.score += 1 / (61 + i);
+      hit.matchedBy.push(branch === 0 ? 'semantic' : 'regex');
+      if (field) hit.field = field;
+      hits.set(candidate.key, hit);
+    });
+  });
+  const items = [...hits.values()]
+    .sort((a, b) => b.score - a.score || a.candidate.key.localeCompare(b.candidate.key))
+    .map(({ candidate: { note, passage }, matchedBy, field }) => ({
+      ...identity(note),
+      matchedBy,
+      regexField: field,
+      heading: passage.heading,
+      start: passage.start,
+      end: passage.end,
+      text: passage.text,
+      citations: note.document.links.filter((l) => l.id),
+      metadataOnly: matchedBy.length === 1 && !!field && field !== 'body',
+    }));
+  return {
+    items,
+    branches,
+    status: results.every((r) => r.status === 'fulfilled') ? 'complete' : 'degraded',
+  };
+}

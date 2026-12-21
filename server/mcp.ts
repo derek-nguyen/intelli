@@ -25,6 +25,7 @@ import {
 } from './contracts.ts';
 import { read } from './queries.ts';
 import { write } from './actions.ts';
+import { discover, knowledge, knowledgeTools, type KnowledgeTool } from './knowledge.ts';
 
 export const protocol = '2025-11-25';
 const descriptions: Record<View, string> = {
@@ -160,23 +161,44 @@ export async function mcp(
 ) {
   if (current().client.reviewer) throw new Problem('forbidden');
   const server = new Server({ name: 'intelli', version: '1.0.0' }, { capabilities: { tools: {} } });
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: [...tools(current())].map(([name, t]) =>
-      ToolSchema.parse({
-        name,
-        description: t.description,
-        inputSchema: z.toJSONSchema(t.input),
-        outputSchema: {
-          type: 'object',
-          anyOf: [z.toJSONSchema(t.output), z.toJSONSchema(z.strictObject({ code: z.string() }))],
-        },
-        annotations: { readOnlyHint: !!t.view },
-      })
-    ),
-  }));
+  server.setRequestHandler(ListToolsRequestSchema, async () => {
+    const who = current();
+    const catalog = tools(who);
+    for (const t of await discover(pool, who, !!actionPool)) catalog.set(t.name, t);
+    return {
+      tools: [...catalog].map(([name, t]) =>
+        ToolSchema.parse({
+          name,
+          description: t.description,
+          inputSchema: z.toJSONSchema(t.input),
+          outputSchema: {
+            type: 'object',
+            anyOf: [z.toJSONSchema(t.output), z.toJSONSchema(z.strictObject({ code: z.string() }))],
+          },
+          annotations: {
+            readOnlyHint: !!t.view || (Object.hasOwn(knowledgeTools, name) && name !== 'save_notes'),
+          },
+        })
+      ),
+    };
+  });
   server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
     try {
       const who = current();
+      if (Object.hasOwn(knowledgeTools, params.name)) {
+        const name = params.name as KnowledgeTool;
+        const result = await knowledge(pool, actionPool, current, name, params.arguments ?? {});
+        knowledgeTools[name].output.parse(result);
+        const message = [
+          name,
+          result.status,
+          result.stale ? 'stale' : null,
+          Array.isArray(result.items) ? result.items.length + ' visible results' : null,
+        ]
+          .filter(Boolean)
+          .join(' · ');
+        return { structuredContent: result, content: [{ type: 'text' as const, text: message }] };
+      }
       const tool = tools(who).get(params.name);
       if (!tool || (!tool.view && !actionPool)) throw new Problem('forbidden');
       const input = params.arguments ?? {};

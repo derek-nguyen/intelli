@@ -22,5 +22,7 @@ jobs:
       - run: npx --no-install openspec validate --all --strict --no-interactive
       - run: npm run build
       - run: npm run test:api
+      - run: npm run knowledge:model
+      - run: npm run test:knowledge
       - run: git diff --exit-code -- filing-desk.html today.html review.html doc/design/system.html
       - run: python3 scripts/check_release.py
