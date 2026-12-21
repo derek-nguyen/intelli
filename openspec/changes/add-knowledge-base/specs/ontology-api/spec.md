@@ -80,6 +80,28 @@ Intelli SHALL expose typed Knowledge Base operations over the existing local API
 - **THEN** a hidden target and a missing target give identical lookup results including HTTP 404
 - **AND** search, snippets, summaries, history, backlinks, exports, counts, cursors and receipts reveal no additional restricted data
 
+### Requirement: Hybrid search contract
+The `search_notes` tool and `GET /api/notes` SHALL accept a nonblank natural-language `query` and an optional bounded `pattern`. Both SHALL use the query for semantic search and its escaped literal text for regex matching unless a pattern is supplied. Both SHALL expose identical authorized ranking, passage citations, `matchedBy` labels, retrieval status, branch outcomes and freshness.
+
+#### Scenario: Escape ordinary input and support deliberate patterns
+- **WHEN** a client sends `query=C++` without a pattern
+- **THEN** the regex branch matches the literal plus signs and the semantic branch receives the original text
+- **AND** supplying a separate pattern such as `PILOT-[0-9]+` changes only the regex branch and never filters out eligible semantic hits
+
+#### Scenario: Reject unusable queries
+- **WHEN** the query is blank or an explicit pattern is empty, malformed, unsupported or above its documented limit
+- **THEN** the API returns HTTP 400 and MCP reports `invalid_input` without attempting a partial search or echoing sensitive input
+
+#### Scenario: Report hybrid and degraded results consistently
+- **WHEN** the same permitted search is made through HTTP and MCP
+- **THEN** each passage lists `semantic`, `regex` or both in `matchedBy` and each method reports success or a safe failure reason
+- **AND** retrieval status is `complete` when both complete and `degraded` when only one completes, even if there are no hits
+- **AND** if neither completes, HTTP returns 503 and MCP reports `unavailable`
+
+#### Scenario: Recheck continued searches
+- **WHEN** a caller reuses a cursor with different query text, pattern, collection scope, identity, retrieval methods or index generation
+- **THEN** the service refuses that continuation without disclosing further passages and requires a fresh authorized search
+
 ### Requirement: Safe knowledge writes
 Every save SHALL use a request ID, an expected revision for each existing note and a creation precondition for each new note. Intelli SHALL bind the receipt to the verified owner, client, grants, scope and request. It SHALL recheck authority before publication and before returning a receipt, including on retries. Only the designated publisher may write to the configured repository.
 

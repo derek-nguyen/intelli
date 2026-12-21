@@ -32,6 +32,29 @@ Intelli SHALL search permitted current synthesis first and support explicit sour
 - **THEN** reads identify any stale snapshot until refresh succeeds and the next refreshed search reflects that edit
 - **AND** rebuilding the index twice preserves note identities, links and result counts
 
+### Requirement: Hybrid passage retrieval
+Every valid query-based retrieval SHALL run both local embedding similarity and regex matching independently over the same authorized snapshot. This includes ordinary recall, source and inbox queries and searches for claims affected by a correction. Intelli SHALL combine the ranked lists, cite each matching passage once and retain its match methods. Direct retrieval by identity or pinned revision SHALL remain exact.
+
+#### Scenario: Recover meaning and precise wording together
+- **WHEN** an authorized session asks about “time until delivery” with a pattern for pilot codes
+- **THEN** a relevant paraphrase about lead time can appear without the code and a code-only passage can appear without a semantic match
+- **AND** a passage found by both methods appears once with both match labels and its source revision
+
+#### Scenario: Run both methods even when one already matches
+- **WHEN** a query has a literal hit in a compiled note, a source or an inbox capture
+- **THEN** each requested scope also considers semantic matches and combines the results before pagination
+- **AND** pages over unchanged inputs and snapshot have stable ordering without repeated passages
+
+#### Scenario: Preserve scope and freshness
+- **WHEN** a restricted passage would rank first by both methods and an accessible passage has been corrected
+- **THEN** the restricted passage has no effect on visible results or order
+- **AND** after refresh neither method retrieves the superseded content as current, while exact authorized history still shows the original
+
+#### Scenario: Distinguish incomplete retrieval from missing evidence
+- **WHEN** one method cannot complete within its limits or its local model or index is unavailable
+- **THEN** the response labels surviving results as degraded, names the unavailable method and avoids claiming the collection has no relevant evidence
+- **AND** failure of both methods reports unavailability while two successful searches with no hits report a complete empty result
+
 ### Requirement: Durable links and history
 Each note SHALL keep one identity across supported moves and renames. Intelli SHALL resolve Markdown links, wikilinks, display aliases, heading and block references and local embeds in context. It SHALL show permitted backlinks and allow comparison of dated revisions. Ambiguous or missing targets SHALL remain unresolved.
 
@@ -46,7 +69,7 @@ A correction SHALL preserve earlier evidence, record the reason and dated replac
 #### Scenario: Correct a lead time
 - **WHEN** a dated source revises a pilot estimate from six weeks to four and the owner asks to correct the summary
 - **THEN** a fresh session finds four weeks with the new citation and can inspect the earlier six-week explanation and original source
-- **AND** a dependent checklist and an unlinked mention are surfaced for inspection while unrelated text remains unchanged
+- **AND** a linked checklist, an unlinked literal mention and a paraphrase of the old estimate are surfaced for inspection while unrelated text remains unchanged
 
 #### Scenario: Evidence disagrees
 - **WHEN** two equally applicable sources disagree and neither supersedes the other
