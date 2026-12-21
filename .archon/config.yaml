@@ -1,0 +1,8 @@
+# Only expose Intelli's manually dispatched workflows.
+worktree:
+  baseBranch: main
+defaults:
+  loadDefaultCommands: false
+  loadDefaultWorkflows: false
+recommendedWorkflows:
+  - intelli

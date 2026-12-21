@@ -37,6 +37,8 @@ When designing, changing or reviewing Intelli's domain models, source mappings o
 
 ## Intelli engineering skills
 
+The [Archon factory](doc/archon.md) handles one owner-approved issue at a time. Inside an Archon worker, perform only the assigned step. Never dispatch another workflow, publish, merge or deploy. A completed run still needs a verified outcome and matching evidence before a draft PR can open.
+
 Use the repository skills below for Intelli work alongside the applicable OpenSpec workflow. They take precedence over shared engineering defaults.
 
 | Task | Skill |
