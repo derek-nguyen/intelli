@@ -1,0 +1,18 @@
+[Unit]
+Description=Run one approved Intelli task and refresh the GitHub dashboard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+UMask=0077
+Environment=HOME=/root
+Environment=PATH=/root/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=DO_NOT_TRACK=1
+Environment=INTELLI_FACTORY_DEFINITIONS=/usr/local/lib/intelli-factory/.archon
+WorkingDirectory=/root/intelli
+ExecStart=/usr/bin/flock -n /run/intelli-factory.lock /usr/local/bin/node /usr/local/lib/intelli-factory/factory.ts
+TimeoutStartSec=55min
+PrivateTmp=yes
+NoNewPrivileges=yes
+InaccessiblePaths=-/docker -/root/second-brain -/root/.ssh -/root/.composio -/root/.aws -/root/.codex/secrets -/etc/credstore -/run/docker.sock -/run/containerd -/var/lib/docker
