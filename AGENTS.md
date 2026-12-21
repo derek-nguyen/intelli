@@ -4,6 +4,8 @@ Use the project-local [OpenSpec skills](.agents/skills/openspec/SKILL.md) for fe
 
 ## Classifying changes
 
+Use [`$intelli-classify-feature`](.agents/skills/intelli-classify-feature/SKILL.md) when scoping work or updating the [roadmap](ROADMAP.md). Identify what a person or downstream client gains. Add new capabilities to the roadmap, fold enhancements into the related feature and record delivery work separately. Keep classification and review requests read-only unless edits are requested.
+
 Use OpenSpec when a change adds, modifies or removes behavior that users or downstream systems rely on. This includes API contracts, access rules, data compatibility, promised performance and user workflows. Every breaking change requires OpenSpec, regardless of commit type.
 
 Choose the commit type by intent. A single OpenSpec change can include several types of commits.

@@ -1,0 +1,54 @@
+---
+title: Intelli roadmap
+description: Current work and priorities for Knowledge Base, Workspace, Goals and Opportunities.
+last_updated: "2026-12-21"
+---
+
+# Intelli roadmap
+
+## In progress and blocked
+
+| Work | Status | Next step |
+| --- | --- | --- |
+| Grant renewal | Owner decision pending | Decide separately whether to renew progress reports and change proposals. Reads remain available while the connection is valid. |
+| [Access checks](openspec/changes/add-private-deployment/tasks.md) | Browser checks passed | Verify the private sample on an authorized phone and laptop. Confirm unauthorized and external clients are blocked. |
+| Release review | Deployed to the synthetic studio | Open a PR for Composio access and the three-container deployment. |
+
+## Next up
+
+Intelli helps you decide what deserves attention, remember why you chose it and check what happened next. The four features below are listed in priority order.
+
+| Priority | Feature | Outcome | First milestone with personal records |
+| --- | --- | --- | --- |
+| 1 | **Knowledge Base** | Replace the second-brain repository with one searchable collection of notes and sources. | Save a note with its source through an assistant. Find and correct it in another session, inspect its history and export it as Markdown with links intact. |
+| 2 | **Workspace** | Create areas such as Business, Finance, Career and Learning. Use **Today** as the home screen and review the same commitments by week or area. | Create an area, link an existing project and see a shared task once in Today even when it serves two areas. |
+| 3 | **Goals** | Track milestones across areas using dated evidence of income, skills and other progress. | Compare verified income from business ownership with a milestone, trace the gap to its sources and review an assistant’s proposed change. |
+| 4 | **Opportunities** | Discover, compare and test ideas against goals. Keep each idea, its sources and its decision history together. | Link a filing to an existing idea, choose a buyer test and revisit the result without counting research as proof of demand. |
+
+### What moves into Intelli
+
+- **Move personal knowledge first.** Keep Obsidian available during migration. Verify imported notes, links, revision history and Markdown exports before retiring the repository. Replace the Obsidian idea tracker by letting the Knowledge Base and the SEC shortlist share one record per idea.
+- **Link to work managed elsewhere.** Bring personal planning into Workspace. Keep live deals in Notion, engineering work in Linear and GitHub, and original files in Drive. Check whether Google Tasks leaves gaps in a weekly review before moving tasks.
+- **Connect specialist tools.** Use Wealthfolio and Trade Journal for investment records and OpenBB for financial research. Show the source and last refresh when available. Use Composio for You for assistant access and keep approval or rejection of proposed changes with the owner.
+
+Before importing personal records, define who can access them, how to revoke access and how to restore them from an encrypted backup. Keep the hosted sample synthetic.
+
+## Proposals awaiting review
+
+| Feature | Proposal | Scope under review |
+| --- | --- | --- |
+| Knowledge Base | [Personal notebook](https://github.com/derek-nguyen/intelli/pull/1) | Capture thoughts across sessions and review assistant suggestions. |
+| Workspace | Monarch Money | Inspect balances and transactions in a temporary, read-only Finance session. |
+| Opportunities | [News feed](https://github.com/derek-nguyen/intelli/pull/10) | See headlines relevant to goals and watched companies in Today and Composio. |
+
+## Available today
+
+The hosted studio uses synthetic records. One Composio connection supports six [assistant views](doc/ontology-api.md#assistant-walkthrough) and, with permission, progress reports and change proposals. The remote setup is pending release review.
+
+- **Workspace** — Open [Today](today.html) offline to review sample priorities and upcoming events.
+- **Goals** — Use [local Goals](doc/ontology-api.md#start) to track milestones, record progress and review proposed changes.
+- **Opportunities** — Compare findings in [SEC Filing Analysis](README.md#sec-filing-analysis) and revisit a sample choice in [Decision review](review.html).
+
+## Maintaining this roadmap
+
+Use the [feature classification skill](.agents/skills/intelli-classify-feature/SKILL.md) to place views, sources and enhancements under the feature they serve. Add a short feature title only when someone can accomplish a distinct task that falls outside the existing four. Keep release tasks and pending decisions in the status table above.
