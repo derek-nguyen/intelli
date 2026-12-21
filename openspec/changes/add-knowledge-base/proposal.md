@@ -6,7 +6,7 @@ Today an assistant needs direct access to a Markdown repository and its maintena
 
 ## What Changes
 
-The product change is a `feat`. This draft only plans it.
+The product change is a `feat`. The first implementation targets a synthetic vault.
 
 - Give the owner one Knowledge Base across workspaces. Capture a thought, record a source and update a related topic in one request. Keep the original evidence distinct from the conclusion.
 - Combine semantic embeddings and regular expression (regex) matching on every query-based retrieval. Find paraphrases and precise terms together, cite each passage once and explain how it matched. Flag incomplete searches.

@@ -9,7 +9,8 @@ from scripts import build
 
 MARKERS = (b"offline-marker-12", b"config-marker-34", b"cache-marker-56",
            b"second-brain", b"Private contract", b"Restricted diligence example",
-           b"/api/goals", b"/mcp", b"INTELLI_ACCESS_FILE", b"INTELLI_DATABASE_URL")
+           b"/api/goals", b"/mcp", b"INTELLI_ACCESS_FILE", b"INTELLI_DATABASE_URL",
+           b"/api/notes", b"INTELLI_KB_", b"knowledge-vector-marker", b"PILOT-42")
 FILES = {"index.html", "review.html", "today.html", "filing-desk.html", "version.txt"}
 
 
@@ -22,6 +23,8 @@ class Hosted(TestCase):
             (root / ".env").write_bytes(MARKERS[1])
             (root / "sec-cache").mkdir()
             (root / "sec-cache/private.html").write_bytes(MARKERS[2])
+            (root / "vault.md").write_bytes(MARKERS[-1])
+            (root / "vectors.json").write_bytes(MARKERS[-2])
             with patch.object(build, "ROOT", root), patch.object(build, "SRC", root / "src"):
                 catalog = build.SRC / "catalog-data.ts"
                 catalog.write_bytes(catalog.read_bytes().replace(b"business-idea", MARKERS[0]))

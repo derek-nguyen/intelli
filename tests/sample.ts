@@ -29,6 +29,7 @@ try {
     assert.equal(post.status, 405);
     assert.equal(post.headers.get('allow'), 'GET, HEAD');
     for (const path of [
+      '/api/notes', '/api/note-changes/example', '/api/actions/save_notes',
       '/api/goals', '/api/actions/approve_change', '/mcp', '/goals.js', '/goals.css',
       '/access.json', '/run/app/env', '/%2e%2e%2frun%2fapp%2faccess.json', '/server/main.ts',
     ]) {

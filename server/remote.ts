@@ -1,42 +1,11 @@
 import { timingSafeEqual } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { binding, delegation, fromFile } from './remote-access.ts';
 import { createServer } from 'node:http';
 import type pg from 'pg';
-import { z } from 'zod';
-import { codes, grant, id, permission, Problem, type Principal } from './contracts.ts';
+import { codes, Problem, type Principal } from './contracts.ts';
 import { database } from './db.ts';
 import { mcpBody } from './main.ts';
 import { mcp } from './mcp.ts';
-
-const credential = z.strictObject({
-  id,
-  token: z.string().regex(/^[a-f0-9]{64}$/),
-  expiresAt: z.iso.datetime(),
-});
-const binding = z
-  .strictObject({
-    enabled: z.literal(true),
-    audience: z.literal('intelli-mcp'),
-    owner: z.literal('studio'),
-    clients: z.array(credential).min(1),
-  })
-  .refine(
-    ({ clients }) =>
-      new Set(clients.map((c) => c.id)).size === clients.length &&
-      new Set(clients.map((c) => c.token)).size === clients.length
-  );
-
-// Grant configuration can disappear independently of authentication.
-const delegation = z.strictObject({
-  clientId: id.refine((value) => value.startsWith('composio-') && value.length > 9),
-  proposal: permission.optional(),
-  report: grant.optional(),
-});
-
-function fromFile(path: string | undefined): unknown {
-  if (!path) return undefined;
-  return JSON.parse(readFileSync(path, 'utf8'));
-}
 
 export function remote(
   reader: pg.Pool,
@@ -59,13 +28,19 @@ export function remote(
         return key.length === expected.length && timingSafeEqual(key, expected);
       });
       if (!client || Date.parse(client.expiresAt) <= Date.now()) throw new Problem('unauthorized');
-      if (writer) {
-        try {
-          const { clientId, proposal, report } = delegation.parse(grants());
-          if (clientId === client.id) return { owner: config.owner, client: { ...client, proposal, report } };
-        } catch {
-          // Missing, disabled or invalid grants allow only the six reads.
-        }
+      try {
+        const { clientId, proposal, report, knowledge } = delegation.parse(grants());
+        if (clientId === client.id)
+          return {
+            owner: config.owner,
+            client: {
+              ...client,
+              knowledge,
+              ...(writer ? { proposal, report } : {}),
+            },
+          };
+      } catch {
+        // Missing, disabled or invalid grants allow only the six reads.
       }
       return { owner: config.owner, client };
     };
@@ -94,6 +69,14 @@ export async function verifyRole(pool: pg.Pool, append: boolean) {
     [append]
   );
   if (!check.rows[0]?.valid) throw Error('Unexpected remote database privileges.');
+  const excess = await pool.query(
+    `SELECT 1 FROM pg_tables
+    WHERE schemaname='public' AND (left(tablename,3)='kb_' OR tablename='intelli_request_keys')
+      AND (has_table_privilege(tablename,'UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        OR (has_table_privilege(tablename,'INSERT') AND NOT ($1 AND tablename='kb_requests')))`,
+    [append]
+  );
+  if (excess.rowCount) throw Error('Unexpected remote knowledge privileges.');
 }
 
 if (import.meta.main) {

@@ -10,6 +10,7 @@ last_updated: "2026-12-21"
 
 | Work | Status | Next step |
 | --- | --- | --- |
+| [Knowledge Base](doc/knowledge-base.md) | Local capture, search, correction and recovery tested on synthetic notes. | Reopen the export in Obsidian and repeat the workflow through an isolated Composio connection before personal onboarding. |
 | [Grant renewal](doc/ontology-api.md#remote-access-through-composio-for-you) | Owner decision pending | Decide separately whether to renew progress reports and change proposals. Reads remain available while the connection is valid. |
 | [Access checks](openspec/changes/add-private-deployment/tasks.md) | Private HTTPS and browser checks passed. Owner confirmed denial with Tailscale off. | Verify access on an authorized phone and laptop and denial on an unauthorized tailnet device. |
 

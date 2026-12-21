@@ -250,6 +250,9 @@ export async function write(
     );
     check(intent);
     return publicReceipt(event);
+  }).catch((error) => {
+    if (error.constraint === 'intelli_request_keys_pkey') throw new Problem('version_conflict');
+    throw error;
   });
 }
 

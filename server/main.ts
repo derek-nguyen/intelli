@@ -8,6 +8,7 @@ import { read } from './queries.ts';
 import { write } from './actions.ts';
 import { mcp, protocol } from './mcp.ts';
 import { sample } from './sample.ts';
+import { knowledge } from './knowledge.ts';
 
 async function json(req: IncomingMessage) {
   if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw new Problem('invalid_input');
@@ -99,13 +100,33 @@ export function app(pool: pg.Pool, load: () => Access = configuration) {
       }
       const [, api, resource, name, ...rest] = path.split('/');
       if (api !== 'api' || rest.length) throw new Problem('not_found');
-      if (req.method === 'GET' && !name && Object.hasOwn(queries, resource)) {
+      const notes = resource === 'notes' || (resource === 'note-changes' && name);
+      if (req.method === 'GET' && (notes || (!name && Object.hasOwn(queries, resource)))) {
         const input: Record<string, unknown> = Object.create(null);
         for (const [key, value] of url.searchParams) {
           if (Object.hasOwn(input, key)) throw new Problem('invalid_input');
           input[key] = key === 'year' || key === 'limit' ? Number(value) : value;
         }
+        if (notes) {
+          if (name && Object.hasOwn(input, 'id')) throw new Problem('invalid_input');
+          if (name) input.id = name;
+          send(
+            200,
+            await knowledge(
+              pool,
+              pool,
+              current,
+              resource === 'note-changes' ? 'get_note_change' : name ? 'get_note' : 'search_notes',
+              input
+            )
+          );
+          return;
+        }
         send(200, await read(pool, who, resource as View, input));
+        return;
+      }
+      if (req.method === 'POST' && resource === 'actions' && name === 'save_notes' && !url.search) {
+        send(200, await knowledge(pool, pool, current, 'save_notes', await json(req)));
         return;
       }
       if (req.method === 'POST' && resource === 'actions' && Object.hasOwn(actions, name) && !url.search) {
@@ -131,6 +152,10 @@ if (import.meta.main) {
   const schema = await pool.query('SELECT 1 FROM intelli_migrations WHERE version=1');
   if (!schema.rowCount) throw Error('Run npm run db -- migrate before starting Intelli.');
   const site = process.env.INTELLI_SERVE_SAMPLE === '1' ? sample('/site') : undefined;
+  const stopPublisher =
+    !site && process.env.INTELLI_KB_CONFIG
+      ? (await import('./knowledge-cli.ts')).startPublisher(pool)
+      : undefined;
   site?.listen(8080, '0.0.0.0');
   server.listen(port, '127.0.0.1', () => {
     const address = server.address();
@@ -138,6 +163,7 @@ if (import.meta.main) {
   });
   for (const signal of ['SIGINT', 'SIGTERM'])
     process.once(signal, () => {
+      stopPublisher?.();
       site?.close();
       server.close(() => void pool.end());
     });

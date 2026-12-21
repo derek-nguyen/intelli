@@ -122,6 +122,7 @@ export const access = z
         z.strictObject({
           id,
           token: z.string().regex(/^[\w.-]{32,256}$/),
+          knowledge: id.optional(),
           reviewer: z.boolean().optional(),
           deal: z.boolean().optional(),
           propose: z.boolean().optional(),
