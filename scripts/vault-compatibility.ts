@@ -23,6 +23,30 @@ function checkRevision(repo: string, revision: string) {
   git(repo, 'merge-base', '--is-ancestor', revision, main);
 }
 
+// The shared tree() flattens paths into a Map. Inspect immediate children
+// first so malformed names, duplicates and empty directories cannot disappear.
+function checkDirectories(repo: string, revision: string) {
+  const pending = [revision + '^{tree}'];
+  const visited = new Set<string>();
+  while (pending.length) {
+    const dir = pending.pop()!;
+    if (visited.has(dir)) continue;
+    visited.add(dir);
+    const entries = gitBytes(repo, 'ls-tree', '-z', dir).toString().split('\0');
+    if (entries.pop() !== '' || !entries.length) throw Error();
+    const names = new Set<string>();
+    for (const entry of entries) {
+      const child = /^(040000 tree|100644 blob) ([a-f0-9]+)\t([^/]+)$/.exec(entry);
+      if (!child || names.has(child[3])) throw Error();
+      names.add(child[3]);
+      if (child[1] === '040000 tree') {
+        if (git(repo, 'cat-file', '-t', child[2]) !== 'tree') throw Error();
+        pending.push(child[2]);
+      }
+    }
+  }
+}
+
 function report(repo: string, revision: string, files: Map<string, string>) {
   const notes: Note[] = [];
   const basenames = new Map<string, string[]>();
@@ -98,18 +122,8 @@ try {
   if (!/^[a-f0-9]{40}$/.test(revision)) throw Error();
   checkRevision(repo, revision);
   failure = 'Unsafe or unsupported vault entry, or unreadable tree.';
+  checkDirectories(repo, revision);
   const files = tree(repo, revision);
-  // Export reconstructs directories from file paths. Account for each Git entry
-  // exactly once, including directories that the shared file map omits.
-  const expected = new Set(files.keys());
-  for (const path of files.keys()) {
-    for (let dir = posix.dirname(path); dir !== '.'; dir = posix.dirname(dir)) {
-      if (expected.has(dir)) break;
-      expected.add(dir);
-    }
-  }
-  const names = gitBytes(repo, 'ls-tree', '-rtz', '--name-only', revision).toString().split('\0');
-  if (names.pop() !== '' || !names.every(name => expected.delete(name)) || expected.size) throw Error();
   failure = 'Unreadable vault blob or unsupported Markdown note.';
   writeFileSync(1, JSON.stringify(report(repo, revision, files), null, 2) + '\n');
 } catch {
