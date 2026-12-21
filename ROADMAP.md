@@ -44,7 +44,7 @@ Before importing personal records, define who can access them, how to revoke acc
 
 The hosted studio uses synthetic records. One Composio connection supports six [assistant views](doc/ontology-api.md#assistant-walkthrough) and, with permission, progress reports and change proposals. See the [single-project deployment guide](deploy/studio.md) for the three-container setup.
 
-- **Workspace** — Open [Today](today.html) offline to review sample priorities and upcoming events.
+- **Workspace** — Open [Today](today.html) offline for sample priorities and events. In the [local synthetic pilot](README.md#private-workspace), group projects by area, review Today or Week and decide [assistant suggestions](doc/ontology-api.md#workspace-through-one-connection). The pilot has no live data or hosted rollout.
 - **Goals** — Use [local Goals](doc/ontology-api.md#start) to track milestones, record progress and review proposed changes.
 - **Opportunities** — Compare findings in [SEC Filing Analysis](README.md#sec-filing-analysis) and revisit a sample choice in [Decision review](review.html).
 

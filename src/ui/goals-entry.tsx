@@ -1,25 +1,53 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { Action, Event } from '../../server/contracts.ts';
+import type { Action, Event, Receipt, WorkspaceEvent } from '../../server/contracts.ts';
 import type { GoalView } from '../../server/queries.ts';
 import { Goals, type GoalsData } from './Goals';
+import { Areas, type AreaData, type AreaFilter } from './Areas';
+import type { ReviewerProps } from './Reviewer';
+
+const today = () => new Date().toISOString().slice(0, 10);
+const daily = (): AreaFilter => ({ day: today(), period: 'today', area: '' });
+function pending<T extends Event | WorkspaceEvent>(history: T[]) {
+  const closed = new Set(history.filter((e) => e.status !== 'pending').map((e) => e.proposalId));
+  return history.filter((e) => e.status === 'pending' && !closed.has(e.proposalId));
+}
 
 function App() {
   const [session, setSession] = useState('');
+  const [page, setPage] = useState<'workspace' | 'goals'>('goals');
+  useEffect(() => {
+    document.title = (page === 'goals' ? 'Goals' : 'Workspace') + ' · Intelli';
+  }, [page]);
   const [data, setData] = useState<GoalsData>();
+  const [areas, setAreas] = useState<AreaData>();
+  const [filter, setFilter] = useState(daily);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   function clear() {
     setSession('');
     setData(undefined);
+    setAreas(undefined);
+    setFilter(daily());
     setMessage('');
     setError('');
   }
-  async function run(token: string, action?: Action, payload?: Record<string, unknown>) {
+  async function run(
+    token: string,
+    target = page,
+    selection = filter,
+    action?: Action,
+    payload?: Record<string, unknown>
+  ) {
     setBusy(true);
     setError('');
     setMessage('');
+    if (target !== page) {
+      setPage(target);
+      setData(undefined);
+      setAreas(undefined);
+    }
     const headers = { authorization: 'Bearer ' + token, 'content-type': 'application/json' };
     async function request(path: string, body?: Record<string, unknown>) {
       const response = await fetch('/api/' + path, {
@@ -29,33 +57,56 @@ function App() {
       if (!response.ok) throw Error(String(response.status));
       return response.json();
     }
-    async function collect<T>(view: string) {
+    async function collect<T>(view: string, params: Record<string, string> = {}) {
       const items: T[] = [];
+      const query = new URLSearchParams({ ...params, limit: '100' });
       let cursor: string | null = null;
       do {
-        const page: { items: T[]; nextCursor: string | null } = await request(
-          view + '?limit=100' + (cursor ? '&cursor=' + cursor : '')
-        );
-        items.push(...page.items);
-        cursor = page.nextCursor;
+        if (cursor) query.set('cursor', cursor);
+        const result: { items: T[]; nextCursor: string | null } = await request(view + '?' + query);
+        items.push(...result.items);
+        cursor = result.nextCursor;
       } while (cursor);
       return items;
     }
     try {
-      if (action) await request('actions/' + action, { ...payload, requestId: crypto.randomUUID() });
-      const [goals, decisions] = await Promise.all([collect<GoalView>('goals'), collect<Event>('decisions')]);
-      const history = decisions.filter((e) => 'requestId' in e);
-      const closed = new Set(history.filter((e) => e.status !== 'pending').map((e) => e.proposalId));
-      setData({
-        goals,
-        history,
-        pending: history.filter((e) => e.status === 'pending' && !closed.has(e.proposalId)),
-      });
+      if (action) {
+        const receipt: Receipt = await request('actions/' + action, {
+          ...payload,
+          requestId: crypto.randomUUID(),
+        });
+        if (action === 'create_area' && receipt.areaId) selection = { ...selection, area: receipt.areaId };
+        if (action === 'link_area') selection = { ...selection, area: String(payload?.areaId) };
+      }
+      if (target === 'workspace') {
+        const { day, period, area } = selection;
+        const view: Record<string, string> = { day, workspace: period };
+        if (area) view[area === '*' ? 'unassigned' : 'areaId'] = area === '*' ? 'true' : area;
+        const [list, projects, work, history] = await Promise.all([
+          collect<AreaData['areas'][number]>('today', { workspace: 'areas', day }),
+          collect<AreaData['projects'][number]>('today', { workspace: 'projects', day }),
+          collect<AreaData['work'][number]>('today', view),
+          day === today() ? collect<WorkspaceEvent>('today', { workspace: 'history', day }) : [],
+        ]);
+        setAreas({ areas: list, projects, work, pending: pending(history) });
+        setFilter(selection);
+      } else {
+        const [goals, decisions] = await Promise.all([
+          collect<GoalView>('goals'),
+          collect<Event>('decisions'),
+        ]);
+        const history = decisions.filter((e) => 'requestId' in e);
+        setData({ goals, history, pending: pending(history) });
+      }
       setSession(token);
       if (action) setMessage('Saved. Workspace refreshed.');
     } catch (e) {
       const code = e instanceof Error ? e.message : '';
       if (code === '401') clear();
+      if (code === '403' || code === '404') {
+        setAreas(undefined);
+        setFilter(daily());
+      }
       setError(
         code === '409'
           ? 'This record changed. Reload and check the latest version before deciding.'
@@ -72,18 +123,30 @@ function App() {
       setBusy(false);
     }
   }
-  return (
-    <Goals
-      signedIn={!!session}
-      data={data}
-      busy={busy}
-      message={message}
-      error={error}
-      login={(token) => void run(token)}
-      reload={() => void run(session)}
-      logout={clear}
-      save={(action, payload) => void run(session, action, payload)}
+  const reviewer: ReviewerProps = {
+    signedIn: !!session,
+    busy,
+    error,
+    message,
+    login: (token) => void run(token),
+    reload: () => void run(session),
+    logout: clear,
+    navigate:
+      document.body.dataset.workspace === 'off'
+        ? undefined
+        : (to) => (session ? void run(session, to, daily()) : setPage(to)),
+    save: (action, payload) => void run(session, page, filter, action, payload),
+  };
+  return page === 'workspace' ? (
+    <Areas
+      {...reviewer}
+      data={areas}
+      filter={filter}
+      currentDay={today()}
+      browse={(next) => void run(session, page, next)}
     />
+  ) : (
+    <Goals {...reviewer} data={data} />
   );
 }
 createRoot(document.getElementById('root')!).render(<App />);

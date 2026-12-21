@@ -17,11 +17,18 @@ export const milestone = z.strictObject({
   deadline: day.optional(),
 });
 export const progress = z.strictObject({ ...target, period, observedOn: day, source: label });
-export const change = z.discriminatedUnion('action', [
+const area = z.strictObject({ label });
+const link = z.strictObject({ areaId: id, initiativeId: id });
+export const workspaceChange = z.discriminatedUnion('action', [
+  area.extend({ action: z.literal('create_area') }),
+  link.extend({ action: z.literal('link_area') }),
+]);
+const goalChange = z.discriminatedUnion('action', [
   create.extend({ action: z.literal('create_goal') }),
   milestone.extend({ action: z.literal('set_milestone') }),
   progress.extend({ action: z.literal('record_progress') }),
 ]);
+export const change = z.discriminatedUnion('action', [...goalChange.options, ...workspaceChange.options]);
 const envelope = { requestId: id, expectedVersion: version };
 const proposal = z.strictObject({
   ...envelope,
@@ -30,7 +37,12 @@ const proposal = z.strictObject({
   evidenceIds: z.array(id).max(12).optional(),
 });
 const verdict = z.strictObject({ ...envelope, proposalId: id, reason: label });
+// Roll back the new entry points while continuing to decode accepted records and events.
+export const workspaceEnabled = () => process.env.INTELLI_WORKSPACE !== '0';
+export const goalProposal = proposal.extend({ change: goalChange });
 export const actions = {
+  create_area: area.extend(envelope),
+  link_area: link.extend(envelope),
   create_goal: create.extend(envelope),
   set_milestone: milestone.extend(envelope),
   record_progress: progress.extend(envelope),
@@ -39,37 +51,62 @@ export const actions = {
   reject_change: verdict,
 };
 export type Action = keyof typeof actions;
-export type Change = z.infer<typeof change>;
+// Keep the existing Goals consumer types narrow.
+export type Change = z.infer<typeof goalChange>;
+export type WorkspaceChange = z.infer<typeof workspaceChange>;
+export type Intent = z.infer<typeof change>;
 export type Command = { [A in Action]: { action: A } & z.infer<(typeof actions)[A]> }[Action];
 export const receipt = z.object({
   status: z.enum(['recorded', 'pending', 'approved', 'rejected']),
   requestId: id,
   goalId: id.optional(),
   observationId: id.optional(),
+  areaId: id.optional(),
+  linkId: id.optional(),
   proposalId: id.optional(),
   version,
   recordedAt: z.string(),
 });
 export type Receipt = z.infer<typeof receipt>;
-export type Event = Receipt & {
+export type StoredEvent = Receipt & {
+  scope?: string;
   actor: string;
   client: string;
   action: Action;
   grant?: string;
-  change: Change;
+  change: Intent;
   previous?: { id: string; value: number };
   expectedVersion: number;
   reason?: string;
   evidenceIds: string[];
 };
+export type Event = StoredEvent & { change: Change };
+export type WorkspaceEvent = StoredEvent & { change: WorkspaceChange };
+export function isWorkspace(event: StoredEvent): event is WorkspaceEvent {
+  return event.change.action === 'create_area' || event.change.action === 'link_area';
+}
 const page = {
   day: day.optional(),
   limit: z.number().int().min(1).max(100).optional(),
   cursor: z.string().max(140).optional(),
 };
+export const legacyToday = z.strictObject(page);
 export const queries = {
   goals: z.strictObject({ ...page, goalId: id.optional(), period: period.optional() }),
-  today: z.strictObject(page),
+  today: z
+    .strictObject({
+      ...page,
+      workspace: z.enum(['areas', 'projects', 'today', 'week', 'history']).optional(),
+      areaId: id.optional(),
+      unassigned: z.literal(true).optional(),
+    })
+    .refine(({ workspace, areaId, unassigned, day }) => {
+      // PostgreSQL calendar dates have no year zero.
+      if (workspace && day?.startsWith('0000-')) return false;
+      if (!areaId && !unassigned) return true;
+      if (areaId && unassigned) return false;
+      return workspace === 'projects' || workspace === 'today' || workspace === 'week';
+    }),
   evidence: z.strictObject({ ...page, id: id.optional() }),
   decisions: z.strictObject({ ...page, goalId: id.optional() }),
   opportunities: z.strictObject({ ...page, goalId: id.optional(), opportunityId: id.optional() }),

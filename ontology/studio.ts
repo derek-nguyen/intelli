@@ -82,3 +82,14 @@ export default function studio() {
     rationale: 'Seven hours exceeds the estimate. Recheck pricing before another delivery.'}, '2026-01-09', 'owner');
   return records;
 }
+
+// Optional additions for Workspace tests. The original studio starts unassigned.
+export function studioAreas(): Row[] {
+  const common = { effective: '2026-01-03', recorded: '2026-01-03', scope: 'personal', source: 'studio' };
+  return [
+    { ...common, type: 'Area', id: 'business', label: 'Business' },
+    { ...common, type: 'Area', id: 'finance', label: 'Finance' },
+    { ...common, type: 'AreaInitiative', id: 'membership1', label: 'Membership', area: 'business', initiative: 'studio' },
+    { ...common, type: 'AreaInitiative', id: 'membership2', label: 'Membership', area: 'finance', initiative: 'studio' },
+  ];
+}

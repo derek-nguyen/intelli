@@ -96,6 +96,30 @@ states.addEventListener('change', () => {
   document.querySelector<HTMLElement>('#goal-compare')!.hidden=states.value!=='pending';
   showMarkup();
 });
+const areaStates: Record<string,string[]> = {
+  saved:['Saved. Workspace refreshed.','Interview a buyer · Due today','Test a forecasting studio · Business · Finance'],
+  signin:['Sign in to your workspace','Use your local reviewer token.','Reloading the page clears the token.'],
+  loading:['Loading workspace…','',''],
+  empty:['No matching work due.','No projects linked to this area.','Link an existing project.'],
+  unassigned:['Unassigned','Test a forecasting studio','Create an area to organize your projects.'],
+  unavailable:['Workspace unavailable.','Reload to check what was saved.',''],
+  pending:['Test a forecasting studio · Studio assistant','Track revenue work in both areas.','Evidence · filing'],
+  conflict:['This record changed.','Reload and check the latest version before deciding.','']
+};
+const areaState = document.querySelector<HTMLSelectElement>('#area-state')!;
+areaState.addEventListener('change', () => {
+  ['title','note','detail'].forEach((key,i) => {
+    document.querySelector('#area-'+key)!.textContent=areaStates[areaState.value][i];
+  });
+  document.querySelector<HTMLElement>('#area-compare')!.hidden=areaState.value!=='pending';
+  showMarkup();
+});
+const periods = document.querySelectorAll('#area-examples .period button');
+periods.forEach((button,i) => button.addEventListener('click', () => {
+  periods.forEach(other => other.setAttribute('aria-pressed', String(button === other)));
+  document.querySelector('#area-range')!.textContent = i ? '2026-01-05 – 2026-01-11 · UTC' : 'Due through 2026-01-05 · UTC';
+  showMarkup();
+}));
 function showMarkup() {
   for (const block of document.querySelectorAll('pre')) {
     block.textContent = [...block.closest('section')!.querySelectorAll('.example')].map(node => node.innerHTML.trim()).join('\n');

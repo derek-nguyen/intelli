@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import studio from '../ontology/studio.ts';
 import { validate } from '../ontology/review.ts';
 import type { Row } from '../ontology/records.ts';
-import { access, type Access, type Event, type Principal } from './contracts.ts';
+import { access, type Access, isWorkspace, type StoredEvent, type Principal } from './contracts.ts';
 
 export function database(connectionString = process.env.INTELLI_DATABASE_URL) {
   if (!connectionString || !['localhost', '127.0.0.1', '[::1]'].includes(new URL(connectionString).hostname))
@@ -105,22 +105,31 @@ export async function records(db: pg.PoolClient, owner: string) {
     ])
   ).rows.map((r) => r.payload);
 }
-export async function events(db: pg.PoolClient, { owner }: Principal, day: string, ids: Set<string>) {
-  const rows = await db.query<{ data: Event }>(
+export async function events(db: pg.PoolClient, { owner, client }: Principal, day: string, ids: Set<string>) {
+  const rows = await db.query<{ data: StoredEvent }>(
     `SELECT data FROM intelli_events WHERE owner=$1
     AND recorded_at < ($2::date + 1)::timestamp AT TIME ZONE 'UTC' ORDER BY seq DESC`,
     [owner, day]
   );
-  return rows.rows
+  // A hidden verdict must not turn an already decided proposal back into a pending one.
+  const hidden = new Set<string>();
+  const visible = rows.rows
     .map((r) => r.data)
-    .filter(
-      (e) =>
+    .filter((e) => {
+      const allowed =
+        (!e.scope || e.scope === 'personal' || (e.scope === 'deal' && client.deal)) &&
+        (!e.areaId || ids.has(e.areaId)) &&
+        (!e.linkId || ids.has(e.linkId)) &&
+        (e.change.action !== 'link_area' || (ids.has(e.change.areaId) && ids.has(e.change.initiativeId))) &&
         (!e.goalId || ids.has(e.goalId)) &&
         (!e.previous || ids.has(e.previous.id)) &&
         (!e.observationId || ids.has(e.observationId)) &&
         (e.change.action !== 'create_goal' || !e.change.parents?.some((id) => !ids.has(id))) &&
-        e.evidenceIds.every((key) => ids.has(key))
-    );
+        e.evidenceIds.every((key) => ids.has(key));
+      if (!allowed && e.proposalId && isWorkspace(e)) hidden.add(e.proposalId);
+      return allowed;
+    });
+  return visible.filter((e) => !e.proposalId || !hidden.has(e.proposalId));
 }
 if (import.meta.main) {
   const pool = database();

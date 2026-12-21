@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import studio from '../ontology/studio.ts';
-import { review, validate } from '../ontology/review.ts';
+import studio, { studioAreas } from '../ontology/studio.ts';
+import { review, snapshot, validate, workspace } from '../ontology/review.ts';
 import type { Kind, Row } from '../ontology/records.ts';
 
 const monday = '2026-01-05';
@@ -152,4 +152,56 @@ test('study, application, measured effort and later revisions remain separate', 
   assert.equal(last.scenarios[2].paid, false);
   fixture(rows, 'Milestone', 'target2').effective = '2026-01-01';
   assert.equal(review(rows,monday).income.milestones[1].value, 150000);
+});
+
+test('area identity and membership leave project and goal links intact', () => {
+  const rows = [...studio(), ...studioAreas()];
+  fixture(rows, 'Area', 'business').label = 'Finance';
+  validate(rows);
+  const link = fixture(rows, 'AreaInitiative', 'membership1');
+  assert.throws(() => validate([...rows, {...link, id: 'copy'}]), /Duplicate/);
+  for (const patch of [{area: 'income'}, {initiative: 'finance'}, {area: 'absent'}, {initiative: 'absent'}])
+    assert.throws(() => validate([...rows, {...link, id: 'other', ...patch}]), /Invalid reference/);
+  const visible = snapshot(rows, monday, ['personal']);
+  const view = workspace(visible, monday);
+  assert.deepEqual(view.areas.map(a => a.id), ['business', 'finance']);
+  assert.deepEqual(view.projects[0].linkIds, ['membership1', 'membership2']);
+  for (const {id} of view.areas) {
+    const work = workspace(visible, monday, {areaId: id}).work('today');
+    assert.deepEqual(work, view.work('week'));
+    assert.deepEqual(work.map(w => [w.id, w.initiative, w.goalIds]), [['interview', 'studio', ['income', 'lead']]]);
+  }
+  assert.deepEqual(review(rows, monday), review(studio(), monday));
+});
+
+test('both date bounds and each scope apply before membership and work selection', () => {
+  for (const id of ['finance', 'membership2', 'studio', 'interview', 'lead']) {
+    for (const patch of [{scope: 'deal'}, {effective: '2026-01-06'}, {recorded: '2026-01-06'}]) {
+      const rows = [...studio(), ...studioAreas().filter(r => r.id !== 'membership1')];
+      Object.assign(byId(rows, id), patch);
+      const visible = snapshot(rows, monday, ['personal']);
+      const view = workspace(visible, monday);
+      if (id === 'lead') assert.deepEqual(view.work('today')[0].goalIds, ['income']);
+      else if (id === 'interview' || id === 'studio') assert.deepEqual(view.work('week'), []);
+      else assert.equal(workspace(visible, monday, {unassigned: true}).work('today').length, 1);
+      if (['finance', 'membership2', 'studio'].includes(id)) assert.ok(!visible.some(r => r.id === 'membership2'));
+      const next = workspace(snapshot(rows, '2026-01-06', ['personal', 'deal']), '2026-01-06');
+      assert.deepEqual(next.projects[0].areaIds, ['finance']);
+      assert.deepEqual(next.work('week'), []);
+    }
+  }
+});
+
+test('week includes older open work through Sunday, with completion evaluated on the snapshot day', () => {
+  const rows: Row[] = studio().filter(r => r.type !== 'Commitment');
+  const dates = ['2025-12-28', '2025-12-29', '2026-01-01', '2026-01-04', '2026-01-05'];
+  const task = {type: 'Commitment', label: 'Task', effective: '2025-01-01', recorded: '2025-01-01',
+    source: 'test', scope: 'personal', initiative: 'studio', state: 'accepted'} as const;
+  for (const due of [...dates].reverse()) rows.push({...task, id: due, due});
+  rows.push({...task, id: 'undated'}, {...task, id: 'idea', state: 'suggested', due: dates[0]},
+    {...task, id: 'done', completed: dates[1], due: dates[0]});
+  const at = (day: string) => workspace(snapshot(rows, day, ['personal']), day);
+  for (const day of dates.slice(1, 4)) assert.deepEqual(at(day).work('week').map(w => w.id), dates.slice(0, 4));
+  assert.deepEqual(at(dates[2]).work('week').map(w => w.dueStatus), ['overdue', 'overdue', 'today', 'upcoming']);
+  assert.deepEqual(at(dates[2]).work('today').map(w => w.id), dates.slice(0, 3));
 });

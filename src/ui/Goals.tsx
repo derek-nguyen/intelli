@@ -1,6 +1,7 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
-import { Panel, Workspace } from './Workspace';
-import type { Action, Change, Event } from '../../server/contracts.ts';
+import { useState, type ReactNode } from 'react';
+import { Panel } from './Workspace';
+import { Reviewer, submit, type ReviewerProps } from './Reviewer';
+import type { Change, Event } from '../../server/contracts.ts';
 import type { GoalView } from '../../server/queries.ts';
 
 export interface GoalsData {
@@ -8,28 +9,11 @@ export interface GoalsData {
   pending: Event[];
   history: Event[];
 }
-export interface Props {
+export interface Props extends ReviewerProps {
   data?: GoalsData;
-  signedIn: boolean;
-  busy: boolean;
-  message?: string;
-  error?: string;
-  login: (token: string) => void;
-  reload: () => void;
-  logout: () => void;
-  save: (action: Action, payload: Record<string, unknown>) => void;
 }
 const number = (value: number) => value.toLocaleString('en-US');
 const date = () => new Date().toISOString().slice(0, 10);
-function submit(handler: (get: (name: string) => string, button: string) => void) {
-  return (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const fields = new FormData(event.currentTarget);
-    const button = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
-    handler((name) => String(fields.get(name) ?? '').trim(), button?.value ?? '');
-  };
-}
-
 function Entry({
   label,
   name,
@@ -267,136 +251,93 @@ function GoalDetails({ goal, save, busy }: { goal: GoalView; save: Props['save']
   );
 }
 
-export function Goals({ data, signedIn, busy, message, error, login, reload, logout, save }: Props) {
+export function Goals({ data, ...reviewer }: Props) {
+  const { busy, save } = reviewer;
   const [selected, setSelected] = useState('');
   const goal = data?.goals.find((g) => g.id === selected) ?? data?.goals[0];
-  const nav = (
+  const nav = data && (
     <>
-      <h2>Workspace</h2>
-      <a aria-current="page" href="#goals">
-        Goals
+      <a href="#requests">
+        Review requests <span className="count">{data.pending.length}</span>
       </a>
-      {data && (
-        <>
-          <a href="#requests">
-            Review requests <span className="count">{data.pending.length}</span>
-          </a>
-          <a href="#history">Decision history</a>
-        </>
-      )}
+      <a href="#history">Decision history</a>
     </>
   );
   return (
-    <Workspace navigation={nav}>
-      <div className="goals" id="goals">
-        <header className="page-bar">
-          <div>
-            <h1>Goals</h1>
-            <p className="subtitle">Local workspace · Synthetic records</p>
-          </div>
-          {signedIn && (
-            <div className="controls">
-              <button onClick={reload} disabled={busy}>
-                Reload
-              </button>
-              <button onClick={logout} disabled={busy}>
-                Sign out
-              </button>
-            </div>
-          )}
-        </header>
-        {error && (
-          <p role="alert" className="warning">
-            {error}
-          </p>
-        )}
-        <div role="status">{busy ? 'Loading workspace…' : message}</div>
-        {!signedIn && !busy && (
-          <Panel title="Sign in to your workspace">
-            <p>Use your local reviewer token. It clears when you reload the page.</p>
-            <form onSubmit={submit((get) => login(get('token')))}>
-              <label>
-                Reviewer token
-                <input name="token" type="password" autoComplete="off" required />
+    <Reviewer {...reviewer} page="goals" navigation={nav}>
+      {data && (
+        <>
+          <div className="controls">
+            {goal ? (
+              <label className="field">
+                Goal{' '}
+                <select aria-label="Goal" value={goal.id} onChange={(e) => setSelected(e.target.value)}>
+                  {data.goals.map((g) => (
+                    <option value={g.id} key={g.id}>
+                      {g.label}
+                    </option>
+                  ))}
+                </select>
               </label>
-              <button className="primary">Sign in</button>
-            </form>
-          </Panel>
-        )}
-        {data && (
-          <>
-            <div className="controls">
-              {goal ? (
-                <label className="field">
-                  Goal{' '}
-                  <select aria-label="Goal" value={goal.id} onChange={(e) => setSelected(e.target.value)}>
-                    {data.goals.map((g) => (
-                      <option value={g.id} key={g.id}>
-                        {g.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : (
-                <p>No goals yet. Create one to start tracking progress.</p>
-              )}
-              <details className="group" key={data.goals.length}>
-                <summary>Create goal</summary>
-                <form
-                  onSubmit={submit((get) =>
-                    save('create_goal', { label: get('label'), unit: get('unit'), expectedVersion: 0 })
+            ) : (
+              <p>No goals yet. Create one to start tracking progress.</p>
+            )}
+            <details className="group" key={data.goals.length}>
+              <summary>Create goal</summary>
+              <form
+                onSubmit={submit((get) =>
+                  save('create_goal', { label: get('label'), unit: get('unit'), expectedVersion: 0 })
+                )}
+              >
+                <Entry name="label" label="Goal name" />
+                <Entry name="unit" label="Unit" initial="USD" />
+                <button disabled={busy} className="primary">
+                  Save goal
+                </button>
+              </form>
+            </details>
+          </div>
+          {goal && <GoalDetails goal={goal} key={goal.id + '-' + goal.version} save={save} busy={busy} />}
+          <section id="requests">
+            <Panel title="Review requests">
+              {!data.pending.length && <p>No pending changes.</p>}
+              {data.pending.map((p) => (
+                <ReviewRequest
+                  key={p.proposalId}
+                  proposal={p}
+                  goal={data.goals.find((g) => g.id === p.goalId)}
+                  busy={busy}
+                  save={save}
+                />
+              ))}
+            </Panel>
+          </section>
+          <section id="history">
+            <Panel title="Decision history">
+              {!data.history.length && <p>No recorded changes.</p>}
+              {data.history.map((e) => (
+                <details key={e.client + ':' + e.requestId}>
+                  <summary>
+                    {e.status} · {data.goals.find((g) => g.id === e.goalId)?.label ?? 'New goal'} ·{' '}
+                    {describe(e.change)}
+                  </summary>
+                  {e.previous && (
+                    <p>
+                      Previous value · {number(e.previous.value)} {e.change.unit}
+                    </p>
                   )}
-                >
-                  <Entry name="label" label="Goal name" />
-                  <Entry name="unit" label="Unit" initial="USD" />
-                  <button disabled={busy} className="primary">
-                    Save goal
-                  </button>
-                </form>
-              </details>
-            </div>
-            {goal && <GoalDetails goal={goal} key={goal.id + '-' + goal.version} save={save} busy={busy} />}
-            <section id="requests">
-              <Panel title="Review requests">
-                {!data.pending.length && <p>No pending changes.</p>}
-                {data.pending.map((p) => (
-                  <ReviewRequest
-                    key={p.proposalId}
-                    proposal={p}
-                    goal={data.goals.find((g) => g.id === p.goalId)}
-                    busy={busy}
-                    save={save}
-                  />
-                ))}
-              </Panel>
-            </section>
-            <section id="history">
-              <Panel title="Decision history">
-                {!data.history.length && <p>No recorded changes.</p>}
-                {data.history.map((e) => (
-                  <details key={e.client + ':' + e.requestId}>
-                    <summary>
-                      {e.status} · {data.goals.find((g) => g.id === e.goalId)?.label ?? 'New goal'} ·{' '}
-                      {describe(e.change)}
-                    </summary>
-                    {e.previous && (
-                      <p>
-                        Previous value · {number(e.previous.value)} {e.change.unit}
-                      </p>
-                    )}
-                    <p>
-                      {e.client} · {e.recordedAt} · Version {e.version}
-                    </p>
-                    <p>
-                      {e.observationId ?? e.proposalId ?? e.goalId} {e.reason}
-                    </p>
-                  </details>
-                ))}
-              </Panel>
-            </section>
-          </>
-        )}
-      </div>
-    </Workspace>
+                  <p>
+                    {e.client} · {e.recordedAt} · Version {e.version}
+                  </p>
+                  <p>
+                    {e.observationId ?? e.proposalId ?? e.goalId} {e.reason}
+                  </p>
+                </details>
+              ))}
+            </Panel>
+          </section>
+        </>
+      )}
+    </Reviewer>
   );
 }

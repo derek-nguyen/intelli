@@ -30,6 +30,8 @@ try {
     assert.equal(post.headers.get('allow'), 'GET, HEAD');
     for (const path of [
       '/api/goals', '/api/actions/approve_change', '/mcp', '/goals.js', '/goals.css',
+      '/workspace', '/api/today?workspace=areas', '/api/today?workspace=history',
+      '/api/actions/create_area', '/api/actions/link_area', '/api/actions/propose_change',
       '/access.json', '/run/app/env', '/%2e%2e%2frun%2fapp%2faccess.json', '/server/main.ts',
     ]) {
       for (const method of ['GET', 'POST']) {

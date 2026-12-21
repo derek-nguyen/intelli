@@ -1,8 +1,17 @@
 import type pg from 'pg';
 import type { Row } from '../ontology/records.ts';
-import { review, snapshot } from '../ontology/review.ts';
+import { review, snapshot, workspace } from '../ontology/review.ts';
 import { events, records, transaction } from './db.ts';
-import { parse, Problem, queries, today, type Principal, type View } from './contracts.ts';
+import {
+  isWorkspace,
+  parse,
+  Problem,
+  queries,
+  today,
+  workspaceEnabled,
+  type Principal,
+  type View,
+} from './contracts.ts';
 
 export function scopes(who: Principal) {
   return who.client.deal ? ['personal', 'deal'] : ['personal'];
@@ -12,7 +21,8 @@ export function goalState(rows: Row[], goal: Row<'Goal'>, period?: string) {
   if (metric?.type !== 'Metric') throw new Problem('not_found');
   const reports = rows
     .filter(
-      (r): r is Row<'Observation'> => r.type === 'Observation' && r.subject === goal.id && r.metric === metric.id
+      (r): r is Row<'Observation'> =>
+        r.type === 'Observation' && r.subject === goal.id && r.metric === metric.id
     )
     .reverse()
     .sort((a, b) => b.effective.localeCompare(a.effective));
@@ -42,7 +52,7 @@ export function goalState(rows: Row[], goal: Row<'Goal'>, period?: string) {
 }
 export type GoalView = ReturnType<typeof goalState>;
 
-function paginate<T>(view: View, list: T[], limit = 25, cursor?: string) {
+function paginate<T>(view: string, list: T[], limit = 25, cursor?: string) {
   const encode = (n: number) => Buffer.from(view + '-' + n).toString('base64url');
   const start = cursor === undefined ? 0 : Number(Buffer.from(cursor, 'base64url').toString().split('-')[1]);
   if (
@@ -59,17 +69,15 @@ function paginate<T>(view: View, list: T[], limit = 25, cursor?: string) {
 }
 
 export async function read(pool: pg.Pool, who: Principal, view: View, input: unknown) {
-  const q: {
-    day?: string;
+  const q: ReturnType<typeof queries.today.parse> & {
     goalId?: string;
     year?: number;
     currency?: string;
     period?: string;
     id?: string;
     opportunityId?: string;
-    cursor?: string;
-    limit?: number;
   } = parse(queries[view], input);
+  if (q.workspace && !workspaceEnabled()) throw new Problem('not_found');
   const day = q.day ?? today();
   return transaction(pool, async (db) => {
     await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
@@ -79,10 +87,31 @@ export async function read(pool: pg.Pool, who: Principal, view: View, input: unk
     const goals = rows.filter((r) => r.type === 'Goal').filter((g) => !q.goalId || g.id === q.goalId);
     if (q.goalId && !goals.length) throw new Problem('not_found');
     function page<T>(list: T[]) {
-      return { day, ...paginate(view, list, q.limit, q.cursor) };
+      return { day, ...paginate(q.workspace ? view + '/' + q.workspace : view, list, q.limit, q.cursor) };
+    }
+    if (view === 'today' && q.workspace) {
+      if (q.workspace === 'history') {
+        // events() returns descending sequence, preserved by stable timestamp sorting.
+        const history = (await events(db, who, day, ids))
+          .filter(isWorkspace)
+          .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt));
+        return page(
+          history.map((event) => {
+            const recorded = event.recordedAt.slice(0, 10);
+            // Acceptance is the only way to set an effective date in this pilot.
+            const accepted = event.status === 'recorded' || event.status === 'approved';
+            return { ...event, source: event.client, recorded, effective: accepted ? recorded : null };
+          })
+        );
+      }
+      const data = workspace(rows, day, q);
+      if (q.areaId && !data.areas.some((area) => area.id === q.areaId)) throw new Problem('not_found');
+      if (q.workspace === 'areas') return page(data.areas);
+      if (q.workspace === 'projects') return page(data.projects);
+      return page(data.work(q.workspace));
     }
     if (view === 'goals' || view === 'decisions') {
-      const log = await events(db, who, day, ids);
+      const log = (await events(db, who, day, ids)).filter((e) => !isWorkspace(e));
       if (view === 'goals') {
         const closed = new Set(log.filter((e) => e.status !== 'pending').map((e) => e.proposalId));
         const pending = log.filter(
@@ -100,7 +129,8 @@ export async function read(pool: pg.Pool, who: Principal, view: View, input: unk
     if (view === 'evidence') {
       const evidence = rows.filter(
         (r) =>
-          ['Evidence', 'WorkSample', 'IncomeEvent', 'Observation'].includes(r.type) && (!q.id || r.id === q.id)
+          ['Evidence', 'WorkSample', 'IncomeEvent', 'Observation'].includes(r.type) &&
+          (!q.id || r.id === q.id)
       );
       if (q.id && !evidence.length) throw new Problem('not_found');
       return page(evidence);
@@ -113,7 +143,9 @@ export async function read(pool: pg.Pool, who: Principal, view: View, input: unk
     };
     if (view === 'income') {
       if (!incomeGoal) throw new Problem('not_found');
-      return page([{ goalId: incomeGoal.id, ...review(all, day, { ...options, goal: incomeGoal.id }).income }]);
+      return page([
+        { goalId: incomeGoal.id, ...review(all, day, { ...options, goal: incomeGoal.id }).income },
+      ]);
     }
     if (view === 'today') {
       const { due, reviews } = review(all, day, options);
@@ -127,7 +159,9 @@ export async function read(pool: pg.Pool, who: Principal, view: View, input: unk
     }
     const opportunities = rows
       .filter((r) => r.type === 'Opportunity')
-      .filter((r) => (!q.opportunityId || r.id === q.opportunityId) && (!q.goalId || r.goals.includes(q.goalId)));
+      .filter(
+        (r) => (!q.opportunityId || r.id === q.opportunityId) && (!q.goalId || r.goals.includes(q.goalId))
+      );
     if (q.opportunityId && !opportunities.length) throw new Problem('not_found');
     return page(
       opportunities.flatMap((o) =>

@@ -2,7 +2,17 @@
 
 See the [product roadmap](ROADMAP.md) for current work, pending decisions and planned features.
 
-See [local Goals and the MCP server](doc/ontology-api.md) to try the assistant workflow with a synthetic PostgreSQL database.
+See [local Goals, Workspace and the MCP server](doc/ontology-api.md) to try the assistant workflow with a synthetic PostgreSQL database.
+
+## Private Workspace
+
+Sign in to the local reviewer and choose **Workspace**. It opens on **Today**. Select **Week** to include the rest of the Monday–Sunday week and outstanding work from earlier dates. Both views use UTC. To see the synthetic buyer interview, enter `2026-01-05` and choose **View**. The interview was completed on January 6. Historical views are read-only. **Return to today** restores the current snapshot.
+
+Choose **Unassigned** to find projects without visible memberships. Under **Projects and areas**, create an area, pick an existing project and choose **Link project**. Repeat for a second area to share the same project. Matching area names show their IDs. The area filter changes the work list and project list. A project's other visible memberships stay listed.
+
+**Review suggestions** shows the assistant, reason, evidence references and proposed change. Enter a review reason and choose **Approve** or **Reject**. A conflict requires **Reload** before another decision. Use **Sign out** or refresh the browser to clear the in-memory token. The offline Today page and hosted sample have no reviewer access.
+
+## Offline sample
 
 Open [Today](today.html) in your browser for the offline Daily Briefing. It shows ranked sample priorities and upcoming events for your local day. The refresh times describe the sample generated when the page opened. No accounts are connected.
 

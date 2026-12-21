@@ -57,6 +57,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface)
     <a href="#agenda"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 2v6m10-6v6M3 11h18"/></svg>Agenda</a>
     <a href="#review"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>Decision review</a>
     <a href="#goal-examples">Goals</a>
+    <a href="#area-examples">Workspace</a>
   </nav>
 </div>
 <span class="sample shell-note">Sample data</span>
@@ -157,10 +158,48 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface)
     </div>
     <details class="guide-details"><summary>Goals HTML</summary><pre></pre></details>
   </section>
+  <section id="area-examples">
+    <div class="heading">
+      <h2>Workspace</h2>
+      <label class="field">Area view
+        <select id="area-state">
+          <option value="saved">Saved</option>
+          <option value="signin">Sign in</option>
+          <option value="loading">Loading</option>
+          <option value="empty">Empty</option>
+          <option value="unassigned">Unassigned</option>
+          <option value="unavailable">Unavailable</option>
+          <option value="pending">Pending review</option>
+          <option value="conflict">Conflict</option>
+        </select>
+      </label>
+    </div>
+    <p class="message">A project can belong to several areas. Count each commitment once. Show the project and due date together.</p>
+    <div class="goals example">
+      <div class="controls">
+        <div class="period" role="group" aria-label="Example work period">
+          <button aria-pressed="true">Today</button><button aria-pressed="false">Week</button>
+        </div>
+        <small id="area-range">Due through 2026-01-05 · UTC</small>
+      </div>
+      <div class="group" aria-live="polite">
+        <div class="heading"><h3 class="section-title" id="area-title">Saved. Workspace refreshed.</h3></div>
+        <div class="measurement">
+          <p id="area-note">Interview a buyer · Due today</p>
+          <small id="area-detail">Test a forecasting studio · Business · Finance</small>
+          <div id="area-compare" hidden>
+            <div class="compare"><div><small>Current areas</small><b>Business</b></div>
+              <div><small>Link to</small><b>Finance</b></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <details class="guide-details"><summary>Workspace HTML</summary><pre></pre></details>
+  </section>
 </main>
 <script>
-(function(){var e=getComputedStyle(document.documentElement),t=t=>e.getPropertyValue(`--`+t).trim();function n(e,t,n,r){let i=document.createElement(t);return r&&(i.className=r),i.textContent=n,e.append(i),i}for(let[e,[r,i]]of Object.entries({ink:`Primary text`,muted:`Supporting text`,accent:`Links, ranks and workspace mark`,selected:`Active navigation`,frame:`Workspace frame`,canvas:`Page and panel backgrounds`,surface:`List and panel headings`,line:`Dividers`,"control-border":`Select outline`,"rank-fill":`Rank background`,fresh:`Current or empty source`,warning:`Outdated or unavailable source`,sample:`Sample data`,"event-a":`First event stripe`,"event-b":`Alternating event stripe`,"logo-light":`Wordmark detail`,focus:`Keyboard focus`}).entries()){let a=t(r).toUpperCase();if(e<6){let t=n(document.querySelector(`#core`),`div`,``,`swatch`);n(t,`i`,``,e>=3?`light`:``).style.background=a,n(t,`span`,r[0].toUpperCase()+r.slice(1)),n(t,`small`,a)}let o=n(document.querySelector(`#tokens`),`div`,``,`ruler`);n(o,`i`,``).style.background=a;let s=n(o,`div`,``);n(s,`code`,`--`+r),n(s,`br`,``),n(s,`small`,i),n(o,`small`,a)}for(let e of[`space-1`,`space-2`,`space-3`,`space-4`,`space-5`,`space-6`,`space-7`,`space-8`,`space-10`,`radius-control`,`radius-group`,`radius-panel`,`rail`,`column`,`wide`]){let r=n(document.querySelector(`#scale`),`div`,``,`ruler`),i=t(e),a=n(r,`i`,``);a.style.width=`min(100%, `+i+`)`,e.startsWith(`radius`)?(a.style.height=`32px`,a.style.width=`44px`,a.style.borderRadius=i):e.startsWith(`space`)||(a.hidden=!0),n(r,`code`,`--`+e),n(r,`small`,i)}var r=document.querySelectorAll(`#type .specimen`);function i(){for(let e of r){let t=getComputedStyle(e.firstElementChild),r=e.lastElementChild;r.dataset.role||=r.textContent,r.textContent=r.dataset.role,n(r,`span`,` · `,`separator`),n(r,`span`,t.fontSize+` / `+t.fontWeight)}}i(),window.addEventListener(`resize`,i);var a=document.querySelector(`#calendar`),o=a.querySelector(`.schedule`),s=[...o.children],c=a.querySelector(`.source`),l={empty:`No upcoming events today.`,outdated:`Outdated source. Refresh needed for today’s review.`,unavailable:`Calendar unavailable.`},u=document.querySelector(`#state`);u.addEventListener(`change`,()=>{let e=u.value;c.dataset.state=e,a.querySelector(`.count`).textContent=e===`current`?String(s.length):``,c.textContent=e===`unavailable`?`Calendar`:`Calendar · Refreshed `+(e===`outdated`?`yesterday, 9:00 AM`:`9:00 AM`),o.replaceChildren(),e===`current`?o.append(...s):n(o,`li`,l[e],`message`),p()});var d={saved:[`Reported progress · 2025`,`78,000 USD`,`Studio review · 2026-01-05 · assistant`],signin:[`Local workspace`,`Sign in`,`Use your local reviewer token.`],loading:[`Local workspace`,`Loading workspace…`,``],empty:[`Local workspace`,`No goals yet`,`Create one to start tracking progress.`],unavailable:[`Connection`,`Workspace unavailable`,`Reload to check what was saved.`],pending:[`Review requests`,`Review a suggestion`,`Allow for seasonal demand.`]},f=document.querySelector(`#goal-state`);f.addEventListener(`change`,()=>{[`note`,`value`,`detail`].forEach((e,t)=>{document.querySelector(`#goal-`+e).textContent=d[f.value][t]}),document.querySelector(`#goal-compare`).hidden=f.value!==`pending`,p()});function p(){for(let e of document.querySelectorAll(`pre`))e.textContent=[...e.closest(`section`).querySelectorAll(`.example`)].map(e=>e.innerHTML.trim()).join(`
-`)}p();function m(){for(let e of document.querySelectorAll(`nav a`))e.hash===(location.hash||`#color`)?e.setAttribute(`aria-current`,`location`):e.removeAttribute(`aria-current`)}window.addEventListener(`hashchange`,m),m()})();
+(function(){var e=getComputedStyle(document.documentElement),t=t=>e.getPropertyValue(`--`+t).trim();function n(e,t,n,r){let i=document.createElement(t);return r&&(i.className=r),i.textContent=n,e.append(i),i}for(let[e,[r,i]]of Object.entries({ink:`Primary text`,muted:`Supporting text`,accent:`Links, ranks and workspace mark`,selected:`Active navigation`,frame:`Workspace frame`,canvas:`Page and panel backgrounds`,surface:`List and panel headings`,line:`Dividers`,"control-border":`Select outline`,"rank-fill":`Rank background`,fresh:`Current or empty source`,warning:`Outdated or unavailable source`,sample:`Sample data`,"event-a":`First event stripe`,"event-b":`Alternating event stripe`,"logo-light":`Wordmark detail`,focus:`Keyboard focus`}).entries()){let a=t(r).toUpperCase();if(e<6){let t=n(document.querySelector(`#core`),`div`,``,`swatch`);n(t,`i`,``,e>=3?`light`:``).style.background=a,n(t,`span`,r[0].toUpperCase()+r.slice(1)),n(t,`small`,a)}let o=n(document.querySelector(`#tokens`),`div`,``,`ruler`);n(o,`i`,``).style.background=a;let s=n(o,`div`,``);n(s,`code`,`--`+r),n(s,`br`,``),n(s,`small`,i),n(o,`small`,a)}for(let e of[`space-1`,`space-2`,`space-3`,`space-4`,`space-5`,`space-6`,`space-7`,`space-8`,`space-10`,`radius-control`,`radius-group`,`radius-panel`,`rail`,`column`,`wide`]){let r=n(document.querySelector(`#scale`),`div`,``,`ruler`),i=t(e),a=n(r,`i`,``);a.style.width=`min(100%, `+i+`)`,e.startsWith(`radius`)?(a.style.height=`32px`,a.style.width=`44px`,a.style.borderRadius=i):e.startsWith(`space`)||(a.hidden=!0),n(r,`code`,`--`+e),n(r,`small`,i)}var r=document.querySelectorAll(`#type .specimen`);function i(){for(let e of r){let t=getComputedStyle(e.firstElementChild),r=e.lastElementChild;r.dataset.role||=r.textContent,r.textContent=r.dataset.role,n(r,`span`,` · `,`separator`),n(r,`span`,t.fontSize+` / `+t.fontWeight)}}i(),window.addEventListener(`resize`,i);var a=document.querySelector(`#calendar`),o=a.querySelector(`.schedule`),s=[...o.children],c=a.querySelector(`.source`),l={empty:`No upcoming events today.`,outdated:`Outdated source. Refresh needed for today’s review.`,unavailable:`Calendar unavailable.`},u=document.querySelector(`#state`);u.addEventListener(`change`,()=>{let e=u.value;c.dataset.state=e,a.querySelector(`.count`).textContent=e===`current`?String(s.length):``,c.textContent=e===`unavailable`?`Calendar`:`Calendar · Refreshed `+(e===`outdated`?`yesterday, 9:00 AM`:`9:00 AM`),o.replaceChildren(),e===`current`?o.append(...s):n(o,`li`,l[e],`message`),g()});var d={saved:[`Reported progress · 2025`,`78,000 USD`,`Studio review · 2026-01-05 · assistant`],signin:[`Local workspace`,`Sign in`,`Use your local reviewer token.`],loading:[`Local workspace`,`Loading workspace…`,``],empty:[`Local workspace`,`No goals yet`,`Create one to start tracking progress.`],unavailable:[`Connection`,`Workspace unavailable`,`Reload to check what was saved.`],pending:[`Review requests`,`Review a suggestion`,`Allow for seasonal demand.`]},f=document.querySelector(`#goal-state`);f.addEventListener(`change`,()=>{[`note`,`value`,`detail`].forEach((e,t)=>{document.querySelector(`#goal-`+e).textContent=d[f.value][t]}),document.querySelector(`#goal-compare`).hidden=f.value!==`pending`,g()});var p={saved:[`Saved. Workspace refreshed.`,`Interview a buyer · Due today`,`Test a forecasting studio · Business · Finance`],signin:[`Sign in to your workspace`,`Use your local reviewer token.`,`Reloading the page clears the token.`],loading:[`Loading workspace…`,``,``],empty:[`No matching work due.`,`No projects linked to this area.`,`Link an existing project.`],unassigned:[`Unassigned`,`Test a forecasting studio`,`Create an area to organize your projects.`],unavailable:[`Workspace unavailable.`,`Reload to check what was saved.`,``],pending:[`Test a forecasting studio · Studio assistant`,`Track revenue work in both areas.`,`Evidence · filing`],conflict:[`This record changed.`,`Reload and check the latest version before deciding.`,``]},m=document.querySelector(`#area-state`);m.addEventListener(`change`,()=>{[`title`,`note`,`detail`].forEach((e,t)=>{document.querySelector(`#area-`+e).textContent=p[m.value][t]}),document.querySelector(`#area-compare`).hidden=m.value!==`pending`,g()});var h=document.querySelectorAll(`#area-examples .period button`);h.forEach((e,t)=>e.addEventListener(`click`,()=>{h.forEach(t=>t.setAttribute(`aria-pressed`,String(e===t))),document.querySelector(`#area-range`).textContent=t?`2026-01-05 – 2026-01-11 · UTC`:`Due through 2026-01-05 · UTC`,g()}));function g(){for(let e of document.querySelectorAll(`pre`))e.textContent=[...e.closest(`section`).querySelectorAll(`.example`)].map(e=>e.innerHTML.trim()).join(`
+`)}g();function _(){for(let e of document.querySelectorAll(`nav a`))e.hash===(location.hash||`#color`)?e.setAttribute(`aria-current`,`location`):e.removeAttribute(`aria-current`)}window.addEventListener(`hashchange`,_),_()})();
 </script>
 </body>
 </html>

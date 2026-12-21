@@ -4,7 +4,8 @@ import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { remote, verifyRole } from '../server/remote.ts';
 import { isolated } from './postgres.ts';
-import { lock } from '../server/db.ts';
+import { studioAreas } from '../ontology/studio.ts';
+import { lock, transaction, insert } from '../server/db.ts';
 
 const token = randomBytes(32).toString('hex');
 const expiresAt = new Date(Date.now() + 3600000).toISOString();
@@ -65,7 +66,7 @@ await isolated(async (pool, connectAs) => {
   );
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
-  const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
+  let base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
   function send(params?: object, key = token, path = '/mcp', extra: Record<string, string> = {}) {
     return fetch(base + path, {
       method: 'POST',
@@ -115,11 +116,114 @@ await isolated(async (pool, connectAs) => {
       [...views, 'propose_change', 'record_progress'],
       views,
     ]);
+    // Exercise a scheduled review as well as the due interview in legacy Today.
+    await pool.query(`UPDATE intelli_records SET payload=jsonb_set(payload,'{review}','"2026-01-05"')
+      WHERE kind='Decision' AND payload ? 'review'`);
+    const day = '2026-01-05';
+    const legacy = await invoke('get_today', { day });
+    assert.deepEqual(
+      legacy.items.map((r: { type: string }) => r.type),
+      ['Commitment', 'Decision']
+    );
+    assert.deepEqual(legacy.items[0].goalIds, ['income', 'lead']);
+    const goalsBefore = await invoke('get_goals', { day });
+    await transaction(pool, async (db) => {
+      for (const row of studioAreas()) await insert(db, 'studio', row);
+      const common = { effective: day, recorded: day, source: 'fixture', scope: 'personal' };
+      await insert(db, 'studio', {
+        ...common,
+        type: 'Initiative',
+        id: 'free',
+        label: 'Free',
+        goals: ['lead'],
+      });
+      await insert(db, 'studio', { ...common, type: 'Area', id: 'hidden', label: 'A', scope: 'deal' });
+      await insert(db, 'studio', {
+        ...common,
+        type: 'AreaInitiative',
+        id: 'hiddenArea',
+        area: 'hidden',
+        initiative: 'free',
+        label: 'Hidden endpoint',
+      });
+      await insert(db, 'studio', {
+        ...common,
+        type: 'AreaInitiative',
+        id: 'hiddenLink',
+        area: 'finance',
+        initiative: 'free',
+        label: 'Hidden link',
+        scope: 'deal',
+      });
+    });
+    const today = (args: object) => invoke('get_today', { day, ...args });
+    const areas = await today({ workspace: 'areas' });
+    assert.deepEqual(
+      areas.items.map((a: { id: string }) => a.id),
+      ['business', 'finance']
+    );
+    const projects = await today({ workspace: 'projects' });
+    assert.deepEqual(
+      projects.items.map((p: { id: string; areaIds: string[] }) => [p.id, p.areaIds]),
+      [
+        ['free', []],
+        ['studio', ['business', 'finance']],
+      ]
+    );
+    const week = await today({ workspace: 'week', areaId: 'finance' });
+    assert.deepEqual(week, await today({ workspace: 'today', areaId: 'finance' }));
+    assert.deepEqual(
+      week.items.map((r: { id: string }) => r.id),
+      ['interview']
+    );
+    assert.deepEqual(await invoke('get_today', { day }), legacy);
+    assert.deepEqual(await invoke('get_goals', { day }), goalsBefore);
+    async function visiblePages() {
+      const pages = [];
+      for (const filter of [
+        { workspace: 'areas' },
+        { workspace: 'projects' },
+        { workspace: 'projects', unassigned: true },
+        { workspace: 'week' },
+        { workspace: 'history' },
+      ]) {
+        let cursor;
+        do {
+          const response = await send({ name: 'get_today', arguments: { day, ...filter, limit: 1, cursor } });
+          const { result } = await response.json();
+          assert.ok(!result.isError);
+          pages.push(result);
+          cursor = result.structuredContent.nextCursor;
+        } while (cursor);
+      }
+      return pages;
+    }
+    const visible = await visiblePages();
+    await pool.query(
+      "UPDATE intelli_records SET owner='omitted' WHERE id IN ('hidden','hiddenArea','hiddenLink')"
+    );
+    assert.deepEqual(await visiblePages(), visible);
+    const areaSuggestion = {
+      requestId: 'area',
+      expectedVersion: 0,
+      reason: 'Group work',
+      change: { action: 'create_area', label: 'Learning' },
+    };
+    const suggestArea = () => invoke('propose_change', areaSuggestion);
+    const deniedArea = await send({ name: 'propose_change', arguments: areaSuggestion }, viewer.token);
+    assert.equal((await deniedArea.json()).result.structuredContent.code, 'forbidden');
     const refused = await send({ name: 'record_progress', arguments: measurement }, viewer.token);
     assert.equal((await refused.json()).result.structuredContent.code, 'forbidden');
     assert.equal((await invoke('get_evidence', { id: 'restricted' })).code, 'not_found');
     assert.equal((await invoke('get_goals', { goalId: 'income' })).items[0].version, 5);
-    for (const name of ['approve_change', 'reject_change', 'create_goal', 'set_milestone'])
+    for (const name of [
+      'approve_change',
+      'reject_change',
+      'create_goal',
+      'set_milestone',
+      'create_area',
+      'link_area',
+    ])
       assert.equal((await invoke(name, {})).code, 'forbidden');
     for (const patch of [{ goalId: 'x' }, { metricId: 'gross' }, { unit: 'CAD' }, { period: '2024' }])
       assert.equal((await record(patch)).code, 'forbidden');
@@ -129,10 +233,11 @@ await isolated(async (pool, connectAs) => {
     try {
       await blocker.query('BEGIN');
       await lock(blocker, 'studio');
-      const waiting = record();
+      const waiting = Promise.all([record(), suggestArea()]);
       for (
         let i = 0;
-        !(await pool.query("SELECT 1 FROM pg_locks WHERE locktype='advisory' AND NOT granted")).rowCount;
+        (await pool.query("SELECT 1 FROM pg_locks WHERE locktype='advisory' AND NOT granted")).rows.length <
+        2;
         i++
       ) {
         assert.ok(i < 100);
@@ -140,7 +245,7 @@ await isolated(async (pool, connectAs) => {
       }
       grants = undefined;
       await blocker.query('ROLLBACK');
-      assert.equal((await waiting).code, 'forbidden');
+      for (const result of await waiting) assert.equal(result.code, 'forbidden');
     } finally {
       await blocker.query('ROLLBACK');
       blocker.release();
@@ -155,6 +260,14 @@ await isolated(async (pool, connectAs) => {
     grants = { clientId: client.id, proposal };
     assert.deepEqual(await names(), [...views, 'propose_change']);
     assert.equal((await record()).code, 'forbidden');
+    const areaPending = await suggestArea();
+    assert.equal(areaPending.status, 'pending');
+    assert.equal(areaPending.version, 0);
+    assert.deepEqual(await suggestArea(), areaPending);
+    assert.deepEqual((await invoke('get_goals', {})).pending, []);
+    const workspaceHistory = await invoke('get_today', { workspace: 'history' });
+    assert.equal(workspaceHistory.items[0].grant, proposal.id);
+    assert.deepEqual(workspaceHistory.items[0].change, areaSuggestion.change);
     const pending = await propose();
     assert.equal(pending.status, 'pending');
     assert.deepEqual(await propose(), pending);
@@ -167,10 +280,14 @@ await isolated(async (pool, connectAs) => {
     };
     assert.equal((await record()).code, 'forbidden');
     assert.equal((await propose()).code, 'forbidden');
+    assert.equal((await suggestArea()).code, 'forbidden');
     grants = { ...both, report: { ...report, expiresAt: expired } };
     assert.deepEqual(await names(), [...views, 'propose_change']);
     grants = { ...both, proposal: { ...proposal, expiresAt: expired } };
     assert.deepEqual(await names(), [...views, 'record_progress']);
+    assert.equal((await suggestArea()).code, 'forbidden');
+    grants = { clientId: client.id, report };
+    assert.equal((await suggestArea()).code, 'forbidden');
     for (grants of [
       undefined,
       { ...both, clientId: 'composio-other' },
@@ -180,10 +297,31 @@ await isolated(async (pool, connectAs) => {
       assert.deepEqual(await names(), views);
       assert.equal((await record()).code, 'forbidden');
       assert.equal((await propose()).code, 'forbidden');
+      assert.equal((await suggestArea()).code, 'forbidden');
+      assert.deepEqual(await invoke('get_today', { workspace: 'history' }), workspaceHistory);
       assert.equal((await invoke('get_goals', { goalId: 'income' })).items[0].version, 6);
     }
     grants = both;
+    const disabled = remote(
+      reader,
+      null,
+      () => binding,
+      () => both
+    );
+    disabled.listen(0, '127.0.0.1');
+    await once(disabled, 'listening');
+    const original = base;
+    try {
+      base = 'http://127.0.0.1:' + (disabled.address() as AddressInfo).port;
+      assert.deepEqual(await names(), views);
+      assert.equal((await suggestArea()).code, 'forbidden');
+      assert.deepEqual(await invoke('get_today', { workspace: 'history' }), workspaceHistory);
+    } finally {
+      base = original;
+      disabled.close();
+    }
     await writer.end();
+    assert.equal((await suggestArea()).code, 'unavailable');
     assert.equal((await record()).code, 'unavailable');
     assert.equal((await invoke('get_goals', { goalId: 'income' })).items[0].version, 6);
     config = undefined;
@@ -193,6 +331,7 @@ await isolated(async (pool, connectAs) => {
       events.map(({ data }) => [data.client, data.grant, data.status]),
       [
         [client.id, report.id, 'recorded'],
+        [client.id, proposal.id, 'pending'],
         [client.id, proposal.id, 'pending'],
       ]
     );

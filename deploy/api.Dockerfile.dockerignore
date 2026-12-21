@@ -4,6 +4,8 @@
 !scripts/goals.ts
 !src/ui/goals-entry.tsx
 !src/ui/Goals.tsx
+!src/ui/Areas.tsx
+!src/ui/Reviewer.tsx
 !src/ui/Workspace.tsx
 !src/design-system.css
 !src/goals.css

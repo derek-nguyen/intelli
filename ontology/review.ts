@@ -22,7 +22,13 @@ export function validate(records: Row[]) {
     if (index.has(row.id)) throw Error('Duplicate ID ' + row.id);
     index.set(row.id, row);
   }
+  const pairs = new Set<string>();
   for (const row of records) {
+    if (row.type === 'AreaInitiative') {
+      const pair = JSON.stringify([row.area, row.initiative]);
+      if (pairs.has(pair)) throw Error('Duplicate area membership');
+      pairs.add(pair);
+    }
     for (const [key, rule] of Object.entries(classes[row.type].attributes || {})) {
       const value: unknown = Reflect.get(row, key);
       if (value == null && !rule.required) continue;
@@ -51,7 +57,8 @@ export function validate(records: Row[]) {
 export function snapshot(records: Row[], day: string, scopes: string[]): Row[] {
   const visible = records.filter(r => scopes.includes(r.scope) && r.effective <= day && r.recorded <= day);
   const ids = new Set(visible.map(r => r.id));
-  return visible.map(row => {
+  return visible.filter(row => row.type !== 'AreaInitiative' ||
+    (ids.has(row.area) && ids.has(row.initiative))).map(row => {
     const copy = {...row};
     for (const [key, rule] of Object.entries(classes[row.type].attributes || {})) {
       const link = Reflect.get(row, key);
@@ -60,6 +67,53 @@ export function snapshot(records: Row[], day: string, scopes: string[]): Row[] {
     }
     return copy;
   });
+}
+
+function outstanding(c: Row<'Commitment'>, day: string, cutoff: string): c is Row<'Commitment'> & {due: string} {
+  return c.state === 'accepted' && !!c.due && c.due <= cutoff && (!c.completed || c.completed > day);
+}
+
+function compare(a: string, b: string) {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+// Input is one scoped snapshot at day. Only the due cutoff moves to Sunday.
+export function workspace(rows: Row[], day: string, filter: {areaId?: string; unassigned?: boolean} = {}) {
+  const named = ({id, label}: Row) => ({id, label});
+  const byName = (a: ReturnType<typeof named>, b: ReturnType<typeof named>) =>
+    compare(a.label, b.label) || compare(a.id, b.id);
+  const areas = rows.filter(r => r.type === 'Area').map(named).sort(byName);
+  const memberships = new Map<string, Row<'AreaInitiative'>[]>();
+  for (const row of rows) {
+    if (row.type !== 'AreaInitiative') continue;
+    const links = memberships.get(row.initiative) ?? [];
+    links.push(row);
+    memberships.set(row.initiative, links);
+  }
+  const selected = new Map<string, {goalIds: string[]; areaIds: string[]}>();
+  const projects = rows.filter(r => r.type === 'Initiative').flatMap(project => {
+    const links = (memberships.get(project.id) ?? []).sort((a, b) => compare(a.area, b.area));
+    const areaIds = links.map(link => link.area);
+    if ((filter.unassigned && links.length) || (filter.areaId && !areaIds.includes(filter.areaId))) return [];
+    selected.set(project.id, {goalIds: project.goals, areaIds});
+    return [{...named(project), areaIds, linkIds: links.map(link => link.id)}];
+  }).sort(byName);
+
+  function work(mode: 'today' | 'week') {
+    const end = new Date(day + 'T00:00:00Z');
+    if (mode === 'week') end.setUTCDate(end.getUTCDate() + (7 - end.getUTCDay()) % 7);
+    const cutoff = end.getUTCFullYear() > 9999 ? '9999-12-31' : end.toISOString().slice(0, 10);
+    // Each commitment has one identity and one project, regardless of link count.
+    return rows.flatMap(row => {
+      if (row.type !== 'Commitment' || !outstanding(row, day, cutoff)) return [];
+      const project = selected.get(row.initiative);
+      if (!project) return [];
+      const dueStatus: 'overdue' | 'today' | 'upcoming' =
+        row.due < day ? 'overdue' : row.due === day ? 'today' : 'upcoming';
+      return [{...named(row), ...project, initiative: row.initiative, due: row.due, dueStatus} as const];
+    }).sort((a, b) => compare(a.due, b.due) || compare(a.id, b.id));
+  }
+  return {areas, projects, work};
 }
 
 function income(records: Row[], day: string, year: number, currency: string, milestones: Row<'Milestone'>[]) {
@@ -155,8 +209,7 @@ export function review(records: Row[], day: string, {scopes = ['personal'], year
     const initiative = linked(c.initiative, 'Initiative');
     return initiative ? [{...c, goals: initiative.goals.map(id => index.get(id)!.label)}] : [];
   });
-  const due = work.filter(c => c.state === 'accepted' && c.due && c.due <= day &&
-    (!c.completed || c.completed > day));
+  const due = work.filter(c => outstanding(c, day, day));
   const reviews = type('Decision').filter(d => current(d) && d.review && d.review <= day);
   const milestones = type('Milestone').filter(m => current(m) && m.goal === goal &&
     m.confirmed && linked(m.metric, 'Metric')?.unit === currency && m.metric === 'gross');
