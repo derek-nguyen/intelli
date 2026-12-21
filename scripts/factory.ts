@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const repo = 'derek-nguyen/intelli';
@@ -184,7 +184,10 @@ function start(i: Brief, retry?: { job: Job; run: Run }) {
   const task = i.title + '\n\n' + i.body;
   const output = command('archon', [
     'workflow',
-    'run',
+    // Pin the installed definition independently of the operator's working branch.
+    ...(process.env.INTELLI_FACTORY_DEFINITIONS
+      ? ['try', '--source', dirname(process.env.INTELLI_FACTORY_DEFINITIONS)]
+      : ['run']),
     '--project',
     'intelli',
     '--workflow',
