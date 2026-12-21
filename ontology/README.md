@@ -22,3 +22,7 @@ Incomplete or stale coverage, conflicting payments, unverified identities and mi
 ## Data model
 
 [LinkML relationships](relationships.yaml) define identities, provenance and typed links. The Node checks read them directly. With LinkML installed, `gen-erdiagram ontology/relationships.yaml` renders the relationship diagram. [The fixture](studio.ts) supplies scenario-specific attributes, [the review](review.ts) computes the answers. Validate the full fixture as its author. Reader queries filter by current scope and both record dates before following links. This is an offline demonstration with synthetic data, never an authorization boundary for real records.
+
+## Workspace membership
+
+An Area groups zero or more Initiatives. Each Initiative may belong to zero or more Areas. One AreaInitiative record per pair references exactly one of each in the same owner namespace. IDs distinguish identical labels. Each Commitment still belongs to one Initiative and uses its visible goals. The optional `studioAreas()` fixture adds two memberships without changing the baseline studio. Membership requires visibility of both endpoints and the link itself.

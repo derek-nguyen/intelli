@@ -59,7 +59,7 @@ Send `Authorization: Bearer <client credential>` on each call. All six GET views
 | Path | Filters and interpretation |
 | --- | --- |
 | /api/goals | Optional goalId and period. Latest reported snapshot, independent gaps and recent reports. Pending proposals are listed separately. |
-| /api/today | Due work with goal IDs and reviews |
+| /api/today | Due work with goal IDs and reviews, or a Workspace mode below |
 | /api/income | Optional year, currency and goalId. Defaults to the prior year and USD. Only ledger-backed goals apply. |
 | /api/opportunities | Optional goalId and opportunityId. Compare linked scenarios, findings and skills. |
 | /api/evidence | Optional id for a source, observation, payment or work sample |
@@ -69,9 +69,42 @@ POST JSON to `/api/actions/{action}`. Use a unique requestId per intent and the 
 
 A proposal can carry evidenceIds. Use `approve_change` or `reject_change` with requestId, proposalId, the proposal's expectedVersion and reason. Approval checks the goal version too. A reviewer can reject a stale suggestion. Exact authorized retries return the previous receipt. A different payload under the same request ID or a competing edit returns 409. Reload and review before retrying. Invalid input returns 400, missing authentication 401, disallowed actions 403 and inaccessible or unknown records 404. Tool errors carry a stable code.
 
+## Workspace through one connection
+
+Use the same Composio for You connection and `get_today` for each step. The six default reads are unchanged. Without `workspace`, Today still returns due commitments followed by decision reviews. The examples use the optional `studioAreas()` fixture in the isolated tests. The baseline seed has no areas or memberships.
+
+1. Call `{"workspace":"areas","day":"2026-01-05"}` to discover Business and Finance. Use IDs to distinguish identical labels.
+2. Call `{"workspace":"projects","day":"2026-01-05"}`. Project `studio` has `areaIds` of `["business","finance"]`. Each corresponding `linkIds` entry identifies one membership. Both lists include entries with no due work and sort by label then ID.
+3. Call `{"workspace":"week","areaId":"finance","day":"2026-01-05"}`, equivalent to `GET /api/today?workspace=week&areaId=finance&day=2026-01-05`. Switch to `workspace=today` to check the daily list. Both return `interview` once with its label, `initiative` of `studio`, both area IDs, `goalIds` of `["income","lead"]`, `due` of `2026-01-05` and `dueStatus` of `today`. It drops out on January 6.
+4. For projects, today or week, omit the filter for all work or replace `areaId` with `unassigned=true` (boolean true in MCP) for projects without visible memberships. Combining filters or using one in areas or history returns `invalid_input`. Empty areas return empty pages when used as filters. Unknown and inaccessible area IDs both return `not_found`.
+
+Each mode returns `day`, `items` and `nextCursor`. The default limit is 25. Keep the same mode, date and filters across pages. The UTC week starts Monday and ends Sunday. Both work lists include older overdue work. Today stops at the requested day. Week also includes upcoming work through Sunday. Only accepted, dated commitments still open on the requested day appear, ordered by due date then ID. All records and links must already be effective, recorded and visible on that day under current permissions.
+
+### Creating and reviewing areas
+
+Only a local reviewer can POST directly to `/api/actions/create_area` with `{"requestId":"area-1","expectedVersion":0,"label":"Learning"}`. Names are trimmed to 1–200 characters and may repeat. Use the returned `areaId` in a separate POST to `/api/actions/link_area` with `{"requestId":"link-1","expectedVersion":0,"areaId":"<accepted ID>","initiativeId":"studio"}`. Substitute the actual ID. A successful link returns `linkId`. Each new record starts at version 1 with the accepting client as source and the acceptance day UTC for both dates. Linking leaves project and goal versions unchanged. Final linking and link approval require a reviewer covering personal and deal scopes, even for two personal endpoints.
+
+A current proposal grant allows `propose_change` through MCP or the corresponding local HTTP action. Reader and report-only access confer no proposal rights. No remote grant permits direct creation, linking or verdicts. Expiry, revocation and disabled remote writes also block cached calls and retries.
+
+```json
+{"requestId":"suggest-1","expectedVersion":0,"reason":"Group training","change":{"action":"create_area","label":"Learning"}}
+```
+
+The pending receipt contains a proposal ID and version 0. The local reviewer sends `{"requestId":"review-1","proposalId":"<proposal ID>","expectedVersion":0,"reason":"Reviewed training"}` to `approve_change` or `reject_change`. After approval, suggest a link with a new request ID, version 0, a reason and `change` of `{"action":"link_area","areaId":"<accepted ID>","initiativeId":"studio"}`. Only visible memberships count when proposing. Approval rechecks uniqueness under the owner lock. A stale link can still be rejected at the pending version.
+
+Read `{"workspace":"history"}` newest first. Direct actions have status `recorded`. Proposals retain the original pending event and any later approved or rejected event with the same `proposalId`. Match verdicts across pages before treating a suggestion as open. History includes the change, client, timestamp, versions, evidence IDs, reason when supplied and accepted IDs when applicable. If any event known by the requested day is inaccessible, the entire proposal thread is withheld. Workspace events stay separate from Goals pending items and decisions.
+
+History uses the acting client as `source` and the UTC event day as `recorded`. Only accepted changes have an `effective` date. Pending and rejected events return `null` for that field.
+
+### Local recovery
+
+Workspace is enabled by default. To suspend it, set `INTELLI_WORKSPACE=0` for both the local reviewer and the remote MCP process, restart them and reload the private page. The switch hides the destination and removes Workspace options from tool discovery. It blocks Workspace reads, direct writes, suggestions, verdicts and retries. Existing Goals decisions and default Today remain available. Keep this version of the record and event decoders in place. No backfill, deletion or schema downgrade is needed.
+
+To recover, remove the setting from both processes and restart them. Refresh tool discovery and reload before reviewing pending items. Check history and the original client and request IDs before retrying a write.
+
 ## Remote access through Composio for You
 
-Use one Intelli connection to read, report and check history in the synthetic studio. Six views are always available to an authenticated reader. Current grants add `propose_change` and `record_progress` independently. Chat interfaces using the same connection share its identity, permissions and request IDs. Only the local Goals reviewer can approve or reject proposals.
+Use one Intelli connection to read, report and check history in the synthetic studio. Six views are always available to an authenticated reader. Current grants add `propose_change` and `record_progress` independently. Chat interfaces using the same connection share its identity, permissions and request IDs. Only the local reviewer can approve or reject proposals.
 
 Run `node server/remote.ts` on port 4311 with its own runtime directory. Keep local reviewer credentials outside that directory. The listener accepts only authenticated POST requests to `/mcp` with no browser origin. Only set `INTELLI_REMOTE_BIND=bridge` inside the isolated Compose network with a loopback-only host port. Limit the Horizon gateway to that one private destination and network port. Never publish the reviewer or database.
 

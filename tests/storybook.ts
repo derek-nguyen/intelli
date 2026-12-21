@@ -38,6 +38,17 @@ for (const width of [320, 1280]) {
       'sign-in':'input[type=password]', loading:'[role=status]', empty:'#requests',
       unavailable:'[role=alert]', saved:'.measurement', pending:'.request'
     })) await story('workspaces-goals--'+state, selector);
+    for (const [state, selector] of Object.entries({
+      'sign-in':'input[type=password]', loading:'[role=status]', empty:'#projects', unassigned:'.assignments',
+      unavailable:'[role=alert]', saved:'.due', conflict:'[role=alert]', week:'[data-due=overdue]', pending:'.request'
+    })) await story('workspaces-areas--'+state, selector);
+    await page.getByRole('button',{name:'Today',exact:true}).focus();
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(()=>document.activeElement?.textContent), 'Week');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(()=>document.activeElement?.tagName), 'SELECT');
+    assert.match(await page.locator('.compare').innerText(), /Business[\s\S]*Finance/);
+    assert.ok(await page.getByRole('button',{name:'View',exact:true}).evaluate(el => el.clientHeight < 44));
     await story('workspaces--daily-briefing', '.session');
     assert.deepEqual(await page.locator('.count').allTextContents(), ['2', '3']);
     await page.getByRole('link', {name:'Decision review'}).click();

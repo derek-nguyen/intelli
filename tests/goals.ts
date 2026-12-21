@@ -118,6 +118,118 @@ export async function exerciseGoals(
     await requests(phone).first().getByLabel('Review reason').fill('Superseded');
     await requests(phone).first().getByText('Reject', { exact: true }).click();
     await phone.getByText('Saved. Workspace refreshed.').waitFor();
+    const workspace = async (page: Page) => {
+      await page.getByRole('link', { name: 'Workspace', exact: true }).press('Enter');
+      await page.locator('#work').waitFor();
+      assert.equal(
+        await page.getByRole('button', { name: 'Today', exact: true }).getAttribute('aria-pressed'),
+        'true'
+      );
+      await fits(page);
+    };
+    await workspace(phone);
+    await phone.getByText(/No areas yet/).waitFor();
+    const area = (page: Page) => page.getByLabel('Area', { exact: true });
+    await area(phone).selectOption({ label: 'Unassigned' });
+    await phone.locator('#work').getByText('No matching work due.').waitFor();
+    assert.match(await phone.locator('.assignments').innerText(), /Unassigned/);
+    await phone.getByLabel('Day (UTC)').fill('2026-01-05');
+    await phone.getByRole('button', { name: 'View', exact: true }).click();
+    await phone.getByText('Interview a buyer').waitFor();
+    assert.equal(await phone.getByText('Create area', { exact: true }).count(), 0);
+    await phone.getByRole('button', { name: 'Week', exact: true }).press('Enter');
+    await phone.getByText(/2026-01-11/).waitFor();
+    assert.equal(await phone.locator('#work .item').count(), 1);
+    await phone.getByLabel('Day (UTC)').fill('2026-01-02');
+    await phone.getByRole('button', { name: 'View', exact: true }).click();
+    await phone.getByText('Prepare questions').waitFor();
+    assert.equal(await phone.locator('#work .due b').innerText(), 'Upcoming');
+    await phone.getByRole('button', { name: 'Today', exact: true }).press('Enter');
+    await phone.getByText('No matching work due.').waitFor();
+    await phone.getByRole('button', { name: 'Return to today' }).click();
+    await phone.getByLabel('Area name').fill(' Business ');
+    await save(phone, 'Create area');
+    await phone.getByText('No projects linked to this area.').waitFor();
+    await phone.getByLabel('Project', { exact: true }).selectOption('studio');
+    await save(phone, 'Link project');
+    await phone.locator('.assignments').getByText('Business').waitFor();
+    await phone.getByLabel('Area name').fill('Finance');
+    await save(phone, 'Create area');
+    await phone.getByText('No projects linked to this area.').waitFor();
+    const finance = await area(phone).inputValue();
+    assert.ok(finance);
+    await propose({
+      requestId: randomUUID(),
+      expectedVersion: 0,
+      reason: 'Shared project',
+      evidenceIds: ['filing'],
+      change: { action: 'link_area', areaId: finance, initiativeId: 'studio' },
+    });
+    await propose({
+      requestId: randomUUID(),
+      expectedVersion: 0,
+      reason: 'Optional area',
+      change: { action: 'create_area', label: 'New category' },
+    });
+    await workspace(desktop);
+    await phone.getByRole('button', { name: 'Reload' }).click();
+    const linkRequest = (page: Page) => page.locator('.request').filter({ hasText: 'Shared project' });
+    for (const page of [phone, desktop]) {
+      const review = linkRequest(page);
+      assert.match(await review.locator('.compare').innerText(), /Business[\s\S]*Finance/);
+      assert.match(await review.innerText(), /Evidence · filing/);
+      await review.getByLabel('Review reason').fill('Both areas apply');
+      await fits(page);
+    }
+    await linkRequest(desktop).getByLabel('Review reason').press('Enter');
+    assert.ok(await linkRequest(desktop).getByRole('button', { name: 'Approve' }).isEnabled());
+    await linkRequest(desktop).getByRole('button', { name: 'Approve' }).click();
+    await desktop
+      .locator('.assignments')
+      .getByText(/Finance/)
+      .waitFor();
+    let submissions = 0;
+    phone.on('request', (request) => {
+      if (request.url().endsWith('/approve_change')) submissions++;
+    });
+    await linkRequest(phone).getByRole('button', { name: 'Approve' }).click();
+    await phone.getByText(/This record changed/).waitFor();
+    assert.ok(await linkRequest(phone).getByRole('button', { name: 'Approve' }).isDisabled());
+    await phone.getByRole('button', { name: 'Reload' }).click();
+    await linkRequest(phone).waitFor({ state: 'detached' });
+    assert.equal(submissions, 1);
+    const other = phone.locator('.request').filter({ hasText: 'Optional area' });
+    await other.getByLabel('Review reason').fill('Already organized');
+    await other.getByRole('button', { name: 'Reject' }).click();
+    await phone.getByText('No pending suggestions.').waitFor();
+    assert.equal(await area(phone).locator('option').count(), 4);
+    await area(phone).selectOption({ label: 'Unassigned' });
+    await phone.getByText('All projects have an area.').waitFor();
+    await area(phone).selectOption({ label: 'Business' });
+    const assignments = await phone.locator('.assignments').innerText();
+    for (const name of ['Finance', 'Business', 'Test a forecasting studio'])
+      assert.ok(assignments.includes(name));
+    await fits(phone);
+    await phone.getByLabel('Area name').fill('Finance');
+    await save(phone, 'Create area');
+    await phone.getByText('No projects linked to this area.').waitFor();
+    const otherFinance = await area(phone).inputValue();
+    assert.notEqual(otherFinance, finance);
+    const labels = await area(phone).locator('option').allTextContents();
+    for (const id of [finance, otherFinance]) assert.ok(labels.includes('Finance · ' + id));
+    await area(phone).selectOption(finance);
+    await phone.locator('.assignments').getByText(new RegExp(finance)).waitFor();
+    await fits(phone);
+    await desktop.getByRole('link', { name: 'Goals', exact: true }).click();
+    await desktop.locator('#requests').waitFor();
+    assert.equal(await desktop.locator('.request').filter({ hasText: 'Shared project' }).count(), 0);
+    await choose(desktop, label);
+    await phone.reload();
+    await phone.getByLabel('Reviewer token').waitFor();
+    assert.equal(await phone.evaluate(() => localStorage.length + sessionStorage.length), 0);
+    console.log(
+      'Workspace creation, shared project, UTC views, suggestion review and conflict recovery passed'
+    );
     await desktop.route('**/api/actions/*', (r) => r.abort());
     await desktop.getByText('Record progress', { exact: true }).click();
     await desktop.getByLabel('Amount (USD)').fill('42');

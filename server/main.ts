@@ -2,7 +2,17 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { readFileSync } from 'node:fs';
 import type pg from 'pg';
 import { z } from 'zod';
-import { actions, codes, parse, Problem, queries, type Access, type Action, type View } from './contracts.ts';
+import {
+  actions,
+  codes,
+  parse,
+  Problem,
+  queries,
+  workspaceEnabled,
+  type Access,
+  type Action,
+  type View,
+} from './contracts.ts';
 import { database, configuration } from './db.ts';
 import { read } from './queries.ts';
 import { write } from './actions.ts';
@@ -76,7 +86,11 @@ export function app(pool: pg.Pool, load: () => Access = configuration) {
       if (asset && req.method === 'GET') {
         const data = readFileSync(new URL('../dist/goals/' + asset[0], import.meta.url));
         res.writeHead(200, { 'Content-Type': asset[1] + '; charset=utf-8' });
-        res.end(data);
+        res.end(
+          url.pathname === '/' && !workspaceEnabled()
+            ? data.toString().replace('<body>', '<body data-workspace="off">')
+            : data
+        );
         return;
       }
       const current = () => {
@@ -103,7 +117,8 @@ export function app(pool: pg.Pool, load: () => Access = configuration) {
         const input: Record<string, unknown> = Object.create(null);
         for (const [key, value] of url.searchParams) {
           if (Object.hasOwn(input, key)) throw new Problem('invalid_input');
-          input[key] = key === 'year' || key === 'limit' ? Number(value) : value;
+          if (key === 'unassigned' && value === 'true') input[key] = true;
+          else input[key] = key === 'year' || key === 'limit' ? Number(value) : value;
         }
         send(200, await read(pool, who, resource as View, input));
         return;

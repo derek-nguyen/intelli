@@ -19,6 +19,10 @@ for (const width of [320, 1280]) {
     assert.equal(await page.locator('h1').evaluate(el => getComputedStyle(el).fontSize), width === 320 ? '22px' : '24px');
     const colors = await page.locator('#tokens .ruler > small').allTextContents();
     assert.ok(colors.includes('#01639A'));
+    await page.getByLabel('Area view').selectOption('pending');
+    assert.ok(await page.locator('#area-compare').isVisible());
+    await page.getByRole('button', {name:'Week',exact:true}).press('Enter');
+    assert.match(await page.locator('#area-range').innerText(), /2026-01-11/);
     assert.ok(colors.length && colors.every(hex => /^#[A-F0-9]{6}$/.test(hex)));
     await page.getByRole('link', {name:'Agenda'}).click();
     await page.locator('#agenda summary').click();
@@ -56,6 +60,7 @@ for (const width of [320, 1280]) {
     const saved = await page.evaluate(() => localStorage.getItem('filing-desk:workspace:v2'));
     assert.ok(saved);
     await page.goto(url('today'));
+    assert.equal(await page.locator('#workspace, #projects, #suggestions, input[type=password]').count(), 0);
     const layout = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await layout();
     const agenda = await page.locator('main').boundingBox();

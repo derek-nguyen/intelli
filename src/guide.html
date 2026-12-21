@@ -57,6 +57,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface)
     <a href="#agenda"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 2v6m10-6v6M3 11h18"/></svg>Agenda</a>
     <a href="#review"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>Decision review</a>
     <a href="#goal-examples">Goals</a>
+    <a href="#area-examples">Workspace</a>
   </nav>
 </div>
 <span class="sample shell-note">Sample data</span>
@@ -156,6 +157,44 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface)
       </div>
     </div>
     <details class="guide-details"><summary>Goals HTML</summary><pre></pre></details>
+  </section>
+  <section id="area-examples">
+    <div class="heading">
+      <h2>Workspace</h2>
+      <label class="field">Area view
+        <select id="area-state">
+          <option value="saved">Saved</option>
+          <option value="signin">Sign in</option>
+          <option value="loading">Loading</option>
+          <option value="empty">Empty</option>
+          <option value="unassigned">Unassigned</option>
+          <option value="unavailable">Unavailable</option>
+          <option value="pending">Pending review</option>
+          <option value="conflict">Conflict</option>
+        </select>
+      </label>
+    </div>
+    <p class="message">A project can belong to several areas. Count each commitment once. Show the project and due date together.</p>
+    <div class="goals example">
+      <div class="controls">
+        <div class="period" role="group" aria-label="Example work period">
+          <button aria-pressed="true">Today</button><button aria-pressed="false">Week</button>
+        </div>
+        <small id="area-range">Due through 2026-01-05 · UTC</small>
+      </div>
+      <div class="group" aria-live="polite">
+        <div class="heading"><h3 class="section-title" id="area-title">Saved. Workspace refreshed.</h3></div>
+        <div class="measurement">
+          <p id="area-note">Interview a buyer · Due today</p>
+          <small id="area-detail">Test a forecasting studio · Business · Finance</small>
+          <div id="area-compare" hidden>
+            <div class="compare"><div><small>Current areas</small><b>Business</b></div>
+              <div><small>Link to</small><b>Finance</b></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <details class="guide-details"><summary>Workspace HTML</summary><pre></pre></details>
   </section>
 </main>
 <script>

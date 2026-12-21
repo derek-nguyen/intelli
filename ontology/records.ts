@@ -1,6 +1,8 @@
 // The synthetic review's attributes. Link targets and cardinality are validated
 // against relationships.yaml before the fixture is used.
 interface Fields {
+  Area: Record<never, never>;
+  AreaInitiative: { area: string; initiative: string };
   Goal: { parents?: string[]; reportMetric?: string; verifiedMetric?: string };
   Initiative: { goals: string[]; implements?: string };
   Commitment: { initiative: string; state: string; due?: string; completed?: string; suggested?: string };

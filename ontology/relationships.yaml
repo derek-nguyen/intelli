@@ -28,6 +28,12 @@ classes:
       goal: {range: Goal, required: true}
       metric: {range: Metric, required: true}
       supersedes: {range: Milestone}
+  Area: {is_a: Record}
+  AreaInitiative:
+    is_a: Record
+    attributes:
+      area: {range: Area, required: true}
+      initiative: {range: Initiative, required: true}
   Initiative:
     is_a: Record
     attributes:

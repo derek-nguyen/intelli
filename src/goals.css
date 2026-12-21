@@ -136,3 +136,59 @@
     padding: var(--space-3);
   }
 }
+
+.goals .period {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+.goals .period button {
+  border-color: transparent;
+  background: transparent;
+}
+.goals .period [aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--canvas);
+  border-color: var(--line);
+}
+.goals .controls form {
+  min-width: 0;
+  margin: 0;
+  flex-wrap: nowrap;
+}
+.goals .controls form label {
+  flex: 0 1 auto;
+  font-size: var(--caption);
+  color: var(--muted);
+}
+.goals .controls form button {
+  flex: none;
+  white-space: nowrap;
+}
+.goals .due {
+  font-size: var(--detail);
+  flex: none;
+  text-align: right;
+}
+.goals [data-due='overdue'] { color: var(--warning) }
+.goals [data-due='today'] { color: var(--accent) }
+.goals .assignments {
+  list-style: none;
+  padding: 0;
+  font-size: var(--support);
+}
+.goals .assignments li + li {
+  margin-top: var(--space-3);
+}
+.goals .assignments + form {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+.goals .group .message { padding: var(--space-4) }
+@media (max-width: 480px) {
+  .goals .item > div { align-items: flex-start; flex-direction: column; gap: var(--space-2) }
+  .goals .due { text-align: left }
+  .goals .due small { display: inline; margin-left: var(--space-2) }
+}

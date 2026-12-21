@@ -20,7 +20,7 @@ Intelli helps you decide what deserves attention, remember why you chose it and 
 | Priority | Feature | Outcome | First milestone with personal records |
 | --- | --- | --- | --- |
 | 1 | **Knowledge Base** | Replace the second-brain repository with one searchable collection of notes and sources. | Save a note with its source through an assistant. Find and correct it in another session, inspect its history and export it as Markdown with links intact. |
-| 2 | **Workspace** | Create areas such as Business, Finance, Career and Learning. Use **Today** as the home screen and review the same commitments by week or area. [Proposed synthetic pilot](openspec/changes/add-workspace-areas/proposal.md) | Create an area, link an existing project and see a shared task once in Today even when it serves two areas. |
+| 2 | **Workspace** | Create areas such as Business, Finance, Career and Learning. Use **Today** as the home screen and review the same commitments by week or area. | Create an area, link an existing project and see a shared task once in Today even when it serves two areas. |
 | 3 | **Goals** | Track milestones across areas using dated evidence of income, skills and other progress. | Compare verified income from business ownership with a milestone, trace the gap to its sources and review an assistant’s proposed change. |
 | 4 | **Opportunities** | Discover, compare and test ideas against goals. Keep each idea, its sources and its decision history together. | Link a filing to an existing idea, choose a buyer test and revisit the result without counting research as proof of demand. |
 
@@ -44,7 +44,7 @@ Before importing personal records, define who can access them, how to revoke acc
 
 The hosted studio uses synthetic records. One Composio connection supports six [assistant views](doc/ontology-api.md#assistant-walkthrough) and, with permission, progress reports and change proposals. See the [single-project deployment guide](deploy/studio.md) for the three-container setup.
 
-- **Workspace** — Open [Today](today.html) offline to review sample priorities and upcoming events.
+- **Workspace** — Open [Today](today.html) offline for sample priorities and events. In the [local synthetic pilot](README.md#private-workspace), group projects by area, review Today or Week and decide [assistant suggestions](doc/ontology-api.md#workspace-through-one-connection). The pilot has no live data or hosted rollout.
 - **Goals** — Use [local Goals](doc/ontology-api.md#start) to track milestones, record progress and review proposed changes.
 - **Opportunities** — Compare findings in [SEC Filing Analysis](README.md#sec-filing-analysis) and revisit a sample choice in [Decision review](review.html).
 
