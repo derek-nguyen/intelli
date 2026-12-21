@@ -1,7 +1,7 @@
 import type pg from 'pg';
 import { z } from 'zod';
 import { isDeepStrictEqual } from 'node:util';
-import { type Principal, Problem, parse, id } from './contracts.ts';
+import { type Principal, Problem, parse, id, workspaceEnabled } from './contracts.ts';
 import { lock, transaction } from './db.ts';
 import { currentSQL } from './vault.ts';
 import { encoder, type Encoder } from './embedding.ts';
@@ -227,6 +227,12 @@ export const knowledgeTools = {
   },
 };
 export type KnowledgeTool = keyof typeof knowledgeTools;
+const projectHints: Partial<Record<KnowledgeTool, string>> = {
+  save_notes:
+    ' For an explicitly requested project note, use the visible get_today project ID in an optional [project:ID] marker. Check that the collection may contain those details.',
+  search_notes:
+    ' To recall project notes, search all scopes with a literal [project:ID] marker or an escaped marker pattern alongside a topic query. Verify the marker in the passage before attributing it.',
+};
 export async function discover(db: pg.Pool, who: Principal, writable: boolean) {
   if (!who.client.knowledge || who.client.reviewer) return [];
   const grant = await grants(db, key(who)).catch(() => ({}) as Grants);
@@ -239,7 +245,8 @@ export async function discover(db: pg.Pool, who: Principal, writable: boolean) {
       ...knowledgeTools[name],
       description:
         knowledgeTools[name].description +
-        (name === 'save_notes' ? ' Permitted operations: ' + allowed.join(', ') : ''),
+        (name === 'save_notes' ? ' Permitted operations: ' + allowed.join(', ') : '') +
+        (workspaceEnabled() ? (projectHints[name] ?? '') : ''),
     }));
 }
 

@@ -63,16 +63,19 @@ try {
           password +
           "';" +
           'GRANT SELECT ON kb_collections,kb_current,kb_revisions,kb_vectors,kb_grants,kb_requests,kb_journal,intelli_records,intelli_events TO kb_read,kb_append;' +
-          'GRANT INSERT ON kb_requests,intelli_records,intelli_events TO kb_append'
+          'GRANT INSERT ON kb_requests,intelli_records,intelli_events TO kb_append;' +
+          'GRANT USAGE ON SEQUENCE intelli_events_seq_seq TO kb_append'
       );
       const reader = connectAs('kb_read', password),
         writer = connectAs('kb_append', password);
-      const web = app(pool, () => ({ owner: v.owner, clients: [client] }));
+      const reviewer = { id: 'reviewer', token: randomBytes(32).toString('hex'), reviewer: true, deal: true };
+      const web = app(pool, () => ({ owner: v.owner, clients: [client, reviewer] }));
+      let proposal: { id: string; expiresAt: string } | undefined;
       const rpc = remote(
         reader,
         writer,
         () => config,
-        () => ({ clientId: client.id, knowledge: v.collection })
+        () => ({ clientId: client.id, knowledge: v.collection, proposal })
       );
       async function start(server: typeof web) {
         server.listen(0, '127.0.0.1');
@@ -81,16 +84,16 @@ try {
       }
       const url = await start(web),
         endpoint = await start(rpc);
-      const http = (path: string, body?: object) =>
+      const http = (path: string, body?: object, token = client.token) =>
         fetch(url + '/api/' + path, {
           headers: {
-            authorization: 'Bearer ' + client.token,
+            authorization: 'Bearer ' + token,
             'content-type': 'application/json',
           },
           method: body ? 'POST' : 'GET',
           body: JSON.stringify(body),
         });
-      async function call(name?: string, args?: object, token = client.token) {
+      async function request(name?: string, args?: object, token = client.token) {
         const response = await fetch(endpoint + '/mcp', {
           method: 'POST',
           headers: {
@@ -107,7 +110,11 @@ try {
         });
         const json = await response.json();
         assert.ok(json.result, JSON.stringify(json.error));
-        return name ? json.result.structuredContent : json.result.tools.map((t: { name: string }) => t.name);
+        return json.result;
+      }
+      async function call(name?: string, args?: object, token = client.token) {
+        const result = await request(name, args, token);
+        return name ? result.structuredContent : result.tools.map((t: { name: string }) => t.name);
       }
       try {
         await verifyRole(reader, false);
@@ -535,6 +542,103 @@ try {
         const rest = await call('get_note', { id: longId, view: 'markdown', cursor: part.nextCursor });
         assert.equal(rest.nextCursor, null);
         assert.ok((part.markdown + rest.markdown).endsWith(longText));
+        // One assistant connection can use a stable project ID across both features.
+        const [project] = (await call('get_today', { workspace: 'projects', unassigned: true })).items;
+        assert.equal(project.id, 'studio');
+        const area = await (
+          await http(
+            'actions/create_area',
+            {
+              requestId: 'area',
+              expectedVersion: 0,
+              label: 'Business',
+            },
+            reviewer.token
+          )
+        ).json();
+        assert.ok(area.areaId);
+        const link = {
+          requestId: 'studio-link',
+          expectedVersion: 0,
+          reason: 'Group related work',
+          change: { action: 'link_area', areaId: area.areaId, initiativeId: project.id },
+        };
+        assert.equal((await call('propose_change', link)).code, 'forbidden');
+        proposal = { id: 'workspace-suggestions', expiresAt };
+        const catalog = await call();
+        const discovery = (await request()).tools as { name: string; description: string }[];
+        for (const name of ['save_notes', 'search_notes'])
+          assert.ok(discovery.find((t) => t.name === name)?.description.includes('[project:ID]'));
+        for (const name of ['get_today', 'propose_change', 'save_notes', 'search_notes'])
+          assert.ok(catalog.includes(name));
+        for (const name of ['link_area', 'approve_change']) assert.ok(!catalog.includes(name));
+        const pendingLink = await call('propose_change', link);
+        assert.equal(pendingLink.status, 'pending');
+        const projects = () => call('get_today', { workspace: 'projects', areaId: area.areaId });
+        assert.deepEqual((await projects()).items, []);
+        const marker = '[project:' + project.id + ']';
+        const projectNote = {
+          requestId: 'studio-note',
+          expectedVersion: 0,
+          reason: 'Remember interview preparation',
+          edits: [
+            {
+              op: 'capture',
+              captureId: 'buyer-prep',
+              expectedVersion: 0,
+              title: 'Buyer prep',
+              text: marker + ' Ask the buyer about seasonal demand.',
+            },
+          ],
+        };
+        assert.equal((await send({ ...projectNote, requestId: link.requestId })).code, 'version_conflict');
+        const saved = await send(projectNote);
+        assert.equal(saved.status, 'queued');
+        assert.equal(
+          (await call('propose_change', { ...link, requestId: projectNote.requestId })).code,
+          'version_conflict'
+        );
+        await publish(pool, v, policy);
+        const published = await receipt(saved.id);
+        assert.equal(published.status, 'verified');
+        const recall = {
+          query: 'seasonal demand',
+          pattern: '\\[project:' + project.id + '\\]',
+          scope: 'all',
+        };
+        const matches = await call('search_notes', recall);
+        assert.equal(matches.status, 'complete');
+        const match = matches.items.find((h: Hit) => h.text.includes(marker));
+        assert.ok(match?.matchedBy.includes('regex'));
+        assert.ok(
+          (await call('get_note', { id: match.id, revision: match.revision })).markdown.includes(marker)
+        );
+        assert.deepEqual((await projects()).items, []);
+        const verdict = await http(
+          'actions/approve_change',
+          {
+            requestId: 'studio-verdict',
+            expectedVersion: 0,
+            proposalId: pendingLink.proposalId,
+            reason: 'Confirmed',
+          },
+          reviewer.token
+        );
+        assert.equal(verdict.status, 200);
+        assert.equal((await projects()).items[0].id, project.id);
+        assert.deepEqual(await send(projectNote), published);
+        await pool.query("UPDATE kb_grants SET expires_at=now() WHERE capability='read'");
+        assert.equal((await call('search_notes', recall)).code, 'forbidden');
+        assert.equal((await receipt(saved.id)).code, 'forbidden');
+        assert.equal((await projects()).items[0].id, project.id);
+        assert.ok((await call()).includes('propose_change'));
+        await pool.query("UPDATE kb_grants SET expires_at=now()+interval '1 hour' WHERE capability='read'");
+        proposal = undefined;
+        assert.equal((await call('propose_change', link)).code, 'forbidden');
+        assert.deepEqual(await call('search_notes', recall), matches);
+        console.log(
+          'Workspace and Knowledge Base shared session, review, retry keys and independent revocation passed'
+        );
         const waiting = await thought('awaiting-review', true);
         await publish(pool, v, policy);
         assert.equal((await receipt(waiting.id)).status, 'held');

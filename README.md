@@ -12,6 +12,8 @@ Choose **Unassigned** to find projects without visible memberships. Under **Proj
 
 **Review suggestions** shows the assistant, reason, evidence references and proposed change. Enter a review reason and choose **Approve** or **Reject**. A conflict requires **Reload** before another decision. Use **Sign out** or refresh the browser to clear the in-memory token. The offline Today page and hosted sample have no reviewer access.
 
+With Knowledge Base enabled, an assistant can [save and recall project notes](doc/knowledge-base.md#project-notes) through the same MCP connection. Use the project ID so one note can serve work in several areas.
+
 ## Offline sample
 
 Open [Today](today.html) in your browser for the offline Daily Briefing. It shows ranked sample priorities and upcoming events for your local day. The refresh times describe the sample generated when the page opened. No accounts are connected.

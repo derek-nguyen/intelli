@@ -18,6 +18,35 @@ npx --no-install openspec validate --all --strict --no-interactive
 
 Only the model setup step fetches the encoder. It checks the three pinned MiniLM file hashes and writes to ignored `dist/test-model`. The Knowledge Base suite runs local WASM inference and rejects non-loopback fetches. It starts PostgreSQL 17 on a disposable Docker network and exercises HTTP and stateless MCP using synthetic credentials. No personal vault, live studio or external account is needed.
 
+## Project notes
+
+Use the same authenticated connection for [Workspace](ontology-api.md#workspace-through-one-connection) and notes. For example, ask an assistant to save a buyer interview question for the studio project and find it before the interview.
+
+1. Call `get_today` with `{"workspace":"projects"}`. Identify the project by its stable ID. A project in two areas uses one ID. If two projects have the same label, confirm the intended one before saving.
+2. When the owner requests a capture, include a plain Markdown marker such as `[project:studio]` in the passage. Use the actual project ID and a fresh request ID. This example needs read and capture grants.
+
+   ```json
+   {
+     "requestId": "studio-note",
+     "expectedVersion": 0,
+     "reason": "Remember interview preparation",
+     "edits": [{
+       "op": "capture",
+       "captureId": "buyer-prep",
+       "expectedVersion": 0,
+       "title": "Buyer prep",
+       "text": "[project:studio] Ask the buyer about seasonal demand."
+     }]
+   }
+   ```
+
+3. Send that batch to `save_notes`. Check `get_note_change` with the returned receipt ID until publication is verified. Use the original request ID only for an exact retry. Workspace actions and note saves share the same request namespace.
+4. Call `search_notes` with `{"query":"seasonal demand","pattern":"\\[project:studio\\]","scope":"all"}`. The search combines semantic matches and marker hits. Verify the exact marker in the returned passage before associating it with a project. Use `get_note` with the result's ID and revision to cite the original Markdown.
+
+The marker is optional text. It can be edited and does not change memberships, enforce access or create a verified relationship. A note is visible according to its collection grants. Only include details appropriate for the entire collection. Changing a project's areas still requires the separate reviewer workflow. Revoking note access leaves permitted Workspace reads available.
+
+The combined test in `tests/knowledge.ts` covers this flow with one synthetic remote identity, an independently authorized local reviewer and a disposable vault. The stock studio image runs the API and MCP server without Git. Run the trusted publisher from a Git-equipped local checkout with the synthetic configuration below. The sample listener never starts it.
+
 ## Search and inspect
 
 | MCP tool | HTTP | Input |
