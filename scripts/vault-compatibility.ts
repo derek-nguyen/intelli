@@ -9,7 +9,7 @@ function checkRepository(repo: string) {
   // A partial clone can fetch missing objects even during read-only Git commands.
   const settings = git(repo, 'config', '--null', '--name-only', '--list').split('\0');
   if (
-    settings.some((key) => /^(extensions\.partialclone|remote\..*\.promisor)$/i.test(key)) ||
+    settings.some((key) => /^(extensions\.partialclone|remote\..*\.(?:promisor|partialclonefilter))$/i.test(key)) ||
     git(repo, 'rev-parse', '--show-prefix') ||
     git(repo, 'replace', '--list')
   )

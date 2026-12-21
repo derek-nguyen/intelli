@@ -151,8 +151,23 @@ try {
   git('update-index', '--add', '--cacheinfo', '160000', first, 'module');
   git('commit', '-qm', 'test: gitlink');
   run(work, git('rev-parse', 'HEAD'), unsafe);
+  // The local bare remote still has the missing object. Even a filter alone
+  // must fail before Git can hydrate the checkout from it.
+  const partial = /^Expected a complete local repository root without replacement refs\.\n$/;
+  const logo = git('rev-parse', first + ':assets/logo.svg');
+  const loose = join(work, '.git', 'objects', logo.slice(0, 2), logo.slice(2));
+  const hidden = join(root, 'missing-logo');
+  renameSync(loose, hidden);
+  git('config', 'remote.origin.partialCloneFilter', 'blob:none');
+  try {
+    run(work, first, partial);
+  } finally {
+    git('config', '--unset', 'remote.origin.partialCloneFilter');
+  }
+  assert.throws(() => git('cat-file', '-e', logo));
+  renameSync(hidden, loose);
   git('config', 'remote.origin.promisor', 'true');
-  run(work, first, /^Expected a complete local repository root without replacement refs\.\n$/);
+  run(work, first, partial);
   console.log('Vault compatibility checks passed.');
 } finally {
   vault.close();
