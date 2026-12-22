@@ -8,7 +8,7 @@ For delivery times, retries and operating costs, see the [private factory scorec
 
 1. As the repository owner, [create an issue](https://github.com/derek-nguyen/intelli/issues/new?template=factory.md). The repository is public. Use public facts and synthetic examples only. Write a Conventional Commit title such as `docs: clarify the local setup`.
 2. List up to 20 exact file paths, a bounded task and observable acceptance criteria. Reference the approved OpenSpec change for product behavior. The worker receives the title and issue body. It does not receive comments.
-3. Apply `factory:ready` **after** the final edit. Only owner-authored issues labeled by the owner qualify. Remove the label or close the issue to withdraw before publication. To retry after resolving a blocker, remove and reapply the label. Check for an existing branch or draft first.
+3. Apply `factory:ready` **after** the final edit. Only owner-authored issues labeled by the owner qualify. Remove the label or close the issue to withdraw before publication. For a manual retry, check for an existing branch or draft before removing and reapplying the label.
 
 ```md
 Files: README.md
@@ -24,9 +24,15 @@ The controller processes one task at a time, oldest issue first, on a fresh bran
 
 A verified patch opens a draft using the Intelli template. Full GitHub CI runs separately. A CI failure appears under Blocked. Approval never authorizes a merge, deployment, direct change to main or access to private records. Removing a label does not undo an existing push or PR. The dashboard tracks factory jobs only. Other PRs and manual Archon runs stay separate.
 
+## Correct a rejected patch
+
+A completed implementation with a `needs_changes` review gets one automatic correction on the same approved revision. The controller rechecks the approval, revision and completed steps. A fresh worktree receives the prior patch and review as evidence. Checks and an independent read-only review run again. Both attempts share the 45-minute limit and have separate ledger entries, branches and receipts.
+
+A second rejection, a blocked review, missing evidence, failed checks, a changed base or withdrawn approval stops the automatic path. Nothing starts from a historical rejection alone. Reapplying the owner label to the same brief can reuse its last rejected patch if the approved paths have not changed on main. That run is itself a correction. A changed brief or changed target files starts fresh.
+
 ## Operate the scheduler
 
-The host needs the registered Intelli project, trusted local workflow files, working Codex and GitHub CLI logins, and permission to push issue branches and manage issues and drafts. The CLI account must match the repository owner. A trusted operator installs a pinned copy of [the controller](../scripts/factory.ts) and both `.archon` files under `/usr/local/lib/intelli-factory`, preserving relative paths below `.archon`. The [service](../scripts/factory/intelli-factory.service) and [timer](../scripts/factory/intelli-factory.timer) belong in the system unit directory. Check the working directory and executable paths before enabling. A PR does not update the installed copy. Compare the installed workflow with the project before changing either.
+The host needs the registered Intelli project, trusted local workflow files, working Codex and GitHub CLI logins, and permission to push issue branches and manage issues and drafts. The CLI account must match the repository owner. A trusted operator installs a pinned copy of [the controller](../scripts/factory.ts) and both `.archon` files under `/usr/local/lib/intelli-factory`, preserving relative paths below `.archon`. The [service](../scripts/factory/intelli-factory.service) and [timer](../scripts/factory/intelli-factory.timer) belong in the system unit directory. Check the working directory and executable paths before enabling. A PR does not update the installed copy. Compare the installed workflow with the project before changing either. The service uses `archon workflow try --source` to load the installed definition and `--from` to pin the approved code revision independently. This is a real execution. Only `dry-run` simulates the steps.
 
 ```sh
 systemctl list-timers --all intelli-factory.timer
@@ -58,7 +64,7 @@ To implement, add `--input mode=implement` and replace the task with an approved
 
 1. The workflow checks its inputs, records the starting commit and installs locked dependencies with lifecycle scripts disabled.
 2. In implementation mode, one Codex worker edits the worktree. Archon saves an unstaged patch including new files. A missing patch fails the run.
-3. A fresh read-only Codex review runs in parallel with strict OpenSpec validation, TypeScript checking and the ontology suite.
+3. Strict OpenSpec validation, TypeScript checking and the ontology suite run before a fresh read-only Codex review. When present, the vault compatibility test runs with a writable temporary directory and read-only checkout. The reviewer can inspect the resulting check log.
 4. The result records the base commit, verdict and summary. A completed run can be **blocked** by missing evidence or **needs_changes** because of a defect. **Verified** applies only to the requested scope. The owner still decides whether to accept the patch.
 
 ## Inspect the evidence

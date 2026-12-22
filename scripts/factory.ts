@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const repo = 'derek-nguyen/intelli';
@@ -118,6 +118,7 @@ interface Job {
   phase: Phase;
   started: string;
   run?: string;
+  repairOf?: string;
   reason?: string;
   pr?: number;
   head?: string;
@@ -140,20 +141,53 @@ export function eligible(i: Brief, history: Job[]) {
     )
   );
 }
-function start(i: Brief) {
+// A fresh owner label may resume an unchanged brief on a newer base. An
+// automatic second attempt always uses the original approval and revision.
+export function canRepair(job: Job, i: Brief, run: Run, history: Job[]) {
+  return (
+    job.phase === 'running' &&
+    !job.repairOf &&
+    !job.head &&
+    !job.pr &&
+    job.key === approval(i) &&
+    history.filter((j) => j.key === job.key).length === 1 &&
+    run.completed_outcome === 'needs_changes' &&
+    matchesRun(job, i, run)
+  );
+}
+function previousReview(i: Brief, base: string) {
+  const last = jobs.filter((j) => j.issue === i.number).at(-1);
+  if (!last?.run || last.phase !== 'blocked' || last.reason !== 'Review found defects') return;
+  const run: Run = JSON.parse(command('archon', ['workflow', 'get', last.run, '--json']));
+  if (run.completed_outcome !== 'needs_changes' || !matchesRun(last, i, run)) return;
+  if (git('diff', '--name-only', last.base, base, '--', ...scope(i)!)) return;
+  return last.run;
+}
+function start(i: Brief, retry?: { job: Job; run: Run }) {
   const key = approval(i);
-  if (!key || !eligible(i, jobs)) throw Error('not eligible');
+  if (!key || !(retry ? canRepair(retry.job, i, retry.run, jobs) : eligible(i, jobs)))
+    throw Error('not eligible');
   git('fetch', 'origin', 'main');
   const base = git('rev-parse', 'origin/main');
-  const branch = 'codex/factory-' + i.number + '-' + key.slice(0, 10);
-  const job: Job = { issue: i.number, key, base, branch, phase: 'starting', started: now() };
+  if (retry) requireCheck(base === retry.job.base, 'Base changed');
+  const repairOf = retry ? retry.job.run : previousReview(i, base);
+  const attempt = key + (retry ? '-repair' : '');
+  const branch = 'codex/factory-' + i.number + '-' + key.slice(0, 10) + (retry ? '-repair' : '');
+  const job: Job = { issue: i.number, key, base, branch, repairOf, phase: 'starting', started: now() };
+  if (retry) {
+    retry.job.phase = 'blocked';
+    retry.job.reason = 'Review found defects';
+  }
   jobs.push(job);
   save();
   requireCheck(stillApproved(job), 'Approval or base changed');
   const task = i.title + '\n\n' + i.body;
   const output = command('archon', [
     'workflow',
-    'run',
+    // Pin the installed definition independently of the operator's working branch.
+    ...(process.env.INTELLI_FACTORY_DEFINITIONS
+      ? ['try', '--source', dirname(process.env.INTELLI_FACTORY_DEFINITIONS)]
+      : ['run']),
     '--project',
     'intelli',
     '--workflow',
@@ -166,10 +200,11 @@ function start(i: Brief) {
     'mode=implement',
     '--input',
     'task=' + task,
+    ...(repairOf ? ['--input', 'repair=' + repairOf] : []),
     '--no-queue',
     '--json',
   ]);
-  writeFileSync(join(home, key + '.json'), output, { mode: 0o600 });
+  writeFileSync(join(home, attempt + '.json'), output, { mode: 0o600 });
   const receipt = JSON.parse(output);
   const id = receipt.runId ?? receipt.run_id ?? receipt.id ?? receipt.run?.id;
   if (!/^[0-9a-f-]{36}$/.test(id)) throw Error('no run id');
@@ -186,17 +221,17 @@ type Run = {
   completed_outcome: string;
   working_path: string;
   checkout_baseline?: { commit: string };
-  metadata: { inputs: { task: string; mode: string } };
+  metadata: { inputs: { task: string; mode: string; repair?: string } };
   terminal_record?: { nodes: { node_id: string; state: string }[] };
 };
-export function verified(job: Job, i: Brief, run: Run) {
+function matchesRun(job: Job, i: Brief, run: Run) {
   return (
-    job.key === approval(i) &&
     job.issue === i.number &&
+    !!job.run &&
     run.id === job.run &&
     run.workflow_name === 'intelli' &&
     run.status === 'completed' &&
-    run.completed_outcome === 'verified' &&
+    (run.metadata.inputs.repair || undefined) === job.repairOf &&
     run.checkout_baseline?.commit === job.base &&
     run.metadata.inputs.mode === 'implement' &&
     run.metadata.inputs.task === i.title + '\n\n' + i.body &&
@@ -204,6 +239,9 @@ export function verified(job: Job, i: Brief, run: Run) {
       run.terminal_record?.nodes.some((n) => n.node_id === name && n.state === 'completed'),
     )
   );
+}
+export function verified(job: Job, i: Brief, run: Run) {
+  return job.key === approval(i) && run.completed_outcome === 'verified' && matchesRun(job, i, run);
 }
 function requireCheck(ok: unknown, message: string): asserts ok {
   if (!ok) throw Error(message);
@@ -437,10 +475,12 @@ async function tick() {
   }
   while (job.phase === 'running') {
     const items = issues();
-    const approved = items.find((i) => i.number === job.issue && approval(i) === job.key);
+    const { issue, key } = job;
+    const approved = items.find((i) => i.number === issue && approval(i) === key);
     const run: Run = JSON.parse(command('archon', ['workflow', 'get', job.run!, '--json']));
     const active = ['running', 'queued', 'pending', 'paused', 'waiting'].includes(run.status);
-    if (!approved || (active && Date.now() - Date.parse(job.started) > 45 * 60000)) {
+    const first = jobs.find((attempt) => attempt.key === key)!;
+    if (!approved || Date.now() - Date.parse(first.started) > 45 * 60000) {
       if (active) command('archon', ['workflow', 'cancel', '--run', job.run!]);
       if (!approved) job.phase = 'withdrawn';
       else block(job, 'Time limit reached');
@@ -452,11 +492,25 @@ async function tick() {
         : nodes.includes('checks')
           ? 'Checks'
           : nodes.includes('work')
-            ? 'Implementation'
+            ? job.repairOf
+              ? 'Correcting review findings'
+              : 'Implementation'
             : 'Preparing';
       heartbeat(items, phase);
       await delay(30000);
       continue;
+    } else if (canRepair(job, approved, run, jobs)) {
+      try {
+        requireCheck(stillApproved(job), 'Approval or base changed');
+        job = start(approved, { job, run });
+      } catch (error) {
+        block(
+          jobs.find((j) => j.phase === 'starting') ?? job,
+          'Correction stopped. Inspect approval, base and evidence',
+        );
+        heartbeat(issues());
+        throw error;
+      }
     } else if (!verified(job, approved, run)) {
       block(
         job,
