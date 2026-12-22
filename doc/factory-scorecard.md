@@ -6,7 +6,7 @@ Use the [queue dashboard](https://github.com/derek-nguyen/intelli/issues/15) for
 node scripts/factory-scorecard.ts
 ```
 
-The queue already records attempts. This command reads that ledger, Archon run records and GitHub issue, PR and check history. It refreshes `scorecard.md` and `scorecard.json` under `~/.local/state/intelli-factory/`. It adds empty entries for new issues to `costs.json`. All three files are private. Keep them out of GitHub. Refresh while source evidence is retained and save a copy for each comparison. No additional scheduled job is installed.
+The queue already records attempts. This command reads the attempt times and verdicts in that ledger plus GitHub issue, PR and check history. It refreshes `scorecard.md` and `scorecard.json` under `~/.local/state/intelli-factory/`. It adds empty entries for new issues to `costs.json`. All three files are private. Keep them out of GitHub. Refresh while source evidence is retained and save a copy for each comparison. No additional scheduled job is installed.
 
 ## What to record
 
@@ -24,7 +24,7 @@ Use cumulative totals covering the same period as the ledger. Leave unknowns as 
 
 ## What counts
 
-An accepted issue has a verified Archon run, a merged PR and successful Check Intelli CI on its final head by merge time. Each issue counts once. Changed heads indicate potential rework. They do not prove a defect. Check the PR manually when an edit changes scope. The scorecard uses the latest owner approval label before each attempt and the first CI attempt on the initial draft commit. The CI timestamp is GitHub's run update time. The setup pilot is excluded from routine latency.
+An accepted issue has a verified factory run, a merged PR and successful Check Intelli CI on its final head by merge time. Each issue counts once. Changed heads indicate potential rework. They do not prove a defect. Check the PR manually when an edit changes scope. The scorecard uses the latest owner approval label before each attempt and the first CI attempt on the initial draft commit. The CI timestamp is GitHub's run update time. The setup pilot is excluded from routine latency.
 
 Operating cost per accepted issue equals total platform spend plus the value of hands-on and maintenance time, divided by accepted issues. Count time spent on failures too. Estimated net human minutes saved equals the manual baseline for accepted issues less all hands-on and maintenance minutes. Subtract setup minutes separately when assessing payback. Missing costs, missing labor or no accepted work leave the relevant metric unreported.
 

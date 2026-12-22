@@ -1,7 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { checkPatch } from './factory/checks.ts';
+import { Canvas, hash as digest, type Run } from './factory/canvas.ts';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const repo = 'derek-nguyen/intelli';
@@ -12,7 +14,7 @@ const root = process.env.INTELLI_FACTORY_ROOT || process.cwd();
 const home = process.env.INTELLI_FACTORY_STATE || join(process.env.HOME!, '.local/state/intelli-factory');
 const stateFile = join(home, 'jobs.json');
 const now = () => new Date().toISOString();
-const digest = (value: string) => createHash('sha256').update(value).digest('hex');
+const limit = 45 * 60000;
 const read = (path: string) => readFileSync(path, 'utf8');
 const command = (cmd: string, args: string[], input?: string, cwd = root) =>
   execFileSync(cmd, args, {
@@ -119,10 +121,15 @@ interface Job {
   started: string;
   run?: string;
   repairOf?: string;
+  briefHash?: string;
+  began?: string;
+  ended?: string;
+  verified?: boolean;
   reason?: string;
   pr?: number;
   head?: string;
   merged?: string;
+  closed?: boolean;
 }
 const jobs: Job[] = import.meta.main && existsSync(stateFile) ? JSON.parse(read(stateFile)) : [];
 function save() {
@@ -151,29 +158,45 @@ export function canRepair(job: Job, i: Brief, run: Run, history: Job[]) {
     !job.pr &&
     job.key === approval(i) &&
     history.filter((j) => j.key === job.key).length === 1 &&
-    run.completed_outcome === 'needs_changes' &&
+    run.evidence?.verdict === 'needs_changes' &&
     matchesRun(job, i, run)
   );
 }
 function previousReview(i: Brief, base: string) {
   const last = jobs.filter((j) => j.issue === i.number).at(-1);
-  if (!last?.run || last.phase !== 'blocked' || last.reason !== 'Review found defects') return;
-  const run: Run = JSON.parse(command('archon', ['workflow', 'get', last.run, '--json']));
-  if (run.completed_outcome !== 'needs_changes' || !matchesRun(last, i, run)) return;
+  if (
+    !last?.run ||
+    last.phase !== 'blocked' ||
+    last.reason !== 'Review found defects' ||
+    last.briefHash !== digest(i.title + '\n\n' + i.body)
+  )
+    return;
+  const run: Run = JSON.parse(read(join(home, last.run + '.json')));
+  if (run.evidence?.verdict !== 'needs_changes' || !matchesRun(last, i, run)) return;
   if (git('diff', '--name-only', last.base, base, '--', ...scope(i)!)) return;
-  return last.run;
+  return run;
 }
-function start(i: Brief, retry?: { job: Job; run: Run }) {
+
+async function start(canvas: Canvas, i: Brief, retry?: { job: Job; run: Run }) {
   const key = approval(i);
   if (!key || !(retry ? canRepair(retry.job, i, retry.run, jobs) : eligible(i, jobs)))
     throw Error('not eligible');
   git('fetch', 'origin', 'main');
   const base = git('rev-parse', 'origin/main');
   if (retry) requireCheck(base === retry.job.base, 'Base changed');
-  const repairOf = retry ? retry.job.run : previousReview(i, base);
-  const attempt = key + (retry ? '-repair' : '');
+  const prior = retry?.run ?? previousReview(i, base);
   const branch = 'codex/factory-' + i.number + '-' + key.slice(0, 10) + (retry ? '-repair' : '');
-  const job: Job = { issue: i.number, key, base, branch, repairOf, phase: 'starting', started: now() };
+  const brief = i.title + '\n\n' + i.body;
+  const job: Job = {
+    issue: i.number,
+    key,
+    base,
+    branch,
+    repairOf: prior?.id,
+    briefHash: digest(brief),
+    phase: 'starting',
+    started: now(),
+  };
   if (retry) {
     retry.job.phase = 'blocked';
     retry.job.reason = 'Review found defects';
@@ -181,67 +204,49 @@ function start(i: Brief, retry?: { job: Job; run: Run }) {
   jobs.push(job);
   save();
   requireCheck(stillApproved(job), 'Approval or base changed');
-  const task = i.title + '\n\n' + i.body;
-  const output = command('archon', [
-    'workflow',
-    // Pin the installed definition independently of the operator's working branch.
-    ...(process.env.INTELLI_FACTORY_DEFINITIONS
-      ? ['try', '--source', dirname(process.env.INTELLI_FACTORY_DEFINITIONS)]
-      : ['run']),
-    '--project',
-    'intelli',
-    '--workflow',
-    'intelli',
-    '--from',
-    base,
-    '--branch',
-    branch,
-    '--input',
-    'mode=implement',
-    '--input',
-    'task=' + task,
-    ...(repairOf ? ['--input', 'repair=' + repairOf] : []),
-    '--no-queue',
-    '--json',
-  ]);
-  writeFileSync(join(home, attempt + '.json'), output, { mode: 0o600 });
-  const receipt = JSON.parse(output);
-  const id = receipt.runId ?? receipt.run_id ?? receipt.id ?? receipt.run?.id;
-  if (!/^[0-9a-f-]{36}$/.test(id)) throw Error('no run id');
-  job.run = id;
+  job.run = await canvas.dispatch(
+    {
+      issue: job.issue,
+      base,
+      key,
+      brief,
+      files: scope(i),
+      expires: deadline(job) / 1000,
+    },
+    prior,
+  );
   job.phase = 'running';
   save();
   return job;
 }
 
-type Run = {
-  id: string;
-  workflow_name: string;
-  status: string;
-  completed_outcome: string;
-  working_path: string;
-  checkout_baseline?: { commit: string };
-  metadata: { inputs: { task: string; mode: string; repair?: string } };
-  terminal_record?: { nodes: { node_id: string; state: string }[] };
-};
 function matchesRun(job: Job, i: Brief, run: Run) {
+  const e = run.evidence;
   return (
-    job.issue === i.number &&
+    !!e &&
+    !!run.patch &&
     !!job.run &&
     run.id === job.run &&
-    run.workflow_name === 'intelli' &&
-    run.status === 'completed' &&
-    (run.metadata.inputs.repair || undefined) === job.repairOf &&
-    run.checkout_baseline?.commit === job.base &&
-    run.metadata.inputs.mode === 'implement' &&
-    run.metadata.inputs.task === i.title + '\n\n' + i.body &&
-    ['prepare', 'work', 'checks', 'review', 'handoff'].every((name) =>
-      run.terminal_record?.nodes.some((n) => n.node_id === name && n.state === 'completed'),
-    )
+    run.status === 'COMPLETED' &&
+    run.checked === e.digest &&
+    !!run.completed_at &&
+    !!run.started_at &&
+    e.probe === false &&
+    e.run === job.run &&
+    e.issue === i.number &&
+    job.issue === i.number &&
+    e.key === job.key &&
+    e.base === job.base &&
+    job.briefHash === digest(i.title + '\n\n' + i.body) &&
+    e.repairOf === (job.repairOf ?? null) &&
+    e.review.trim().length > 0 &&
+    e.digest === digest(run.patch) &&
+    JSON.stringify(e.checks) === JSON.stringify(['scope', 'patch', 'independent-review'])
   );
 }
+
 export function verified(job: Job, i: Brief, run: Run) {
-  return job.key === approval(i) && run.completed_outcome === 'verified' && matchesRun(job, i, run);
+  return job.key === approval(i) && run.evidence?.verdict === 'verified' && matchesRun(job, i, run);
 }
 function requireCheck(ok: unknown, message: string): asserts ok {
   if (!ok) throw Error(message);
@@ -261,8 +266,12 @@ export function checkPaths(raw: string, files: string[]) {
   }
   return paths;
 }
+function deadline(job: Job) {
+  return Date.parse(jobs.find((j) => j.key === job.key)!.started) + limit;
+}
 function stillApproved(job: Job) {
   return (
+    Date.now() < deadline(job) &&
     issues().some((i) => i.number === job.issue && approval(i) === job.key) &&
     api('git/ref/heads/main').object.sha === job.base
   );
@@ -274,7 +283,7 @@ function description(job: Job, paths: string[]) {
     'Updated ' + paths.map((p) => '`' + p + '`').join(', ') + '. See the file diff for the proposed change.',
     'On base `' +
       job.base.slice(0, 10) +
-      '`, the proposed patch passed strict OpenSpec validation, TypeScript, ontology tests and the scoped review. The published commit is `' +
+      '`, the proposed patch passed strict OpenSpec validation, TypeScript, ontology tests, vault compatibility and independent OpenHands review. The published commit is `' +
       job.head?.slice(0, 10) +
       '`. Check GitHub CI for the full suite.',
     'Draft only. Review the diff, acceptance criteria and CI before merging. No deployment was performed.',
@@ -283,41 +292,40 @@ function description(job: Job, paths: string[]) {
   requireCheck(!paragraphs.length && body.includes('Closes #' + job.issue), 'Template changed');
   return body;
 }
+// Apply the tested patch to a private index without touching the owner's checkout.
+export function prepareCommit(repoRoot: string, base: string, title: string, files: string[], patch: string) {
+  const scratch = mkdtempSync(join(tmpdir(), 'index-'));
+  try {
+    const index = (args: string[], input?: string) =>
+      execFileSync('git', args, {
+        cwd: repoRoot,
+        env: { ...process.env, GIT_INDEX_FILE: join(scratch, 'index') },
+        timeout: 30000,
+        encoding: 'utf8',
+        stdio: ['pipe', 'pipe', 'pipe'],
+        input,
+      });
+    index(['read-tree', base]);
+    index(['apply', '--cached', '--whitespace=error', '-'], patch);
+    index(['diff', '--cached', '--check', base]);
+    const paths = checkPaths(index(['diff', '--cached', '--raw', '-z', '--no-renames', base]), files);
+    const tree = index(['write-tree']).trim();
+    const head = index(['commit-tree', tree, '-p', base, '-m', title]).trim();
+    requireCheck(
+      index(['rev-parse', head + '^{tree}']).trim() === tree &&
+        index(['rev-parse', head + '^']).trim() === base,
+      'Commit changed',
+    );
+    return { head, paths };
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
 function publish(job: Job, i: Brief, run: Run) {
   requireCheck(verified(job, i, run), 'Unverified run');
-  const files = scope(i)!;
-  const cwd = run.working_path;
-  const work = (...args: string[]) => command('git', args, undefined, cwd);
-  requireCheck(
-    work('branch', '--show-current') === job.branch && work('rev-parse', 'HEAD') === job.base,
-    'Unexpected checkout',
-  );
-  const artifact = (name: string) => command('archon', ['workflow', 'artifacts', run.id, name]);
-  requireCheck(
-    artifact('base') === job.base && artifact('review.md') && artifact('checks.log'),
-    'Missing evidence',
-  );
-  // Preserve the final newline and trailing whitespace of the exact reviewed patch.
-  const patch = execFileSync('archon', ['workflow', 'artifacts', run.id, 'changes.patch'], {
-    cwd: root,
-    encoding: 'utf8',
-    maxBuffer: 1024 * 1024,
-    timeout: 30000,
-  });
-  work('diff', '--cached', '--quiet');
-  command('git', ['apply', '--cached', '--whitespace=error', '-'], patch, cwd);
-  work('diff', '--cached', '--check');
-  work('diff', '--quiet');
-  requireCheck(!work('ls-files', '-z', '--others', '--exclude-standard'), 'Extra files');
-  const paths = checkPaths(work('diff', '--cached', '--raw', '-z', '--no-renames'), files);
-  const tree = work('write-tree');
-  requireCheck(stillApproved(job), 'Approval or base changed');
-  work('commit', '-m', i.title);
-  job.head = work('rev-parse', 'HEAD');
-  requireCheck(
-    work('rev-parse', 'HEAD^{tree}') === tree && work('rev-parse', 'HEAD^') === job.base,
-    'Commit changed',
-  );
+  const { head, paths } = prepareCommit(root, job.base, i.title, scope(i)!, run.patch!);
+  job.head = head;
   const body = description(job, paths);
   save();
   requireCheck(stillApproved(job), 'Approval or base changed');
@@ -339,6 +347,9 @@ function block(job: Job, reason: string) {
   save();
 }
 function reconcile() {
+  for (const job of jobs.filter((j) => j.phase === 'blocked' && !j.closed)) {
+    if (api('issues/' + job.issue).state === 'closed') job.closed = true;
+  }
   for (const job of jobs.filter((j) => j.phase === 'review')) {
     const pr = api('pulls/' + job.pr);
     if (pr.merged_at) {
@@ -364,6 +375,7 @@ const marker = '<!-- intelli-factory-dashboard -->';
 export function dashboard(queue: Brief[], history: Job[], time: Date, step: string) {
   const visible = history.filter(
     (j) =>
+      !j.closed &&
       j.phase !== 'withdrawn' &&
       !history.some((other) => other.issue === j.issue && other.started > j.started),
   );
@@ -420,7 +432,7 @@ export function dashboard(queue: Brief[], history: Job[], time: Date, step: stri
       history.filter((j) => j.phase === 'blocked' && Date.parse(j.started) >= time.valueOf() - 7 * 86400000)
         .length +
       ' blocked runs',
-    'The repository owner can [queue an issue](https://github.com/derek-nguyen/intelli/issues/new?template=factory.md) with a Conventional Commit title, a `Files: README.md` line and `## Task` and `## Acceptance` sections. Apply `factory:ready` after editing. Separate exact file paths with commas. Only include public information.',
+    'OpenHands handles implementation and independent review. The repository owner can [queue an issue](https://github.com/derek-nguyen/intelli/issues/new?template=factory.md) with a Conventional Commit title, a `Files: README.md` line and `## Task` and `## Acceptance` sections. Apply `factory:ready` after editing. Separate exact file paths with commas. Only include public information.',
     'Remove the label to withdraw approval. Reapply it to retry a blocked task. A verified run opens a draft PR. Merging and deployment remain manual.',
   ].join('\n\n');
 }
@@ -447,13 +459,8 @@ async function tick() {
     git('remote', 'get-url', 'origin') === 'https://github.com/' + repo + '.git',
     'Unexpected repository',
   );
-  if (process.env.INTELLI_FACTORY_DEFINITIONS) {
-    for (const f of ['config.yaml', 'workflows/intelli.yaml'])
-      requireCheck(
-        read(join(root, '.archon', f)) === read(join(process.env.INTELLI_FACTORY_DEFINITIONS, f)),
-        'Workflow changed. Inspect before restarting',
-      );
-  }
+  const canvas = new Canvas();
+  await canvas.ready();
   requireCheck(command('gh', ['api', 'user', '--jq', '.login']) === owner, 'Unexpected GitHub account');
   const queue = issues();
   for (const job of jobs.filter((j) => j.phase === 'starting'))
@@ -465,7 +472,7 @@ async function tick() {
     const next = queue.find((i) => eligible(i, jobs));
     if (!next) return;
     try {
-      job = start(next);
+      job = await start(canvas, next);
     } catch (error) {
       const failed = jobs.find((j) => j.phase === 'starting');
       if (failed) block(failed, 'Start interrupted. Inspect before retry');
@@ -477,32 +484,50 @@ async function tick() {
     const items = issues();
     const { issue, key } = job;
     const approved = items.find((i) => i.number === issue && approval(i) === key);
-    const run: Run = JSON.parse(command('archon', ['workflow', 'get', job.run!, '--json']));
-    const active = ['running', 'queued', 'pending', 'paused', 'waiting'].includes(run.status);
-    const first = jobs.find((attempt) => attempt.key === key)!;
-    if (!approved || Date.now() - Date.parse(first.started) > 45 * 60000) {
-      if (active) command('archon', ['workflow', 'cancel', '--run', job.run!]);
+    const run = await canvas.read(job.run!);
+    job.began = run.started_at ?? undefined;
+    const active = ['RUNNING', 'PENDING', 'QUEUED'].includes(run.status);
+    if (!approved || Date.now() >= deadline(job) || api('git/ref/heads/main').object.sha !== job.base) {
+      if (active) await canvas.cancel(job.run!);
       if (!approved) job.phase = 'withdrawn';
-      else block(job, 'Time limit reached');
-    } else if (active) {
-      const runs = JSON.parse(command('archon', ['workflow', 'runs', '--limit', '20', '--json'])).runs;
-      const nodes = runs.find((r: Run) => r.id === job!.run)?.active_nodes ?? [];
-      const phase = nodes.includes('review')
-        ? 'Independent review'
-        : nodes.includes('checks')
-          ? 'Checks'
-          : nodes.includes('work')
-            ? job.repairOf
-              ? 'Correcting review findings'
-              : 'Implementation'
-            : 'Preparing';
+      else block(job, Date.now() >= deadline(job) ? 'Time limit reached' : 'Base changed');
+      save();
+      heartbeat(items);
+      return;
+    }
+    if (active) {
+      const phase = await canvas.phase(job.run!);
       heartbeat(items, phase);
       await delay(30000);
       continue;
-    } else if (canRepair(job, approved, run, jobs)) {
+    }
+    if (
+      run.patch &&
+      run.evidence &&
+      run.evidence.probe === false &&
+      run.evidence.base === job.base &&
+      run.evidence.key === job.key &&
+      run.evidence.issue === issue &&
+      run.evidence.verdict !== 'blocked'
+    ) {
+      heartbeat(items, 'Checks');
+      try {
+        checkPatch(root, job.base, run.patch);
+        run.checked = digest(run.patch);
+      } catch {
+        block(job, 'Repository checks failed');
+        heartbeat(items);
+        return;
+      }
+    }
+    writeFileSync(join(home, run.id + '.json'), JSON.stringify(run), { mode: 0o600 });
+    job.ended = now();
+    job.verified = verified(job, approved, run);
+    save();
+    if (canRepair(job, approved, run, jobs)) {
       try {
         requireCheck(stillApproved(job), 'Approval or base changed');
-        job = start(approved, { job, run });
+        job = await start(canvas, approved, { job, run });
       } catch (error) {
         block(
           jobs.find((j) => j.phase === 'starting') ?? job,
@@ -514,9 +539,9 @@ async function tick() {
     } else if (!verified(job, approved, run)) {
       block(
         job,
-        run.completed_outcome === 'needs_changes'
+        matchesRun(job, approved, run) && run.evidence?.verdict === 'needs_changes'
           ? 'Review found defects'
-          : run.status === 'completed'
+          : run.status === 'COMPLETED'
             ? 'Review blocked or evidence missing'
             : 'Worker failed or cancelled',
       );
