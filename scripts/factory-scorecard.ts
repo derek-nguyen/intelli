@@ -13,6 +13,9 @@ const ledger = z.array(
     started: date,
     phase: z.string(),
     run: z.string().uuid().optional(),
+    began: date.optional(),
+    ended: date.optional(),
+    verified: z.boolean().optional(),
     head: z
       .string()
       .regex(/^[a-f0-9]{40}$/)
@@ -95,13 +98,6 @@ function collect(job: Job): Attempt {
     .filter((s) => Date.parse(s) <= Date.parse(job.started))
     .sort()
     .at(-1);
-  if (job.run) {
-    const detail = JSON.parse(run('archon', 'workflow', 'get', job.run, '--json'));
-    result.began = detail.started_at;
-    result.ended = detail.completed_at ?? undefined;
-    if (result.ended)
-      result.verified = detail.status === 'completed' && detail.completed_outcome === 'verified';
-  }
   if (job.pr && job.head) {
     const pr = JSON.parse(gh('pulls/' + job.pr, '{created_at,merged_at,head:.head.sha}'));
     result.opened = pr.created_at;
@@ -198,7 +194,7 @@ export function report(rows: Attempt[], inputs: Costs, since?: string) {
             rows.filter((r) => r.phase === 'blocked').length + ' / ' + (rows.length - ids.length),
           ],
           [
-            'First attempt verified by Archon',
+            'First attempt verified',
             ratio(first.filter((r) => r.verified).length, first.filter((r) => r.verified != null).length),
           ],
           [

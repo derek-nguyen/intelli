@@ -54,7 +54,7 @@ test('unfinished work counts toward total effort and unknown costs are never tre
 });
 test('empty ledger has no estimated savings or success rate', () => {
   const result = report([], costs);
-  assert.match(result, /First attempt verified by Archon \| —/);
+  assert.match(result, /First attempt verified \| —/);
   assert.match(result, /before setup \| —/);
   assert.doesNotMatch(result, /NaN|Infinity/);
 });

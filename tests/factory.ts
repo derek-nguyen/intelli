@@ -1,6 +1,12 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { hash } from '../scripts/factory/canvas.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  prepareCommit,
   eligible,
   canRepair,
   approval,
@@ -38,21 +44,29 @@ const job = {
   branch: 'test',
   base: 'base',
   run: 'test',
+  briefHash: hash(issue.title + '\n\n' + issue.body),
+};
+const evidence = {
+  issue: 42,
+  run: job.run,
+  key: job.key,
+  base: job.base,
+  repairOf: null,
+  probe: false,
+  checks: ['scope', 'patch', 'independent-review'],
+  verdict: 'verified' as const,
+  review: 'No issues found',
+  digest: hash('patch'),
+  chunks: 1,
 };
 const run = {
-  id: 'test',
-  workflow_name: 'intelli',
-  status: 'completed',
-  completed_outcome: 'verified',
-  working_path: '/test',
-  checkout_baseline: { commit: 'base' },
-  metadata: { inputs: { mode: 'implement', task: issue.title + '\n\n' + issue.body } },
-  terminal_record: {
-    nodes: ['prepare', 'work', 'checks', 'review', 'handoff'].map((node_id) => ({
-      node_id,
-      state: 'completed',
-    })),
-  },
+  id: job.run,
+  status: 'COMPLETED',
+  started_at: start,
+  completed_at: start,
+  evidence,
+  patch: 'patch',
+  checked: evidence.digest,
 };
 test('only the owner can approve an unchanged open issue and one label event identifies one approval', () => {
   assert.ok(approval(issue));
@@ -97,19 +111,31 @@ test('restrict publication to explicitly approved regular text files', () => {
     assert.throws(() => checkPaths(raw, ['README.md']));
   }
 });
-test('completed runs require the exact scope and base, a verified outcome and all five steps', () => {
+test('the submitted patch, independent review, checked digest and approval must agree', () => {
   assert.equal(verified(job, issue, run), true);
   for (const change of [
-    { completed_outcome: 'blocked' },
-    { completed_outcome: 'needs_changes' },
-    { status: 'running' },
-    { id: 'other' },
-    { terminal_record: { nodes: [] } },
-    { checkout_baseline: { commit: 'elsewhere' } },
-  ]) {
+    { patch: 'changed' },
+    { checked: undefined },
+    { evidence: undefined },
+    { status: 'RUNNING' },
+    { completed_at: null },
+    { id: 'another' },
+  ])
     assert.ok(!verified(job, issue, { ...run, ...change }));
-  }
-  assert.ok(!verified(job, { ...issue, title: 'docs: changed title' }, run));
+  for (const change of [
+    { verdict: 'blocked' as const },
+    { verdict: 'needs_changes' as const },
+    { key: 'changed' },
+    { issue: 43 },
+    { base: 'other' },
+    { checks: [] },
+    { digest: 'not reviewed' },
+    { probe: true },
+    { run: 'another' },
+    { review: '  ' },
+  ])
+    assert.ok(!verified(job, issue, { ...run, evidence: { ...evidence, ...change } }));
+  assert.ok(!verified(job, { ...issue, title: 'docs: edited' }, run));
 });
 test('the dashboard reports the queue once and never prints issue text or private worker output', () => {
   const time = new Date(start);
@@ -121,6 +147,7 @@ test('the dashboard reports the queue once and never prints issue text or privat
   assert.doesNotMatch(body, /Add links|improve navigation/);
   assert.match(dashboard([issue], [], time, ''), /Approved backlog \| #42/);
   assert.match(dashboard([], [{ ...job, phase: 'blocked' }], time, ''), /Blocked \| #42/);
+  assert.match(dashboard([], [{ ...job, phase: 'blocked', closed: true }], time, ''), /Blocked \| —/);
   assert.match(dashboard([], [{ ...job, phase: 'merged', merged: start, pr: 44 }], time, ''), /1 merged/);
 });
 
@@ -140,22 +167,56 @@ test('duplicate scans do not replay a run or open a second draft', () => {
 });
 
 test('a complete defect review allows one correction under the same approval', () => {
-  const rejected = { ...run, completed_outcome: 'needs_changes' };
+  const rejected = { ...run, evidence: { ...evidence, verdict: 'needs_changes' as const } };
   assert.ok(canRepair(job, issue, rejected, [job]));
   for (const change of [
-    { completed_outcome: 'blocked' }, { completed_outcome: 'verified' },
-    { status: 'failed' }, { terminal_record: { nodes: [] } },
-    { checkout_baseline: { commit: 'changed' } }, { id: 'another' },
-    { metadata: { inputs: { ...run.metadata.inputs, task: 'different' } } },
-  ]) assert.ok(!canRepair(job, issue, { ...rejected, ...change }, [job]));
+    { status: 'FAILED' },
+    { id: 'another' },
+    { checked: undefined },
+    { patch: 'wrong patch' },
+    { evidence },
+  ])
+    assert.ok(!canRepair(job, issue, { ...rejected, ...change }, [job]));
   assert.ok(!canRepair(job, { ...issue, state: 'CLOSED' }, rejected, [job]));
   assert.ok(!canRepair(job, { ...issue, body: issue.body + ' edit' }, rejected, [job]));
   assert.ok(!canRepair({ ...job, pr: 1 }, issue, rejected, [job]));
   const repair = { ...job, run: 'second', repairOf: job.run };
   assert.ok(!canRepair(job, issue, rejected, [job, repair]));
-  const corrected = { ...run, id: 'second',
-    metadata: { inputs: { ...run.metadata.inputs, repair: job.run } } };
-  assert.ok(!canRepair(repair, issue, { ...corrected, completed_outcome: 'needs_changes' }, [repair]));
+  const fixed = { ...run, id: 'second', evidence: { ...evidence, run: 'second', repairOf: job.run } };
+  assert.ok(
+    !canRepair(repair, issue, { ...fixed, evidence: { ...fixed.evidence, verdict: 'needs_changes' } }, [
+      repair,
+    ]),
+  );
   assert.ok(!verified(repair, issue, { ...run, id: 'second' }));
-  assert.ok(verified(repair, issue, corrected));
+  assert.ok(verified(repair, issue, fixed));
+});
+
+test('private index publishes only the approved patch, leaving staged and unstaged work alone', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'factory-index-'));
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim();
+  try {
+    git('init', '--quiet');
+    git('config', 'user.name', 'Local Test');
+    git('config', 'user.email', 'test@example.invalid');
+    git('config', 'commit.gpgsign', 'false');
+    writeFileSync(join(dir, 'README.md'), 'before\n');
+    git('add', 'README.md');
+    git('commit', '--quiet', '-m', 'docs: base');
+    const base = git('rev-parse', 'HEAD');
+    writeFileSync(join(dir, 'README.md'), 'staged\n');
+    git('add', 'README.md');
+    writeFileSync(join(dir, 'README.md'), 'unstaged\n');
+    const patch =
+      'diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-before\n+approved\n';
+    assert.throws(() => prepareCommit(dir, base, 'docs: test', ['other.md'], patch), /Unexpected path/);
+    const { head } = prepareCommit(dir, base, 'docs: test', ['README.md'], patch);
+    assert.equal(git('show', head + ':README.md'), 'approved');
+    assert.equal(git('rev-parse', head + '^'), base);
+    assert.equal(git('rev-parse', 'HEAD'), base);
+    assert.equal(git('show', ':README.md'), 'staged');
+    assert.equal(readFileSync(join(dir, 'README.md'), 'utf8'), 'unstaged\n');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
