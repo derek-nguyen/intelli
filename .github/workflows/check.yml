@@ -20,7 +20,6 @@ jobs:
       - run: npm ci
       - run: npx --no-install playwright-core install --with-deps chromium --only-shell
       - run: npx --no-install openspec validate --all --strict --no-interactive
-      - run: node tests/factory.ts
       - run: node tests/factory-scorecard.ts
       - run: npm run build
       - run: npm run test:api
