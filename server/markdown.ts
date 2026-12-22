@@ -26,6 +26,7 @@ export interface Document {
   raw: string;
   title: string;
   aliases: string[];
+  noteType?: string;
   captureId?: string;
   captureFingerprint?: string;
   source?: string;
@@ -33,6 +34,7 @@ export interface Document {
   scope: 'compiled' | 'sources' | 'inbox';
   passages: Passage[];
   links: Link[];
+  wikiStarts?: number[];
   anchors: string[];
   conflicting: boolean;
   bodyStart: number;
@@ -62,6 +64,7 @@ export function markdown(path: string, raw: string): Document {
   const body = raw.slice(bodyStart);
   const passages: Passage[] = [],
     links: Link[] = [],
+    wikiStarts: number[] = [],
     anchors: string[] = [];
   let heading = title;
   function link(value: string, embed: boolean, start: number, alias?: string) {
@@ -88,8 +91,10 @@ export function markdown(path: string, raw: string): Document {
       link(node.url, node.type === 'image', start);
     } else if (node.type === 'text') {
       const text = body.slice(start, end);
-      for (const match of text.matchAll(/(!?)\[\[([^\]\n|]+)(?:\|([^\]\n]*))?\]\]/g))
+      for (const match of text.matchAll(/(!?)\[\[([^\]\n|]+)(?:\|([^\]\n]*))?\]\]/g)) {
+        wikiStarts.push(bodyStart + start + match.index);
         link(match[2], !!match[1], start + match.index, match[3]);
+      }
       for (const m of text.matchAll(/(?:^|\s)(\^[\w-]+)\s*$/gm)) anchors.push(m[1]);
     } else if ('children' in node) node.children.forEach(visit);
   }
@@ -128,9 +133,11 @@ export function markdown(path: string, raw: string): Document {
     aliases,
     bodyStart,
     links,
+    wikiStarts,
     passages,
     anchors,
     scope: path.startsWith('sources/') ? 'sources' : path.startsWith('inbox/') ? 'inbox' : 'compiled',
+    noteType: property(props.type),
     captureId: property(props['Capture ID']),
     captureFingerprint: property(props['Capture fingerprint']),
     source: property(props.source) ?? property(props.URL),
@@ -139,17 +146,53 @@ export function markdown(path: string, raw: string): Document {
   };
 }
 
-// Resolve only inside the current collection. A bare basename must be unique.
+// A promotion can retain the inbox evidence alongside a separately authored source.
+// Keep the original as the idempotency target, regardless of Git or database order.
+export function captureRecords<T extends Pick<Note, 'path' | 'document'>>(notes: T[]) {
+  const records = new Map<string, { original: T; source?: T }>();
+  for (const note of notes) {
+    const { captureId } = note.document;
+    if (!captureId) continue;
+    const prior = records.get(captureId);
+    if (!prior) {
+      records.set(captureId, { original: note });
+      continue;
+    }
+    const [original, source] =
+      note.document.scope === 'inbox' ? [note, prior.original] : [prior.original, note];
+    // Revisions indexed before provenance support still contain the exact YAML.
+    const type = (n: T) => n.document.noteType ?? markdown(n.path, n.document.raw).noteType;
+    if (
+      prior.source ||
+      original.document.scope !== 'inbox' ||
+      type(original) !== 'capture' ||
+      source.document.scope !== 'sources' ||
+      type(source) !== 'source' ||
+      !original.document.captureFingerprint ||
+      original.document.captureFingerprint !== source.document.captureFingerprint
+    )
+      throw Error('Duplicate capture identity');
+    records.set(captureId, { original, source });
+  }
+  return records;
+}
+
+// Wikilinks prefer an exact vault path. Basename and alias fallbacks must be unique.
 export function resolveLinks(notes: Note[], files: Set<string>) {
+  const paths = new Map<string, Note>();
   const keys = new Map<string, Set<Note>>();
   for (const note of notes) {
     const key = note.path.replace(/\.md$/i, '');
+    paths.set(key, note);
     for (const name of [key, posix.basename(key), ...note.document.aliases]) {
       if (!keys.has(name)) keys.set(name, new Set());
       keys.get(name)!.add(note);
     }
   }
-  for (const note of notes)
+  for (const note of notes) {
+    if (!note.document.links.length) continue;
+    // Older stored revisions lack the parser's distinction between [[A]] and [[A]](B.md).
+    const wiki = new Set(note.document.wikiStarts ?? markdown(note.path, note.document.raw).wikiStarts);
     for (const link of note.document.links) {
       const relative = posix.join(posix.dirname(note.path), link.target);
       const key = link.target.replace(/\.md$/i, '');
@@ -157,7 +200,8 @@ export function resolveLinks(notes: Note[], files: Set<string>) {
       const candidates = !link.target
         ? new Set([note])
         : ((qualified ? keys.get(relative.replace(/\.md$/i, '')) : undefined) ?? keys.get(key));
-      const target = candidates?.size === 1 ? [...candidates][0] : undefined;
+      const exact = wiki.has(link.start) && link.target ? paths.get(key) : undefined;
+      const target = exact ?? (candidates?.size === 1 ? [...candidates][0] : undefined);
       if (target && (!link.anchor || target.document.anchors.includes(link.anchor))) {
         link.id = target.id;
         link.revision = target.revision;
@@ -166,4 +210,5 @@ export function resolveLinks(notes: Note[], files: Set<string>) {
         if (asset) link.asset = asset;
       }
     }
+  }
 }

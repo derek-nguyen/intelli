@@ -4,7 +4,7 @@ import { join, dirname, isAbsolute } from 'node:path';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import type pg from 'pg';
 import { digest, encoder, type Encoder } from './embedding.ts';
-import { markdown, resolveLinks, type Note } from './markdown.ts';
+import { captureRecords, markdown, resolveLinks, type Document, type Note } from './markdown.ts';
 import { transaction, lock } from './db.ts';
 
 export interface Vault {
@@ -82,9 +82,7 @@ export const currentSQL = `SELECT r.id,r.version,r.path,r.revision,r.recorded,
 function revisionNotes(repo: string, rev: string, previous: Note[], versions: Map<string, number>) {
   const files = tree(repo, rev);
   const byPath = new Map(previous.map((n) => [n.path, n]));
-  const byCapture = new Map(
-    previous.filter((n) => n.document.captureId).map((n) => [n.document.captureId, n])
-  );
+  const byCapture = captureRecords(previous);
   const recorded = git(repo, 'show', '-s', '--format=%cI', rev);
   const changed: Note[] = [],
     notes: Note[] = [];
@@ -94,47 +92,43 @@ function revisionNotes(repo: string, rev: string, previous: Note[], versions: Ma
       const key = digest(old.document.raw);
       moved.set(key, [...(moved.get(key) ?? []), old.path]);
     }
-  const used = new Set<string>(),
-    captures = new Set<string>();
+  const parsed: { path: string; document: Document }[] = [];
   for (const [path, blob] of files) {
     if (!path.endsWith('.md')) continue;
-    const existing = byPath.get(path);
-    if (existing?.document.blob === blob) {
-      if (existing.document.captureId) {
-        if (captures.has(existing.document.captureId)) throw Error('Duplicate capture identity');
-        captures.add(existing.document.captureId);
-      }
-      if (used.has(existing.id)) throw Error('Ambiguous note identity');
-      used.add(existing.id);
-      notes.push({
-        ...existing,
+    const stored = byPath.get(path)?.document;
+    if (stored?.blob === blob) {
+      parsed.push({
+        path,
         document: {
-          ...existing.document,
-          links: existing.document.links.map(({ target, anchor, alias, embed, start }) => ({
-            target,
-            anchor,
-            alias,
-            embed,
-            start,
+          ...stored,
+          links: stored.links.map(({ target, anchor, alias, embed, start }) => ({
+            target, anchor, alias, embed, start,
           })),
         },
       });
-      continue;
+    } else {
+      const raw = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
+        gitBytes(repo, 'cat-file', 'blob', blob)
+      );
+      parsed.push({ path, document: { ...markdown(path, raw), blob } });
     }
-    const raw = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
-      gitBytes(repo, 'cat-file', 'blob', blob)
-    );
-    const doc = markdown(path, raw);
-    doc.blob = blob;
-    const capture = doc.captureId;
-    if (capture) {
-      if (captures.has(capture)) throw Error('Duplicate capture identity');
-      captures.add(capture);
-    }
+  }
+  const current = captureRecords(parsed);
+  const used = new Set<string>();
+  for (const { path, document: doc } of parsed) {
+    const { raw, captureId: capture } = doc;
+    const prior = capture ? byCapture.get(capture) : undefined;
+    const paired = prior?.source || (capture && current.get(capture)?.source);
+    // A role change can preserve identity for a move, never for a split into two notes.
+    const previousCapture = paired
+      ? [prior?.original, prior?.source].find((n) => n?.document.scope === doc.scope)
+      : prior?.original;
+    if (paired && prior && prior.original.document.captureFingerprint !== doc.captureFingerprint)
+      throw Error('Capture fingerprint changed');
     const move = moved.get(digest(raw));
     if (!capture && move && move.length > 1 && !byPath.has(path)) throw Error('Ambiguous move');
     const old =
-      (capture ? byCapture.get(capture) : undefined) ??
+      previousCapture ??
       byPath.get(path) ??
       (move?.length === 1 ? byPath.get(move[0]) : undefined);
     if (old?.document.captureId && old.document.captureId !== capture)
@@ -202,6 +196,7 @@ export async function refresh(pool: pg.Pool, v: Vault, model: Encoder = encoder,
       if (raw !== note.document.raw) throw Error('Unexpected stored revision');
       note.document = { ...markdown(note.path, raw), blob };
     }
+    captureRecords(notes);
     resolveLinks(notes, new Set(files.keys()));
   }
   const versions = new Map(notes.map((n) => [n.id, n.version]));

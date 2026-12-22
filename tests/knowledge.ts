@@ -347,6 +347,9 @@ try {
         assert.equal(result.status, 'verified', JSON.stringify(result));
         assert.deepEqual(result, await (await http('note-changes/' + job.id)).json());
         assert.equal(result.history.at(-1).ids.length, 2);
+        assert.equal(result.reason, save.reason);
+        assert.equal(result.requestedAt, job.requestedAt);
+        assert.ok(Number.isFinite(Date.parse(job.requestedAt)));
         assert.deepEqual(await send(save), result);
         const amended = await call('get_note', { id: pilot.id });
         assert.match(amended.markdown, /four weeks/);
@@ -639,6 +642,74 @@ try {
         console.log(
           'Workspace and Knowledge Base shared session, review, retry keys and independent revocation passed'
         );
+        // Promotion keeps both pieces of evidence, even if one note predates the other.
+        f.git('fetch', '-q', 'origin', 'main');
+        f.git('merge', '--ff-only', 'FETCH_HEAD');
+        const inbox = (await notes(pool)).find((n) => n.id === match.id)!;
+        const promoted = [
+          '---', 'type: source', 'title: Interview', 'Capture ID: buyer-prep',
+          'Capture fingerprint: ' + inbox.document.captureFingerprint, '---', 'Interview transcript.',
+        ].join('\n');
+        f.put('sources/Interview.md', promoted);
+        f.git('add', 'sources/Interview.md');
+        const update = async () => {
+          f.git('commit', '-qm', 'docs: preserve promoted evidence');
+          f.git('push', '-q', 'origin', 'main');
+          await refresh(pool, v);
+        };
+        await update();
+        const source = (await notes(pool)).find((n) => n.path === 'sources/Interview.md')!;
+        assert.notEqual(source.id, inbox.id);
+        const provenance = { captureId: 'buyer-prep', inboxId: inbox.id, sourceId: source.id };
+        for (const id of [source.id, inbox.id]) {
+          const response = await call('get_note', { id, view: 'links' });
+          assert.deepEqual(response.provenance, provenance);
+          assert.deepEqual(await (await http('notes/' + id + '?view=links')).json(), response);
+          assert.equal((await call('get_note', { id, view: 'links' }, hiddenToken)).code, 'forbidden');
+        }
+        const oldLinks = await call('get_note', { id: inbox.id, view: 'links', revision: inbox.revision });
+        assert.equal(oldLinks.provenance, undefined);
+        const pairHead = head(v);
+        const repeated = await send({ ...projectNote, requestId: 'repeat-after-promotion' });
+        await publish(pool, v, policy);
+        assert.deepEqual((await receipt(repeated.id)).history.at(-1).ids, [inbox.id]);
+        assert.equal(head(v), pairHead);
+        const conflicting = { ...projectNote.edits[0], text: 'Different input' };
+        assert.equal(
+          (await send({ ...projectNote, requestId: 'conflicting-capture', edits: [conflicting] })).code,
+          'version_conflict'
+        );
+        f.git('mv', 'sources/Interview.md', 'sources/Renamed.md');
+        await update();
+        await refresh(pool, v, encoder, true);
+        const movedSource = await call('get_note', { id: source.id, view: 'links' });
+        assert.deepEqual(movedSource.provenance, provenance);
+        assert.equal(movedSource.path, 'sources/Renamed.md');
+        assert.equal((await call('get_note', { id: source.id })).markdown, promoted);
+        assert.equal((await call('get_note', { id: inbox.id })).markdown, inbox.document.raw);
+        assert.equal((await call('get_note', { id: source.id, view: 'history' })).items.length, 2);
+        const pairExport = join(f.root, 'pair-export');
+        exportVault(v, head(v), pairExport);
+        assert.equal(readFileSync(join(pairExport, movedSource.path), 'utf8'), promoted);
+        assert.equal(readFileSync(join(pairExport, inbox.path), 'utf8'), inbox.document.raw);
+        console.log('Capture provenance, deduplication, permissions, move, history and export passed');
+        // A later correction belongs in the dated log, but navigation already points to the note.
+        const indexBefore = git(f.repo, 'show', 'main:index.md');
+        const then = await call('get_note', { id: pilot.id });
+        const followup = await send({
+          requestId: 'adjust-schedule',
+          expectedVersion: then.version,
+          reason: 'Check the interview evidence',
+          edits: [{
+            op: 'revise', id: pilot.id, revision: then.revision, expectedVersion: then.version,
+            before: 'four weeks', after: 'five weeks', evidence: [source.id],
+          }],
+        });
+        await publish(pool, v, policy);
+        assert.equal((await receipt(followup.id)).status, 'verified');
+        assert.equal(git(f.repo, 'show', 'main:index.md'), indexBefore);
+        assert.match(git(f.repo, 'show', 'main:log.md'), /Check the interview evidence/);
+        assert.ok((await call('get_note', { id: pilot.id })).links.some((l: Note) => l.id === source.id));
         const waiting = await thought('awaiting-review', true);
         await publish(pool, v, policy);
         assert.equal((await receipt(waiting.id)).status, 'held');

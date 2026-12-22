@@ -16,7 +16,7 @@
 - [x] 2.6 Implement and document `search_notes` and `get_note`. Compare HTTP and MCP queries, labels, exact revision reads, signed-in scopes, history and cursor invalidation. Replay the fixture questions from a fresh session, including missing support, contradictory sources and stale snapshots.
 - [x] 2.7 Simulate loss of each retrieval method and then both. Verify degraded status, safe reasons, unavailable responses and successful empty results. Confirm exact reads survive a search outage and that private queries, patterns and vectors stay out of logs and sample files.
 - [x] 2.8 Test that an inaccessible target ranking first in both methods is indistinguishable from an absent one in results, order, counts, summaries, backlinks, cursors, revisions and exports. Verify stored instructions cannot trigger actions.
-- [ ] 2.9 Document owner-only vault export and bounded single-revision Markdown retrieval. Reopen the fixture export in Obsidian and compare bytes, paths, metadata, links, attachment contents and Base membership with the original.
+- [x] 2.9 Document owner-only vault export and bounded single-revision Markdown retrieval. Reopen the fixture export in Obsidian and compare bytes, paths, metadata, links, attachment contents and Base membership with the original.
 
 ## 3. Save and correct
 
@@ -29,6 +29,6 @@
 
 ## 4. Prove compatibility and recovery
 
-- [ ] 4.1 Exercise capture, hybrid recall with both match labels, correction, history and export across fresh sessions through one isolated Composio connection. Verify the existing report, proposal, reviewer and six-view behaviors still pass with `npm run build` and `npm run test:api`.
+- [x] 4.1 Exercise capture, hybrid recall with both match labels, correction, history and export across fresh sessions through one isolated Composio connection. Verify the existing report, proposal, reviewer and six-view behaviors still pass with `npm run build` and `npm run test:api`.
 - [x] 4.2 Rehearse revocation and rollback. Restore an encrypted fixture backup to isolated storage, rebuild the index and compare identity mappings, revision history, pending receipts and retrieval results. Record the runbook and remaining personal onboarding gates.
 - [x] 4.3 Run `python3 -m unittest test_hosted` with synthetic markers and inspect sample assets and logs for disclosure. Run `npx --no-install openspec validate --all --strict --no-interactive` and record any unverified scenarios before release review.

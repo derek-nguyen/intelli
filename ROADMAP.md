@@ -1,7 +1,7 @@
 ---
 title: Intelli roadmap
 description: Current work and priorities for Knowledge Base, Workspace, Goals and Opportunities.
-last_updated: "2026-12-21"
+last_updated: "2026-12-22"
 ---
 
 # Intelli roadmap
@@ -10,7 +10,7 @@ last_updated: "2026-12-21"
 
 | Work | Status | Next step |
 | --- | --- | --- |
-| [Knowledge Base](doc/knowledge-base.md) | Local capture, search, correction and recovery tested on synthetic notes. | Reopen the export in Obsidian and repeat the workflow through an isolated Composio connection before personal onboarding. |
+| [Knowledge Base](doc/knowledge-base.md) | Synthetic Obsidian and Composio checks passed. Local code now distinguishes a capture from its promoted source. | Verify the new code on the isolated pilot, review the [migration inventory](doc/knowledge-base.md#knowledge-migration-checklist) and decide when to stop automatic Markdown bookkeeping. Personal onboarding remains separate. |
 | [Grant renewal](doc/ontology-api.md#remote-access-through-composio-for-you) | Owner decision pending | Decide separately whether to renew progress reports and change proposals. Reads remain available while the connection is valid. |
 | [Access checks](openspec/changes/add-private-deployment/tasks.md) | Private HTTPS and browser checks passed. Owner confirmed denial with Tailscale off. | Verify access on an authorized phone and laptop and denial on an unauthorized tailnet device. |
 
@@ -37,7 +37,7 @@ Before importing personal records, define who can access them, how to revoke acc
 
 | Feature | Proposal | Scope under review |
 | --- | --- | --- |
-| Knowledge Base | [Git-backed notes](openspec/changes/add-knowledge-base/proposal.md) | Preserve checked publishing and add cited recall, revision history and correction impact. The [notebook draft](https://github.com/derek-nguyen/intelli/pull/1) is prior work. |
+| Knowledge Base | [Native history and navigation](doc/knowledge-base.md#what-to-keep-and-replace) | Use checked receipts, backlinks and search for daily work. Preserve existing Markdown and generate portable summaries on request. |
 | Workspace | Monarch Money | Inspect balances and transactions in a temporary, read-only Finance session. |
 | Opportunities | [News feed](https://github.com/derek-nguyen/intelli/pull/10) | See headlines relevant to goals and watched companies in Today and Composio. |
 
@@ -45,7 +45,8 @@ Before importing personal records, define who can access them, how to revoke acc
 
 The hosted studio uses synthetic records. One Composio connection supports six [assistant views](doc/ontology-api.md#assistant-walkthrough) and, with permission, progress reports and change proposals. See the [single-project deployment guide](deploy/studio.md) for the three-container setup.
 
-- **Workspace** — Open [Today](today.html) offline for sample priorities and events. In the [local synthetic pilot](README.md#private-workspace), group projects by area, review Today or Week and decide [assistant suggestions](doc/ontology-api.md#workspace-through-one-connection). The pilot has no live data or hosted rollout.
+- **Knowledge Base** — [Capture, find, correct and export notes](doc/knowledge-base.md#search-and-inspect) with synthetic data. Verify current grants before using the time-limited Composio pilot.
+- **Workspace** — Open [Today](today.html) offline for sample priorities and events. In the [local synthetic pilot](README.md#private-workspace), group projects by area, review Today or Week and decide [assistant suggestions](doc/ontology-api.md#workspace-through-one-connection). The isolated hosted pilot uses synthetic data.
 - **Goals** — Use [local Goals](doc/ontology-api.md#start) to track milestones, record progress and review proposed changes.
 - **Opportunities** — Compare findings in [SEC Filing Analysis](README.md#sec-filing-analysis) and revisit a sample choice in [Decision review](review.html).
 
