@@ -80,6 +80,12 @@ Intelli SHALL expose typed Knowledge Base operations over the existing local API
 - **THEN** a hidden target and a missing target give identical lookup results including HTTP 404
 - **AND** search, snippets, summaries, history, backlinks, exports, counts, cursors and receipts reveal no additional restricted data
 
+#### Scenario: Inspect provenance and publication context
+- **WHEN** an authorized client reads current links for a paired note
+- **THEN** the response identifies both notes and the capture without projecting the current pairing into historical links
+- **AND** history can include a verified publication with its reason, client, receipt and times only for the original client with the original grants
+- **AND** unrelated or revoked write authority reveals no private receipt details while otherwise authorized revision history stays available
+
 ### Requirement: Hybrid search contract
 The `search_notes` tool and `GET /api/notes` SHALL accept a nonblank natural-language `query` and an optional bounded `pattern`. Both SHALL use the query for semantic search and its escaped literal text for regex matching unless a pattern is supplied. Both SHALL expose identical authorized ranking, passage citations, `matchedBy` labels, retrieval status, branch outcomes and freshness.
 

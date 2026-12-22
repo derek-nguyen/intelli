@@ -8,6 +8,7 @@ import { id } from './contracts.ts';
 import { configuration, database } from './db.ts';
 import { delegated } from './remote-access.ts';
 import { publish, type Policy } from './publisher.ts';
+import { exportWithSummaries } from './knowledge-export.ts';
 import { exportVault, git, stale } from './vault.ts';
 
 const absolute = z
@@ -89,10 +90,11 @@ if (import.meta.main) {
     const [action, revision, directory] = process.argv.slice(2);
     if (action === 'export' && revision && directory) {
       console.log('Exported %d files.', exportVault(v, revision, directory));
-    } else if (action === 'run') {
+    } else if (action === 'run' || (action === 'export-with-summaries' && revision && directory)) {
       const pool = database();
       try {
-        await publish(pool, v, policy);
+        if (action === 'run') await publish(pool, v, policy);
+        else console.log('Exported %d files with summaries.', await exportWithSummaries(pool, v, revision, directory));
       } finally {
         await pool.end();
       }

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { join, dirname, isAbsolute } from 'node:path';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { join, dirname, isAbsolute, sep } from 'node:path';
+import { mkdirSync, writeFileSync, realpathSync } from 'node:fs';
 import type pg from 'pg';
 import { digest, encoder, type Encoder } from './embedding.ts';
 import { captureRecords, markdown, resolveLinks, type Document, type Note } from './markdown.ts';
@@ -61,12 +61,19 @@ export function tree(repo: string, rev: string) {
   }
   return files;
 }
+export function createExportDirectory(v: Vault, directory: string) {
+  if (!isAbsolute(directory) || directory.split(sep).includes('..')) throw Error('Invalid destination');
+  const parent = realpathSync(dirname(directory));
+  const repo = realpathSync(v.repo);
+  if (parent === repo || parent.startsWith(repo + sep)) throw Error('Cannot export into the vault');
+  mkdirSync(directory, { mode: 0o700 });
+}
 export function exportVault(v: Vault, revision: string, directory: string) {
   if (!/^[a-f0-9]{40}$/.test(revision) || !isAbsolute(directory))
     throw Error('Expected full revision and absolute destination');
   git(v.repo, 'merge-base', '--is-ancestor', revision, head(v));
   const files = tree(v.repo, revision);
-  mkdirSync(directory, { mode: 0o700 });
+  createExportDirectory(v, directory);
   for (const [path, blob] of files) {
     const dest = join(directory, path);
     mkdirSync(dirname(dest), { recursive: true, mode: 0o700 });

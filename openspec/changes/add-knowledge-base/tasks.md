@@ -21,7 +21,7 @@
 ## 3. Save and correct
 
 - [x] 3.1 Implement `save_notes` and `get_note_change` with owner-scoped request tracking. Test lost responses, changed inputs, cross-action ID reuse, stale bases, revoked receipt access, transport limits and concurrent requests.
-- [x] 3.2 Support scoped capture and revision batches. Verify inbox routing, duplicate detection, immutable source excerpts, dated amendments, navigation and log updates. Reject mixed unauthorized batches without partial changes.
+- [x] 3.2 Support scoped capture and revision batches. Verify inbox routing, duplicate detection, immutable source excerpts, dated amendments, indexed navigation and native history. Reject mixed unauthorized batches without partial changes.
 - [x] 3.3 Combine backlinks with hybrid retrieval for correction impact. Verify the lead-time example finds an unlinked paraphrase and literal mention as well as a dependent checklist, preserving previous citations, disagreement and unrelated notes.
 - [x] 3.4 Implement isolated checkout preparation with fixed destinations and trusted validation. Test rejected traversal, symlinks, changes to executable content, unexpected generated diffs, validation failures and preservation of dirty user files.
 - [x] 3.5 Add checked publication and explicit holds. Document each receipt state. Verify automatic publication, a held draft, rejection feedback, a competing edit and grant loss before push or merge against an isolated test remote.
@@ -32,3 +32,9 @@
 - [x] 4.1 Exercise capture, hybrid recall with both match labels, correction, history and export across fresh sessions through one isolated Composio connection. Verify the existing report, proposal, reviewer and six-view behaviors still pass with `npm run build` and `npm run test:api`.
 - [x] 4.2 Rehearse revocation and rollback. Restore an encrypted fixture backup to isolated storage, rebuild the index and compare identity mappings, revision history, pending receipts and retrieval results. Record the runbook and remaining personal onboarding gates.
 - [x] 4.3 Run `python3 -m unittest test_hosted` with synthetic markers and inspect sample assets and logs for disclosure. Run `npx --no-install openspec validate --all --strict --no-interactive` and record any unverified scenarios before release review.
+
+## 5. Replace automatic Markdown bookkeeping
+
+- [x] 5.1 Publish only requested notes. Exercise promotion, replay, absent and existing legacy files, scoped history and removal of publication details on grant loss.
+- [x] 5.2 Add the local summary export. Verify linked paths, attribution, escaping, exact vault bytes and rejection of stale, mismatched and existing destinations.
+- [x] 5.3 Document the transition, update the roadmap and run the API, Knowledge Base, compatibility and strict spec checks.

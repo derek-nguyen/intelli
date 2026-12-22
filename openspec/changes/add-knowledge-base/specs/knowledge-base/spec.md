@@ -7,7 +7,7 @@ Let the owner maintain one portable, source-backed collection through assistants
 ## ADDED Requirements
 
 ### Requirement: Capture and synthesize
-Intelli SHALL preserve original words, supplied provenance, dates and capture identity separately from later interpretations. A single authorized save SHALL support related new notes and targeted edits, with valid frontmatter, navigation, source references and a dated log. A capture without provenance SHALL remain identifiable as an unsourced thought.
+Intelli SHALL preserve original words, supplied provenance, dates and capture identity separately from later interpretations. A single authorized save SHALL support related new notes and targeted edits, with valid frontmatter, source references, indexed navigation and a dated revision history. Saves SHALL leave existing Markdown indexes and logs unchanged and SHALL NOT create them. A capture without provenance SHALL remain identifiable as an unsourced thought.
 
 #### Scenario: Save a thought without inventing evidence
 - **WHEN** the owner asks an authorized assistant to remember a possible pilot without supplying a source
@@ -16,8 +16,17 @@ Intelli SHALL preserve original words, supplied provenance, dates and capture id
 
 #### Scenario: Add evidence to an existing topic
 - **WHEN** the assistant submits a source excerpt and a supported amendment to the existing pilot topic
-- **THEN** one published change preserves the excerpt, links the amendment to it and refreshes navigation and the log
+- **THEN** one published change preserves the excerpt, links the amendment to it and refreshes search, links and native history
 - **AND** replaying the same capture identity and identical content reuses that source while different content requires reconciliation
+
+#### Scenario: Promote evidence without losing the capture
+- **WHEN** one typed inbox capture and one typed source share a capture ID and matching nonempty fingerprint
+- **THEN** each retains its own note identity, history and original bytes, and replay resolves to the inbox capture
+- **AND** ambiguous roles, a third claimant or conflicting fingerprints prevent publication of the new index
+
+#### Scenario: Avoid duplicate bookkeeping
+- **WHEN** a note is published, replayed and then corrected
+- **THEN** only the affected note revisions appear in history, the replay adds no publication and authored navigation and log files remain untouched
 
 ### Requirement: Grounded recall across sessions
 Intelli SHALL search permitted current synthesis first and support explicit source and inbox lookup. Each match SHALL identify the note, matching passage, section, revision and available source references. The response SHALL distinguish absent support, conflicting evidence and an outdated collection from a verified current answer.
@@ -100,3 +109,8 @@ The owner SHALL be able to export an authorized Markdown revision and round-trip
 - **WHEN** an owner indexes and exports an unchanged fixture with YAML comments, custom properties, a relative attachment, an embed and a Base
 - **THEN** untouched files match their original bytes, links resolve as before and the Base shows the same underlying notes
 - **AND** exporting a prior revision returns its original Markdown without modifying the current collection
+
+#### Scenario: Request a portable index and activity log
+- **WHEN** the trusted local operator requests summaries for the current indexed head
+- **THEN** a fresh directory contains an exact vault copy, a separate linked Markdown index and a dated Markdown revision log
+- **AND** mismatched or stale snapshots and existing destinations are refused without changing the vault

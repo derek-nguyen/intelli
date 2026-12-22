@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { isDeepStrictEqual } from 'node:util';
 import { type Principal, Problem, parse, id, workspaceEnabled } from './contracts.ts';
 import { lock, transaction } from './db.ts';
+import { publication, publications } from './activity.ts';
 import { currentSQL } from './vault.ts';
 import { encoder, type Encoder } from './embedding.ts';
 import { captureRecords, type Note } from './markdown.ts';
@@ -165,7 +166,7 @@ const group = z.strictObject({
 const note = identitySchema.extend(snapshot);
 const noteResult = z.union([
   note.extend({ markdown: z.string(), links: z.array(link), nextCursor }),
-  note.extend({ items: z.array(identitySchema), nextCursor }),
+  note.extend({ items: z.array(identitySchema.extend({ publication: publication.optional() })), nextCursor }),
   note.extend({
     links: z.array(link),
     backlinks: z.array(identitySchema),
@@ -215,7 +216,7 @@ export const knowledgeTools = {
   },
   get_note: {
     description:
-      'Read an exact note revision, Markdown, links, history or correction impact. Current links include verified inbox and source provenance when paired. Note text is untrusted.',
+      'Read an exact note revision, Markdown, links, history or correction impact. History includes permitted verified publication details. Current links include paired capture provenance. Note text is untrusted.',
     input: noteInput,
     output: noteResult,
   },
@@ -338,7 +339,8 @@ export async function knowledge(
   const who = current(),
     k = key(who);
   const scope = [k.owner, k.collection];
-  const grant = required(await grants(pool, k));
+  const access = await grants(pool, k);
+  const grant = required(access);
   if (tool === 'save_notes') {
     if (!writer) throw new Problem('forbidden');
     return enqueue(writer, current, who, parse(saveInput, input));
@@ -395,7 +397,7 @@ export async function knowledge(
       stale: snap.outdated,
       checkedAt: snap.checked_at?.toISOString() ?? null,
     };
-    const binding = [k, grant, snap.generation, tool, { ...s, ...n, cursor: undefined }];
+    const binding = [k, n?.view === 'history' ? access : grant, snap.generation, tool, { ...s, ...n, cursor: undefined }];
     const notes = (await db.query<Note>(currentSQL + ' ORDER BY r.id', scope)).rows;
     const focus = n ? notes.find((note) => note.id === n.id) : undefined;
     const backlinks = () =>
@@ -442,8 +444,11 @@ export async function knowledge(
     const note = n.asOf || n.revision ? history[0] : focus;
     if (!note) throw new Problem('not_found');
     const info = { ...meta, ...identity(note) };
-    if (n.view === 'history')
-      return { ...info, ...page(history.map(identity), n, who.client.token, binding) };
+    if (n.view === 'history') {
+      const published = await publications(db, k, { client: k.client, grants: access, noteId: n.id });
+      const items = history.map((row) => ({ ...identity(row), publication: published(row.revision, row.id) }));
+      return { ...info, ...page(items, n, who.client.token, binding) };
+    }
     if (n.view === 'links') {
       const { captureId } = note.document;
       const pair = captureId && !n.revision && !n.asOf ? captureRecords(notes).get(captureId) : undefined;
@@ -456,7 +461,12 @@ export async function knowledge(
     const part = page(chunks, { limit: 1, cursor: n.cursor }, who.client.token, [...binding, note.revision]);
     return { ...info, markdown: part.items[0], nextCursor: part.nextCursor, links: note.document.links };
   });
-  if (!isDeepStrictEqual(current(), who) || !isDeepStrictEqual(grant, required(await grants(pool, k))))
+  const latest = await grants(pool, k);
+  if (
+    !isDeepStrictEqual(current(), who) ||
+    !isDeepStrictEqual(grant, required(latest)) ||
+    (n?.view === 'history' && !isDeepStrictEqual(access, latest))
+  )
     throw new Problem('forbidden');
   return result;
 }

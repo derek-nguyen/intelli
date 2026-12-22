@@ -10,7 +10,7 @@ last_updated: "2026-12-22"
 
 | Work | Status | Next step |
 | --- | --- | --- |
-| [Knowledge Base](doc/knowledge-base.md) | Synthetic Obsidian and Composio checks passed. Local code now distinguishes a capture from its promoted source. | Verify the new code on the isolated pilot, review the [migration inventory](doc/knowledge-base.md#knowledge-migration-checklist) and decide when to stop automatic Markdown bookkeeping. Personal onboarding remains separate. |
+| [Knowledge Base](doc/knowledge-base.md) | Synthetic Obsidian and Composio checks passed on the earlier pilot. Local tests cover capture provenance, [note history](doc/knowledge-base.md#note-history) and on-demand Markdown summaries. | Repeat the new checks on the isolated pilot, compare retrieval quality and review the [migration inventory](doc/knowledge-base.md#knowledge-migration-checklist) before personal onboarding. |
 | [Grant renewal](doc/ontology-api.md#remote-access-through-composio-for-you) | Owner decision pending | Decide separately whether to renew progress reports and change proposals. Reads remain available while the connection is valid. |
 | [Access checks](openspec/changes/add-private-deployment/tasks.md) | Private HTTPS and browser checks passed. Owner confirmed denial with Tailscale off. | Verify access on an authorized phone and laptop and denial on an unauthorized tailnet device. |
 
@@ -37,7 +37,6 @@ Before importing personal records, define who can access them, how to revoke acc
 
 | Feature | Proposal | Scope under review |
 | --- | --- | --- |
-| Knowledge Base | [Native history and navigation](doc/knowledge-base.md#what-to-keep-and-replace) | Use checked receipts, backlinks and search for daily work. Preserve existing Markdown and generate portable summaries on request. |
 | Workspace | Monarch Money | Inspect balances and transactions in a temporary, read-only Finance session. |
 | Opportunities | [News feed](https://github.com/derek-nguyen/intelli/pull/10) | See headlines relevant to goals and watched companies in Today and Composio. |
 
