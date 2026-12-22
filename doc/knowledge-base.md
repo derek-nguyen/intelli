@@ -2,6 +2,55 @@
 
 The disposable test vault in [tests/vault.ts](../tests/vault.ts) contains only synthetic examples. It creates a private temporary bare Git remote and a separate, deliberately dirty author checkout. The two commits contain seven notes, two attachments or sidecars and one Base. The two Pilot files must stay distinct. Dispatch cites Quote for the original six-week estimate. Checklist links its heading and block, while Unlinked mentions the estimate without a link. Code examples do not create backlinks. The Base selects both Pilot files. A round trip must reproduce every tracked byte without publishing scratch.txt.
 
+## What to keep and replace
+
+Start with three questions. Can I save an idea once, find the evidence behind a conclusion next week, and correct it without losing the original? Keep a component when it helps answer one of those questions or makes recovery possible. A file that helped maintain the old repository does not automatically belong in the searchable collection.
+
+| Workflow | Keep | Use in Intelli | Retire when verified |
+| --- | --- | --- | --- |
+| Capture and promotion | Original wording, dates, source material and stable references | Give each note a separate identity. Connect a promoted source to the original capture and show both IDs. | Rewriting headers, deleting the original or treating a shared capture ID as two unrelated inputs |
+| Deduplication | Explicit capture IDs, fingerprints and request IDs | Return the original receipt on a retry. Check content on a new request. Reconcile collisions before publication. | File scans on every save and adding the same destination to the index on every correction |
+| History | Git revisions, dated amendments and the reasons behind changes | Read the request time, reason and recorded stages from the authorized receipt. Use note history for actual revisions, including outside edits. | Requiring an assistant to write an activity report after every save |
+| Retrieval | Curated topic summaries, aliases, explicit links, headings, attachments and useful saved views | Search meaning and exact patterns together. Check the cited revision and span. Follow backlinks for impact. | A second search database and a second script for rebuilding the same index |
+| Quality and recovery | Representative questions, failed examples, source fidelity, Git history and portable Markdown | Check cited answers, links, conflicts, restricted access and restored identities before switching. | Repository-specific hooks, command wrappers and generated reports as inputs to recall |
+
+### Delivery order
+
+1. **Preserve evidence.** Import declared capture and source pairs without rewriting either note. Reject unclear matches. Reuse the existing Git, PostgreSQL and assistant connection. The [capture rules](#capture-provenance) describe the local implementation.
+2. **Reduce bookkeeping.** Today the publisher still maintains the dated Markdown log and adds missing navigation links. Keep existing authored indexes and logs intact. The proposed next step is to show activity from verified changes and revisions, with optional Markdown summaries generated on demand. Before switching, show who requested each assistant change, when it landed, why, what changed and how to open the prior revision. Distinguish failed attempts from published edits and external Git revisions from assistant requests. A revoked client must lose access. Compare the result with the legacy history before disabling either automatic update.
+3. **Improve retrieval with evidence.** Compare the same set of questions before and after excluding generated housekeeping from default search. Check paraphrases, codes, previous revisions, contentious claims and questions with no supporting evidence. Record missing or wrong citations and unexpected disclosures. Keep authored navigation and historical reports available by explicit request. Similar titles, URLs and embeddings can suggest a review, never a merge.
+4. **Cut over separately.** Inventory non-executable tooling, preserve source history and prove a rollback. Repeat the assistant workflow on the release candidate. Get owner approval for the destination, permissions and retention policy before moving personal data. Keep the original repository usable until recovery and portable export are verified.
+
+## Capture provenance
+
+An inbox capture records what was received. A source note can contain a transcript, extract or later context. Both may retain the same capture metadata. A note ID identifies one document and its revisions. A capture ID identifies the input that produced it.
+
+- Pair exactly one `inbox/` note with YAML `type: capture` and one `sources/` note with `type: source` in the same collection. Require identical, nonempty `Capture ID` and `Capture fingerprint` values. These are declared provenance, not independent proof of the source's accuracy. Preserve the Markdown bytes. A missing fingerprint, incompatible roles or extra claimant on a shared ID stops indexing.
+- Use `get_note` with `view: "links"` on either current note. A verified pair adds `provenance` with `captureId`, `inboxId` and `sourceId`. Read each note separately to inspect its evidence. A historical read does not inherit a later pairing. The relationship does not assert that one note endorses the other.
+- In a pair, replaying the capture checks the original inbox wording and metadata. Changed input under the same key conflicts. To cite the promoted source, supply its note ID as evidence. A single sourced capture still works without an inbox counterpart. The importer recognizes existing pairs. Creating a separate promoted note through an assistant is a future workflow.
+- `get_note_change` returns `requestedAt`, `reason` and the dated journal for the original authorized request. A successful replay can reuse a note without a new Git commit. Check the resulting revision before counting a publication.
+
+## Knowledge migration checklist
+
+Keep the original repository, its history, Git hooks and maintenance scripts intact. Move the knowledge into a separate private vault. Intelli should cover the workflows below before the owner relies on it in place of the original tools. This checklist records the migration decision. Personal import and retirement of the original repository each require a separate decision.
+
+### Define the vault boundary
+
+1. Pin the source commit. Keep a private inventory of every tracked path, its Git mode and blob ID. Include notes, linked assets, sidecars and saved views. Record each excluded hook and maintenance script with its reason. Review scripts without an executable bit, workflow definitions, agent instructions, generated catalogs and caches. Classify by purpose. A hand-written guide in a tooling folder may be worth keeping. Retain any omitted material in the source repository.
+2. Prepare a separate candidate containing only reviewed content. Keep tooling out of every revision Intelli can read. A deletion at the tip leaves older files in history. Never run source hooks, strip executable bits to pass validation or silently discard unsupported entries.
+3. Compare the candidate against the inventory. Require every included path and blob to match, no extra files and a reason for every omission. Run the [snapshot check](#check-a-snapshot-before-import) on the candidate. The checker rejects executables and has no automatic exclusion step. Resolve ambiguous references with the owner before changing any links.
+
+### Verify the workflows
+
+Rehearse with synthetic data first. Record the input revision, expected result, observed result and remaining gaps for each check. Keep private paths and evidence outside the app repository.
+
+| Workflow | Acceptance check |
+| --- | --- |
+| Capture and publication | Save an inbox note and a sourced correction. Retry the same request and verify one published change, accurate history and updated navigation. A failed validation leaves the published revision unchanged. |
+| Indexing and retrieval | After an edit, verify the new revision appears in search. Replay fixed paraphrase and regex queries, compare the cited passages with expected evidence and investigate any lost matches. |
+| Links and vault health | Test duplicate filenames, an ambiguous link, a broken embed and a missing attachment. Check that each finding points to the right location. Confirm qualified links resolve and review metadata or orphan-note gaps separately. |
+| Portability and recovery | Compare the exported paths and bytes against the approved inventory, reopen the export in Obsidian and check links and saved views. Restore the encrypted backup in isolation and repeat the retrieval checks. |
+
 ## Check a snapshot before import
 
 From the Intelli root with dependencies installed, point the local check at a disposable synthetic repository. Keep the full commit ID to repeat the same check after `main` advances.
@@ -14,11 +63,13 @@ node scripts/vault-compatibility.ts "$repo" "$revision"
 
 Run `node tests/vault-compatibility.ts` for a self-contained example that creates and removes its own repositories. The original fixture reports two distinct Pilot paths and one ambiguous link in `wiki/Other.md`. Its qualified links and logo embed resolve.
 
+Wikilinks first look for an exact path from the vault root. For example, `[[Index|All topics]]` points to `Index.md` even when `area/Index.md` exists. In `area/Home.md`, the Markdown link `[Local](Index.md)` still points to `area/Index.md`. Without an exact path, a shared filename or alias cannot identify a note on its own.
+
 The command reads committed Git objects only. Use a complete, trusted local bare repository or checkout root and a full lowercase 40-digit hexadecimal commit ID reachable from local `main`. Staged, unstaged and untracked files have no effect. The check needs no network, model or database and performs no import, checkout or indexing.
 
-The JSON report counts lowercase `.md` notes, `.base` saved view files and all other regular files as attachments or sidecars. Duplicate groups use exact filenames. Each unresolved or ambiguous link and each broken embed has a source path and a zero-based UTF-16 `start` offset from the beginning of the note, including frontmatter. Missing attachments are a subset of those findings. They count references with a non-Markdown extension that would resolve as files if present. Extensionless missing targets remain ordinary link or embed findings. The report omits target text. Treat relative filenames as private.
+The JSON report includes the number of verified capture and source pairs in `counts.promotedPairs`. It counts lowercase `.md` notes, `.base` saved view files and all other regular files as attachments or sidecars. Duplicate groups use exact filenames. Each unresolved or ambiguous link and each broken embed has a source path and a zero-based UTF-16 `start` offset from the beginning of the note, including frontmatter. Missing attachments are a subset of those findings. They count references with a non-Markdown extension that would resolve as files if present. Extensionless missing targets remain ordinary link or embed findings. The report omits target text. Treat relative filenames as private.
 
-Findings allow a successful exit. Invalid revisions, partial clones, replacement refs, unsupported entries such as symlinks, executables or submodules, and invalid UTF-8 or frontmatter in notes stop the check with a nonzero exit and no partial report. Each path must be unique in the Git tree. Empty directories are rejected because export recreates directories from file paths. Every tracked file must point directly to an available Git blob, even if no note references it. The check rejects a tag pointing to a blob.
+Findings allow a successful exit. Invalid revisions, partial clones, replacement refs, unsupported entries such as symlinks, executables or submodules, conflicting capture identities, and invalid UTF-8 or frontmatter in notes stop the check with a nonzero exit and no partial report. Each path must be unique in the Git tree. Empty directories are rejected because export recreates directories from file paths. Every tracked file must point directly to an available Git blob, even if no note references it. The check rejects a tag pointing to a blob.
 
 The check uses Intelli's Markdown syntax and Git limits. It verifies object types without inspecting attachment contents, evaluating Base filters, checking external URLs or verifying an Obsidian round trip.
 
@@ -128,7 +179,7 @@ Every assistant on a connection shares its client identity. A receipt also requi
 }
 ```
 
-The envelope version matches the first edit. Send at most 12 edits within the 32 KiB transport limit. A new capture routes to sources when provenance is supplied and inbox otherwise. An identical capture reuses the original. Amendments require one unique body span, evidence IDs and the exact note version. The publisher updates only the requested notes, index and log. Use `hold: true` for owner review. Retry the exact same request after a lost response. Changed content or a stale base needs a fresh read and request ID.
+The envelope version matches the first edit. Send at most 12 edits within the 32 KiB transport limit. A new capture routes to sources when provenance is supplied and inbox otherwise. An identical capture reuses the original. Amendments require one unique body span, evidence IDs and the exact note version. The publisher updates the requested notes and dated log. It adds a navigation link only if the destination is missing from the index. Use `hold: true` for owner review. Retry the exact same request after a lost response. Changed content or a stale base needs a fresh read and request ID.
 
 | Receipt | Meaning |
 | --- | --- |
@@ -147,4 +198,8 @@ For rollback, revoke grants first, stop the publisher and remove delegation. Rec
 
 For a recovery rehearsal, pause publication, take a Git bundle of all refs and a consistent PostgreSQL dump, encrypt both and keep keys separately. Restore to a new private remote and database with credentials disabled. Compare revisions, identities, grants, pending jobs and published commits. Rebuild vectors from verified passages and replay the same searches before granting access. The automated rehearsal uses ephemeral authenticated encryption, restores into isolated storage, rebuilds vectors and compares results. It does not establish production key custody or scheduled backups.
 
-Two acceptance checks remain external. Open the exported fixture in Obsidian and confirm its two Pilot rows, embeds and navigation. Connect one isolated Composio for You identity to the synthetic MCP endpoint and repeat capture, recall, correction, history and Markdown retrieval across sessions. Personal onboarding also requires an approved destination, grants, protected publication, encrypted backup retention and a demonstrated restore. Keep the current studio and personal repository separate until then.
+## Acceptance evidence
+
+- **Obsidian 1.15.1, synthetic fixture.** On 2026-12-22 the exported ten files matched the original paths and bytes after opening offline. Obsidian resolved the alias, heading, block, relative source link and SVG. The Base displayed two Pilot rows. The earlier pilot also verified the corrected export.
+- **Composio for You, synthetic pilot.** The deployed pilot published a capture and an evidence-backed correction. Fresh reads on 2026-12-22 returned both match labels on the source and corrected passage. A separate session returned both revisions and their exact Markdown, showing the original six-week estimate and its four-week correction. The pilot is time-limited. Whole-vault export remains a local operator action.
+- **Local provenance change.** Run `node tests/vault-compatibility.ts` and `npm run test:knowledge` to exercise the exact path rule, promotion, conflicting metadata, replay, revocation, rename, recovery and export. The deployed pilot predates these changes. Repeat the provenance checks through Composio after a separately approved release.

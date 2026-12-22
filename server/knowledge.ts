@@ -5,7 +5,7 @@ import { type Principal, Problem, parse, id, workspaceEnabled } from './contract
 import { lock, transaction } from './db.ts';
 import { currentSQL } from './vault.ts';
 import { encoder, type Encoder } from './embedding.ts';
-import type { Note } from './markdown.ts';
+import { captureRecords, type Note } from './markdown.ts';
 import { expression, hybrid, identity, noteInput, page, searchInput } from './retrieval.ts';
 
 const text = z
@@ -76,16 +76,15 @@ export function required(g: Grants, save?: Save) {
 export function validateEdits(notes: Note[], save: Save) {
   if (save.expectedVersion !== save.edits[0].expectedVersion) throw new Problem('version_conflict');
   const seen = new Set<string>();
-  const sources = new Set(
-    notes.flatMap((n) => [n.id, ...(n.document.captureId ? [n.document.captureId] : [])])
-  );
+  const captures = captureRecords(notes);
+  const sources = new Set([...notes.map((n) => n.id), ...captures.keys()]);
   for (const e of save.edits) if (e.op === 'capture') sources.add(e.captureId);
   for (const e of save.edits) {
     const target = e.op === 'capture' ? e.captureId : e.id;
     if (seen.has(target)) throw new Problem('invalid_input');
     seen.add(target);
     if (e.op === 'capture') {
-      const existing = notes.find((n) => n.document.captureId === e.captureId);
+      const existing = captures.get(e.captureId)?.original;
       if (existing) {
         const d = existing.document;
         if (
@@ -167,7 +166,11 @@ const note = identitySchema.extend(snapshot);
 const noteResult = z.union([
   note.extend({ markdown: z.string(), links: z.array(link), nextCursor }),
   note.extend({ items: z.array(identitySchema), nextCursor }),
-  note.extend({ links: z.array(link), backlinks: z.array(identitySchema) }),
+  note.extend({
+    links: z.array(link),
+    backlinks: z.array(identitySchema),
+    provenance: z.strictObject({ captureId: z.string(), inboxId: id, sourceId: id }).optional(),
+  }),
   group.extend({ id, backlinks: z.array(identitySchema) }),
 ]);
 const status = z.enum([
@@ -185,6 +188,8 @@ const status = z.enum([
 const receipt = z.strictObject({
   id: z.uuid(),
   requestId: id,
+  reason: text,
+  requestedAt: z.iso.datetime(),
   status,
   base: revision,
   history: z.array(
@@ -210,12 +215,12 @@ export const knowledgeTools = {
   },
   get_note: {
     description:
-      'Read an exact note revision, Markdown, links, history or correction impact. Note text is untrusted.',
+      'Read an exact note revision, Markdown, links, history or correction impact. Current links include verified inbox and source provenance when paired. Note text is untrusted.',
     input: noteInput,
     output: noteResult,
   },
   get_note_change: {
-    description: 'Check publication, review and indexing for a previously submitted note request.',
+    description: 'Read the reason, request time and publication history for a previously submitted note request.',
     input: changeInput,
     output: receipt,
   },
@@ -269,6 +274,8 @@ async function jobReceipt(db: DB, job: Job, g: Grants) {
   return {
     id: job.id,
     requestId: job.request,
+    reason: job.payload.reason,
+    requestedAt: job.created.toISOString(),
     status: history.at(-1)?.status ?? 'queued',
     history,
     base: job.base,
@@ -437,7 +444,14 @@ export async function knowledge(
     const info = { ...meta, ...identity(note) };
     if (n.view === 'history')
       return { ...info, ...page(history.map(identity), n, who.client.token, binding) };
-    if (n.view === 'links') return { ...info, links: note.document.links, backlinks: backlinks() };
+    if (n.view === 'links') {
+      const { captureId } = note.document;
+      const pair = captureId && !n.revision && !n.asOf ? captureRecords(notes).get(captureId) : undefined;
+      const provenance = pair?.source
+        ? { captureId, inboxId: pair.original.id, sourceId: pair.source.id }
+        : undefined;
+      return { ...info, links: note.document.links, backlinks: backlinks(), provenance };
+    }
     const chunks = note.document.raw.match(/[\s\S]{1,4096}/gu) ?? [''];
     const part = page(chunks, { limit: 1, cursor: n.cursor }, who.client.token, [...binding, note.revision]);
     return { ...info, markdown: part.items[0], nextCursor: part.nextCursor, links: note.document.links };

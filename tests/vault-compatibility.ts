@@ -2,7 +2,32 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { markdown, resolveLinks } from '../server/markdown.ts';
 import { fixture } from './vault.ts';
+
+// A vault path can also be the basename of several other notes.
+{
+  const note = (path: string, body: string) => ({
+    path, id: path, revision: 'snapshot', version: 1, recorded: '',
+    document: markdown(path, '---\ntitle: Example\n---\n' + body),
+  });
+  const source = note('area/Home.md', [
+    '[[Index|All topics]] ![[Index#Overview]] [[Index#Local]]',
+    '[Local](Index.md) [[Local]](Index.md) [[area/Index]] [[Pilot]] [[Missing]]',
+  ].join('\n'));
+  const legacy = note('old/Home.md', '[[Index]] [[Pilot]]');
+  delete legacy.document.wikiStarts;
+  const notes = [
+    source, legacy, note('area/Index.md', '# Local'), note('Index.md', '# Overview'),
+    note('area/Pilot.md', 'First'), note('other/Pilot.md', 'Second'),
+  ];
+  resolveLinks(notes, new Set(notes.map((n) => n.path)));
+  assert.deepEqual(legacy.document.links.map((link) => link.id), ['Index.md', undefined]);
+  assert.deepEqual(source.document.links.map((link) => link.id), [
+    'Index.md', 'Index.md', undefined, 'area/Index.md', 'area/Index.md', 'area/Index.md',
+    undefined, undefined,
+  ]);
+}
 
 const vault = fixture();
 const { root, repo, work, first, head, put, git, commit } = vault;
@@ -28,7 +53,7 @@ try {
   const original = run(repo, first);
   const baseline = {
     counts: {
-      notes: 7, attachmentsOrSidecars: 2, savedViews: 1, duplicateBasenames: 1,
+      notes: 7, promotedPairs: 0, attachmentsOrSidecars: 2, savedViews: 1, duplicateBasenames: 1,
       unresolvedOrAmbiguousLinks: 1, brokenEmbeds: 0, missingAttachments: 0,
     },
     duplicateBasenames: [['wiki/a/Pilot.md', 'wiki/b/Pilot.md']],
@@ -123,6 +148,24 @@ try {
   assert.equal(run(work, first), original);
   put('assets/PRIVATE.png', 'PRIVATE');
   assert.equal(run(work, revision), updated);
+
+  put('draft.md', body);
+  const capture = (type: string, fingerprint = 'PRIVATE') =>
+    ['---', 'type: ' + type, 'Capture ID: example', 'Capture fingerprint: ' + fingerprint,
+      '---', 'PRIVATE'].join('\n');
+  put('inbox/Original.md', capture('capture'));
+  put('sources/Derived.md', capture('source'));
+  const pair = commit('test: promoted capture');
+  assert.equal(JSON.parse(run(work, pair)).counts.promotedPairs, 1);
+  for (const value of [capture('source', 'different'), capture('source', ''), capture('capture')]) {
+    put('sources/Derived.md', value);
+    run(work, commit('test: reject conflicting provenance'), unreadable);
+  }
+  put('sources/Derived.md', capture('source'));
+  put('sources/Third.md', capture('source'));
+  run(work, commit('test: reject a third claimant'), unreadable);
+  git('rm', '-q', 'inbox/Original.md', 'sources/Derived.md', 'sources/Third.md');
+  git('commit', '-qm', 'test: remove promotion examples');
 
   git('tag', '-a', 'synthetic', '-m', 'PRIVATE');
   git('switch', '-qc', 'other');

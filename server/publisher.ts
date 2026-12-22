@@ -6,7 +6,7 @@ import { stringify } from 'yaml';
 import type pg from 'pg';
 import { digest, encoder, type Encoder } from './embedding.ts';
 import { events, grants, required, saveInput, validateEdits, type Job } from './knowledge.ts';
-import { markdown, type Note } from './markdown.ts';
+import { captureRecords, markdown, type Note } from './markdown.ts';
 import { currentSQL, git, gitBytes, head, refresh, stale, tree, type Vault } from './vault.ts';
 
 export type Stage = 'validate' | 'branch' | 'review' | 'main';
@@ -29,10 +29,8 @@ function changes(notes: Note[], job: Job) {
   const date = job.created.toISOString();
   const files = new Map<string, string>(),
     targets = new Map<string, string>();
-  for (const n of notes) {
-    targets.set(n.id, n.path);
-    if (n.document.captureId) targets.set(n.document.captureId, n.path);
-  }
+  for (const n of notes) targets.set(n.id, n.path);
+  for (const [key, record] of captureRecords(notes)) targets.set(key, record.original.path);
   const paths: string[] = [];
   for (const e of job.payload.edits) {
     if (e.op !== 'capture') continue;
@@ -43,6 +41,7 @@ function changes(notes: Note[], job: Job) {
     targets.set(e.captureId, path);
     const header = stringify({
       title: e.title,
+      type: e.source ? 'source' : 'capture',
       source: e.source,
       date: e.date,
       captured: date,
@@ -79,9 +78,13 @@ function changes(notes: Note[], job: Job) {
       const original = notes.find((n) => n.path === path)?.document.raw ?? '---\ntitle: ' + title + '\n---\n';
       files.set(path, original + '\n- ' + entry + '\n');
     };
-    const refs = [...files.keys()].map(link).join(', ');
-    append('index.md', 'Index', refs);
-    append('log.md', 'Log', date + ' — ' + reason + ' — ' + refs);
+    const changed = [...files.keys()];
+    const index = notes.find((n) => n.path === 'index.md');
+    const listed = new Set(index?.document.links.map((item) => item.id));
+    const indexed = new Set(notes.filter((n) => listed.has(n.id)).map((n) => n.path));
+    const additions = changed.filter((path) => !indexed.has(path));
+    if (additions.length) append('index.md', 'Index', additions.map(link).join(', '));
+    append('log.md', 'Log', date + ' — ' + reason + ' — ' + changed.map(link).join(', '));
   }
   return { paths, files };
 }

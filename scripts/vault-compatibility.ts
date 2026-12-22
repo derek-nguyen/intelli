@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { posix } from 'node:path';
-import { markdown, resolveLinks, type Note } from '../server/markdown.ts';
+import { captureRecords, markdown, resolveLinks, type Note } from '../server/markdown.ts';
 import { git, gitBytes, head, tree } from '../server/vault.ts';
 
 type Location = { path: string; start: number };
@@ -68,6 +68,7 @@ function report(repo: string, revision: string, files: Map<string, string>) {
     basenames.set(name, paths);
   }
 
+  const captures = captureRecords(notes);
   resolveLinks(notes, new Set(files.keys()));
   const duplicateBasenames = [...basenames.values()].filter((paths) => paths.length > 1);
   const unresolvedOrAmbiguousLinks: Location[] = [];
@@ -99,6 +100,7 @@ function report(repo: string, revision: string, files: Map<string, string>) {
   return {
     counts: {
       notes: notes.length,
+      promotedPairs: [...captures.values()].filter((record) => record.source).length,
       attachmentsOrSidecars: files.size - notes.length - savedViews,
       savedViews,
       duplicateBasenames: duplicateBasenames.length,
