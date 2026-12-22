@@ -73,19 +73,6 @@ function changes(notes: Note[], job: Job) {
     );
     paths.push(n.path);
   }
-  if (files.size) {
-    const append = (path: string, title: string, entry: string) => {
-      const original = notes.find((n) => n.path === path)?.document.raw ?? '---\ntitle: ' + title + '\n---\n';
-      files.set(path, original + '\n- ' + entry + '\n');
-    };
-    const changed = [...files.keys()];
-    const index = notes.find((n) => n.path === 'index.md');
-    const listed = new Set(index?.document.links.map((item) => item.id));
-    const indexed = new Set(notes.filter((n) => listed.has(n.id)).map((n) => n.path));
-    const additions = changed.filter((path) => !indexed.has(path));
-    if (additions.length) append('index.md', 'Index', additions.map(link).join(', '));
-    append('log.md', 'Log', date + ' — ' + reason + ' — ' + changed.map(link).join(', '));
-  }
   return { paths, files };
 }
 

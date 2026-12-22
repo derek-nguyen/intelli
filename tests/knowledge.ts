@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import type pg from 'pg';
@@ -355,7 +355,31 @@ try {
         assert.match(amended.markdown, /four weeks/);
         assert.match(amended.markdown, /custom: keep # comment/);
         assert.equal(amended.links.length, 2);
-        assert.equal((await call('get_note', { id: pilot.id, view: 'history' })).items.length, 2);
+        const pilotHistory = () => call('get_note', { id: pilot.id, view: 'history' });
+        const publishedHistory = await pilotHistory();
+        assert.equal(publishedHistory.items.length, 2);
+        assert.deepEqual(publishedHistory.items[0].publication, {
+          client: client.id,
+          receiptId: result.id,
+          requestedAt: result.requestedAt,
+          verifiedAt: result.history.at(-1).recorded,
+          reason: save.reason,
+        });
+        assert.equal(publishedHistory.items[1].publication, undefined);
+        await pool.query(grantSQL.replace('composio-test', 'shared-reader'), ['read']);
+        const readerHistory = await knowledge(
+          reader, null, () => ({ owner: v.owner, client: { ...client, id: 'shared-reader', token: hiddenToken } }),
+          'get_note', { id: pilot.id, view: 'history' }
+        );
+        assert.deepEqual(
+          JSON.parse(JSON.stringify(readerHistory.items)),
+          publishedHistory.items.map(({ publication, ...row }: Record<string, unknown>) => row)
+        );
+        await pool.query("DELETE FROM kb_grants WHERE client='shared-reader'");
+        assert.deepEqual(await (await http('notes/' + pilot.id + '?view=history')).json(), publishedHistory);
+        assert.deepEqual(git(v.repo, 'diff', '--name-only', result.base, head(v)).split('\n'), [
+          'sources/signed.md', 'wiki/a/Pilot.md',
+        ]);
         assert.equal(
           (await call('get_note', { id: pilot.id, revision: pilot.revision })).markdown,
           pilot.document.raw
@@ -369,6 +393,7 @@ try {
         const duplicate = await send({ ...save, requestId: 'duplicate', edits: [capture] });
         await publish(pool, v, policy);
         assert.equal((await receipt(duplicate.id)).status, 'verified');
+        assert.deepEqual((await pilotHistory()).items, publishedHistory.items);
         assert.equal(head(v), amended.snapshot);
         assert.equal(readFileSync(join(f.work, 'scratch.txt'), 'utf8'), 'uncommitted draft');
         console.log('Atomic corrections, retry namespace and dated evidence passed');
@@ -443,7 +468,11 @@ try {
           if (stage === 'validate')
             assert.equal(git(v.repo, 'for-each-ref', 'refs/heads/intelli/' + revoked.id), '');
           assert.equal(head(v), amended.snapshot);
+          const redacted = await pilotHistory();
+          assert.equal(redacted.items.length, 2);
+          assert.equal(redacted.items[0].publication, undefined);
           await pool.query(grantSQL, ['capture']);
+          assert.equal((await pilotHistory()).items[0].publication, undefined);
           assert.equal((await receipt(revoked.id)).code, 'forbidden');
         }
         const competing = await thought('competing');
@@ -505,13 +534,19 @@ try {
         assert.equal((await receipt(pending.id)).status, 'verified');
         assert.equal(head(v), commit);
         assert.equal(git(f.repo, 'rev-list', '--count', before + '..main'), '1');
-        assert.ok(git(f.repo, 'show', 'main:index.md').includes('inbox/resume'));
-        assert.ok(git(f.repo, 'show', 'main:log.md').includes('inbox/resume'));
+        assert.equal(tree(f.repo, commit).has('index.md'), false);
+        assert.equal(tree(f.repo, commit).has('log.md'), false);
         assert.ok(!git(f.repo, 'show', 'main:inbox/resume.md').includes('source:'));
         f.git('fetch', '-q', 'origin', 'main');
         f.git('merge', '--ff-only', 'FETCH_HEAD');
         f.put('wiki/Later.md', '---\ntitle: Later\n---\nIntervening work.\n');
-        f.git('add', 'wiki/Later.md');
+        const legacyIndex = '---\ntitle: Curated index\n---\nManual navigation.\n';
+        const legacyLog = '---\ntitle: Legacy log\n---\nOriginal log.\n';
+        f.put('index.md', legacyIndex);
+        f.put('log.md', legacyLog);
+        const tricky = 'wiki/Research (A) #1.md';
+        f.put(tricky, '---\ntitle: "]([bad](target)) <img> & A"\n---\nMore work.\n');
+        f.git('add', 'wiki/Later.md', 'index.md', 'log.md', tricky);
         f.git('commit', '-qm', 'docs: later work');
         f.git('revert', '--no-edit', commit);
         assert.ok(tree(f.work, 'HEAD').has('wiki/Later.md'));
@@ -693,8 +728,7 @@ try {
         assert.equal(readFileSync(join(pairExport, movedSource.path), 'utf8'), promoted);
         assert.equal(readFileSync(join(pairExport, inbox.path), 'utf8'), inbox.document.raw);
         console.log('Capture provenance, deduplication, permissions, move, history and export passed');
-        // A later correction belongs in the dated log, but navigation already points to the note.
-        const indexBefore = git(f.repo, 'show', 'main:index.md');
+        // A later correction leaves hand-maintained Markdown alone.
         const then = await call('get_note', { id: pilot.id });
         const followup = await send({
           requestId: 'adjust-schedule',
@@ -707,12 +741,54 @@ try {
         });
         await publish(pool, v, policy);
         assert.equal((await receipt(followup.id)).status, 'verified');
-        assert.equal(git(f.repo, 'show', 'main:index.md'), indexBefore);
-        assert.match(git(f.repo, 'show', 'main:log.md'), /Check the interview evidence/);
+        assert.equal(gitBytes(f.repo, 'show', 'main:index.md').toString(), legacyIndex);
+        assert.equal(gitBytes(f.repo, 'show', 'main:log.md').toString(), legacyLog);
+        assert.equal((await pilotHistory()).items[0].publication.reason, 'Check the interview evidence');
         assert.ok((await call('get_note', { id: pilot.id })).links.some((l: Note) => l.id === source.id));
         const waiting = await thought('awaiting-review', true);
         await publish(pool, v, policy);
         assert.equal((await receipt(waiting.id)).status, 'held');
+        const snapshot = head(v);
+        const dest = join(f.root, 'summary-export');
+        const summaries = (sha = snapshot, directory = dest) =>
+          execFileSync(process.execPath, ['server/knowledge-cli.ts', 'export-with-summaries', sha, directory], {
+            env: {
+              PATH: process.env.PATH,
+              INTELLI_KB_CONFIG: configFile,
+              INTELLI_DATABASE_URL: `postgresql://postgres@127.0.0.1:${pool.options.port}/postgres`,
+              PGPASSWORD: String(pool.options.password),
+            },
+            stdio: 'pipe',
+          });
+        assert.throws(() => summaries(f.first));
+        await stale(pool, v);
+        assert.throws(() => summaries());
+        assert.ok(!existsSync(dest));
+        await refresh(pool, v);
+        await pool.query('UPDATE kb_collections SET revision=$3 WHERE owner=$1 AND collection=$2', [...scope, f.first]);
+        assert.throws(() => summaries());
+        assert.ok(!existsSync(dest));
+        await pool.query('UPDATE kb_collections SET revision=$3 WHERE owner=$1 AND collection=$2', [...scope, snapshot]);
+        const alias = join(f.root, 'repo-link');
+        symlinkSync(v.repo, alias);
+        assert.throws(() => summaries(snapshot, join(alias, 'unsafe')));
+        assert.ok(!existsSync(join(v.repo, 'unsafe')));
+        assert.match(summaries().toString(), /with summaries/);
+        assert.throws(() => summaries());
+        for (const path of tree(f.repo, snapshot).keys())
+          assert.deepEqual(readFileSync(join(dest, 'vault', path)), gitBytes(f.repo, 'show', snapshot + ':' + path));
+        const index = readFileSync(join(dest, 'index.md'), 'utf8');
+        const log = readFileSync(join(dest, 'log.md'), 'utf8');
+        assert.ok(index.includes('(vault/wiki/Research%20%28A%29%20%231.md)'));
+        assert.ok(index.includes('(vault/index.md)') && index.includes('(vault/log.md)'));
+        assert.doesNotMatch(index, /<img>|\[bad\]|secret\.md|wiki\/Other\.md/);
+        assert.ok(index.includes('&#93;') && index.includes('&#60;img&#62;'));
+        assert.ok(log.includes('wiki/Other.md') && log.includes('wiki/Moved.md'));
+        assert.ok(log.includes(followup.id) && log.includes('Check the interview evidence'));
+        assert.ok(log.includes(client.id) && log.includes(result.requestedAt) && log.includes(pilot.revision));
+        for (const excluded of [waiting.id, duplicate.id, repeated.id, 'secret.md']) assert.ok(!log.includes(excluded));
+        assert.equal(head(v), snapshot);
+        console.log('Scoped summary export, original bytes, escaping and stale snapshot refusal passed');
         assert.equal(f.git('status', '--porcelain'), '?? scratch.txt');
         console.log('Holds, revoked grants, external edits, recovery and scoped revert passed');
       } finally {

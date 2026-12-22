@@ -9,6 +9,8 @@ Today an assistant needs direct access to a Markdown repository and its maintena
 The product change is a `feat`. The first implementation targets a synthetic vault.
 
 - Give the owner one Knowledge Base across workspaces. Capture a thought, record a source and update a related topic in one request. Keep the original evidence distinct from the conclusion.
+- Preserve a promoted source and its inbox capture as separate notes with shared provenance. Keep replay and collision checks independent of search similarity.
+- **BREAKING** Saves stop maintaining `index.md` and `log.md`. Use native search, backlinks, history and checked receipts for daily work. Keep legacy files intact and offer a separate, on-demand Markdown index and activity log with an operator export.
 - Combine semantic embeddings and regular expression (regex) matching on every query-based retrieval. Find paraphrases and precise terms together, cite each passage once and explain how it matched. Flag incomplete searches.
 - Let an authorized assistant follow links in either direction, compare revisions and retrieve original Markdown by exact note ID and revision.
 - Preserve the existing Git publication workflow. With the appropriate grants, routine saves and corrections proceed through validation and checked publication without a separate owner approval on every edit. Honor explicit review holds. Keep new capture, revision and reading independently revocable.

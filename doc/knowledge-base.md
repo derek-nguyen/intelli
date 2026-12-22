@@ -17,7 +17,7 @@ Start with three questions. Can I save an idea once, find the evidence behind a 
 ### Delivery order
 
 1. **Preserve evidence.** Import declared capture and source pairs without rewriting either note. Reject unclear matches. Reuse the existing Git, PostgreSQL and assistant connection. The [capture rules](#capture-provenance) describe the local implementation.
-2. **Reduce bookkeeping.** Today the publisher still maintains the dated Markdown log and adds missing navigation links. Keep existing authored indexes and logs intact. The proposed next step is to show activity from verified changes and revisions, with optional Markdown summaries generated on demand. Before switching, show who requested each assistant change, when it landed, why, what changed and how to open the prior revision. Distinguish failed attempts from published edits and external Git revisions from assistant requests. A revoked client must lose access. Compare the result with the legacy history before disabling either automatic update.
+2. **Reduce bookkeeping.** Use search and backlinks for navigation and [note history](#note-history) for published edits. Saves no longer maintain `index.md` or `log.md`. Existing files remain ordinary notes. Before upgrading a consumer that reads those files, switch it to the history API or [generate separate summaries](#export-rollback-and-recovery).
 3. **Improve retrieval with evidence.** Compare the same set of questions before and after excluding generated housekeeping from default search. Check paraphrases, codes, previous revisions, contentious claims and questions with no supporting evidence. Record missing or wrong citations and unexpected disclosures. Keep authored navigation and historical reports available by explicit request. Similar titles, URLs and embeddings can suggest a review, never a merge.
 4. **Cut over separately.** Inventory non-executable tooling, preserve source history and prove a rollback. Repeat the assistant workflow on the release candidate. Get owner approval for the destination, permissions and retention policy before moving personal data. Keep the original repository usable until recovery and portable export are verified.
 
@@ -46,7 +46,7 @@ Rehearse with synthetic data first. Record the input revision, expected result, 
 
 | Workflow | Acceptance check |
 | --- | --- |
-| Capture and publication | Save an inbox note and a sourced correction. Retry the same request and verify one published change, accurate history and updated navigation. A failed validation leaves the published revision unchanged. |
+| Capture and publication | Save an inbox note and a sourced correction. Retry the same request and verify one published change, accurate history, refreshed links and unchanged hand-written navigation. A failed validation leaves the published revision unchanged. |
 | Indexing and retrieval | After an edit, verify the new revision appears in search. Replay fixed paraphrase and regex queries, compare the cited passages with expected evidence and investigate any lost matches. |
 | Links and vault health | Test duplicate filenames, an ambiguous link, a broken embed and a missing attachment. Check that each finding points to the right location. Confirm qualified links resolve and review metadata or orphan-note gaps separately. |
 | Portability and recovery | Compare the exported paths and bytes against the approved inventory, reopen the export in Obsidian and check links and saved views. Restore the encrypted backup in isolation and repeat the retrieval checks. |
@@ -179,7 +179,7 @@ Every assistant on a connection shares its client identity. A receipt also requi
 }
 ```
 
-The envelope version matches the first edit. Send at most 12 edits within the 32 KiB transport limit. A new capture routes to sources when provenance is supplied and inbox otherwise. An identical capture reuses the original. Amendments require one unique body span, evidence IDs and the exact note version. The publisher updates the requested notes and dated log. It adds a navigation link only if the destination is missing from the index. Use `hold: true` for owner review. Retry the exact same request after a lost response. Changed content or a stale base needs a fresh read and request ID.
+The envelope version matches the first edit. Send at most 12 edits within the 32 KiB transport limit. A new capture routes to sources when provenance is supplied and inbox otherwise. An identical capture reuses the original. Amendments require one unique body span, evidence IDs and the exact note version. The publisher writes only the requested notes. Search and backlinks refresh after publication. Use `hold: true` for owner review. Retry the exact same request after a lost response. Changed content or a stale base needs a fresh read and request ID.
 
 | Receipt | Meaning |
 | --- | --- |
@@ -190,9 +190,21 @@ The envelope version matches the first edit. Send at most 12 edits within the 32
 | merged | Git accepted the commit. Main checks, indexing or readback remain incomplete. |
 | verified | Checks and indexed readback succeeded, or the same capture already existed. Inspect the final revision and IDs in history. |
 
+## Note history
+
+Use `get_note` with the note ID and `view: "history"` or `GET /api/notes/{id}?view=history`. Each item identifies a recorded revision, path and version. Pass the revision and ID to `get_note` with `view: "markdown"` to compare the previous text with a correction.
+
+For an edit published by Intelli, the original client can also see `publication` with the receipt ID, client, reason, request time and verification time while it retains the original grants. A reader with different grants can still see authorized revisions. An amendment also records its explanation in the Markdown itself, visible to anyone who can read that note. Keep sensitive details out of the reason. Absence of publication metadata does not establish who made an edit. A held or rejected request creates no revision. Replaying an identical capture does not reassign credit. Use `get_note_change` to investigate an individual request.
+
 ## Export, rollback and recovery
 
 Only the trusted local operator can export a complete collection. Run `npm run knowledge -- export FULL_COMMIT_SHA /absolute/new-directory`. The commit must be on main's ancestry. Use a new private destination each time. Discard an incomplete directory on error. Export copies original tracked bytes, including attachments and Bases, without Git metadata or uncommitted work. No HTTP or MCP tool accepts filesystem paths.
+
+For a portable overview, run `npm run knowledge -- export-with-summaries FULL_COMMIT_SHA /absolute/new-directory` with the same operator configuration and local database. Use the current main commit and an index checked within the last minute. Refresh the index first if it is stale. Both export modes require a fresh destination outside the bare repository.
+
+- `vault/` contains the exact tracked files. Open this directory in Obsidian. It preserves original indexes, logs and other notes.
+- `index.md` links to current Markdown notes inside that copy.
+- `log.md` lists indexed note revisions, including historical paths. It can expose verified request reasons and client identities across the collection. Keep the entire export private. The summaries cannot restore the journal or replace a backup.
 
 For rollback, revoke grants first, stop the publisher and remove delegation. Reconcile each outstanding receipt against its recorded task branch, commit and main ancestry before retrying. A successful merge survives revocation. Use a separately checked Git revert on current main if necessary, retaining later commits. Keep Git, the identity and grant tables, request keys, journal and receipts together. The previous app can ignore the additive tables.
 
@@ -202,4 +214,4 @@ For a recovery rehearsal, pause publication, take a Git bundle of all refs and a
 
 - **Obsidian 1.15.1, synthetic fixture.** On 2026-12-22 the exported ten files matched the original paths and bytes after opening offline. Obsidian resolved the alias, heading, block, relative source link and SVG. The Base displayed two Pilot rows. The earlier pilot also verified the corrected export.
 - **Composio for You, synthetic pilot.** The deployed pilot published a capture and an evidence-backed correction. Fresh reads on 2026-12-22 returned both match labels on the source and corrected passage. A separate session returned both revisions and their exact Markdown, showing the original six-week estimate and its four-week correction. The pilot is time-limited. Whole-vault export remains a local operator action.
-- **Local provenance change.** Run `node tests/vault-compatibility.ts` and `npm run test:knowledge` to exercise the exact path rule, promotion, conflicting metadata, replay, revocation, rename, recovery and export. The deployed pilot predates these changes. Repeat the provenance checks through Composio after a separately approved release.
+- **Local provenance and history checks.** Run `node tests/vault-compatibility.ts` and `npm run test:knowledge` to exercise the exact path rule, promotion, conflicting metadata, replay, revocation, rename, recovery, publication attribution and both export modes. The deployed pilot predates these changes. Repeat the provenance and history checks through Composio after a separately approved release.
