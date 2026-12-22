@@ -1,0 +1,174 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fixture } from './vault.ts';
+
+const vault = fixture();
+const { root, repo, work, first, head, put, git, commit } = vault;
+
+function run(directory: string, revision: string, failure?: RegExp) {
+  const result = spawnSync(process.execPath, ['scripts/vault-compatibility.ts', directory, revision], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, failure ? 1 : 0);
+  const { stdout: output, stderr: error } = result;
+  assert.ok(!(output + error).includes(root));
+  assert.doesNotMatch(output + error, /PRIVATE|PILOT-42|Dispatch|six weeks|fatal:|Command failed/);
+  if (failure) {
+    assert.equal(output, '');
+    assert.match(error, failure);
+  } else assert.equal(error, '');
+  return output;
+}
+
+try {
+  const original = run(repo, first);
+  const baseline = {
+    counts: {
+      notes: 7, attachmentsOrSidecars: 2, savedViews: 1, duplicateBasenames: 1,
+      unresolvedOrAmbiguousLinks: 1, brokenEmbeds: 0, missingAttachments: 0,
+    },
+    duplicateBasenames: [['wiki/a/Pilot.md', 'wiki/b/Pilot.md']],
+    unresolvedOrAmbiguousLinks: [{ path: 'wiki/Other.md', start: 21 }],
+    brokenEmbeds: [],
+    missingAttachments: [],
+  };
+  assert.deepEqual(JSON.parse(original), baseline);
+  assert.equal(run(repo, head), original);
+  // Hide each loose object independently while its tree entry remains intact.
+  const unreadable = /^Unreadable vault blob or unsupported Markdown note\.\n$/;
+  for (const file of ['assets/logo.svg', 'assets/data.csv', 'Pilots.base', 'wiki/Checklist.md']) {
+    const oid = git('rev-parse', first + ':' + file);
+    const object = join(work, '.git', 'objects', oid.slice(0, 2), oid.slice(2));
+    const hidden = join(root, 'hidden-object');
+    renameSync(object, hidden);
+    try {
+      run(work, first, unreadable);
+    } finally {
+      renameSync(hidden, object);
+    }
+  }
+  // Build malformed snapshots directly so the fixture's checkout remains intact.
+  const note = git('rev-parse', first + ':wiki/Checklist.md');
+  git('tag', '-a', 'tagged-note', '-m', 'PRIVATE', note);
+  const tagged = git('rev-parse', 'refs/tags/tagged-note');
+  const unsafe = /^Unsafe or unsupported vault entry, or unreadable tree\.\n$/;
+  function malformed(objects: string[], expected: RegExp, entries: string[] = []) {
+    const input = Buffer.concat(objects.flatMap((oid, index) => [
+      Buffer.from((entries[index] ?? '100644 PRIVATE.md') + '\0'), Buffer.from(oid, 'hex'),
+    ]));
+    const raw = join(root, 'synthetic-tree');
+    writeFileSync(raw, input);
+    const tree = git('hash-object', '--literally', '-w', '-t', 'tree', raw);
+    const revision = git('commit-tree', tree, '-p', head, '-m', 'test: malformed snapshot');
+    git('update-ref', 'refs/heads/main', revision, head);
+    try {
+      run(work, revision, expected);
+    } finally {
+      git('update-ref', 'refs/heads/main', head, revision);
+    }
+  }
+  malformed([tagged], unreadable);
+  malformed([note, note], unsafe);
+  const empty = join(root, 'empty');
+  writeFileSync(empty, '');
+  const emptyTree = git('hash-object', '-w', '-t', 'tree', empty);
+  malformed([emptyTree], unsafe, ['40000 .git']);
+  malformed([emptyTree], unsafe, ['40000 empty']);
+  malformed([note, note], unsafe, ['100644 a', '100644 a/b.md']);
+  malformed([note, git('rev-parse', head + ':wiki')], unsafe, ['100644 a', '40000 a']);
+
+  git('add', 'scratch.txt');
+  put('wiki/Checklist.md', 'PRIVATE dirty edit');
+  put('draft.md', 'PRIVATE untracked');
+  const state = () => [
+    git('show-ref'), git('status', '--porcelain'), git('diff'), git('diff', '--cached'),
+    readFileSync(join(work, 'draft.md'), 'utf8'),
+  ];
+  const before = state();
+  assert.equal(run(work, first), original);
+  assert.equal(run(work, first), original);
+  assert.deepEqual(state(), before);
+
+  git('reset', '--quiet', 'HEAD', '--', 'scratch.txt');
+  git('restore', 'wiki/Checklist.md');
+  const path = 'wiki/Extra.md';
+  const body = [
+    '---', 'title: PRIVATE', 'aliases: [PRIVATE.v2]', '---', '[[Turnaround]] ![[wiki/a/Pilot#Schedule]]',
+    '[data](../assets/data.csv) ![logo](../assets/logo.svg) `[[PRIVATE]]`',
+    '[[PRIVATE note]] [[PRIVATE.v2#PRIVATE]] ![[PRIVATE embed]]',
+    '![image](../assets/PRIVATE.png) [file](PRIVATE.pdf)',
+  ].join('\n');
+  put(path, body);
+  git('add', path);
+  git('commit', '-qm', 'docs: add synthetic references');
+  const revision = git('rev-parse', 'HEAD');
+  const at = (marker: string) => ({ path, start: body.indexOf(marker) });
+  const updated = run(work, revision);
+  assert.deepEqual(JSON.parse(updated), {
+    counts: {
+      ...baseline.counts, notes: 8, unresolvedOrAmbiguousLinks: 4, brokenEmbeds: 2, missingAttachments: 2,
+    },
+    duplicateBasenames: baseline.duplicateBasenames,
+    unresolvedOrAmbiguousLinks: [
+      at('[[PRIVATE note]]'), at('[[PRIVATE.v2#PRIVATE]]'), at('[file]'),
+      ...baseline.unresolvedOrAmbiguousLinks,
+    ],
+    brokenEmbeds: [at('![[PRIVATE embed]]'), at('![image]')],
+    missingAttachments: [at('![image]'), at('[file]')],
+  });
+  assert.equal(run(work, first), original);
+  put('assets/PRIVATE.png', 'PRIVATE');
+  assert.equal(run(work, revision), updated);
+
+  git('tag', '-a', 'synthetic', '-m', 'PRIVATE');
+  git('switch', '-qc', 'other');
+  git('commit', '--allow-empty', '-qm', 'docs: outside main');
+  for (const invalid of [
+    'main', '--help', first.slice(0, 8), '0'.repeat(40), git('rev-parse', 'HEAD'),
+    git('rev-parse', 'synthetic'), git('rev-parse', 'HEAD:wiki/Extra.md'),
+  ]) run(work, invalid, /^Expected a full commit on the ancestry of main\.\n$/);
+  git('switch', '-q', 'main');
+  put('draft.md', 'PRIVATE invalid header');
+  run(work, commit('docs: malformed note'), unreadable);
+  put('draft.md', body);
+  symlinkSync(join(root, 'PRIVATE'), join(work, 'redirect'));
+  run(work, commit('test: symlink'), unsafe);
+  git('rm', '-q', 'redirect');
+  put('run.sh', '#!/bin/sh\ntouch PRIVATE-executed\n');
+  chmodSync(join(work, 'run.sh'), 0o755);
+  run(work, commit('test: executable'), unsafe);
+  assert.equal(git('status', '--porcelain'), '');
+  git('rm', '-q', 'run.sh');
+  // A regular file mode can disguise a commit object in ls-tree output.
+  git('update-index', '--add', '--cacheinfo', '100644', first, 'wrong.base');
+  git('commit', '-qm', 'test: saved view points to a commit');
+  run(work, git('rev-parse', 'HEAD'), unreadable);
+  git('rm', '--cached', '-q', 'wrong.base');
+  git('update-index', '--add', '--cacheinfo', '160000', first, 'module');
+  git('commit', '-qm', 'test: gitlink');
+  run(work, git('rev-parse', 'HEAD'), unsafe);
+  // The local bare remote still has the missing object. Even a filter alone
+  // must fail before Git can hydrate the checkout from it.
+  const partial = /^Expected a complete local repository root without replacement refs\.\n$/;
+  const logo = git('rev-parse', first + ':assets/logo.svg');
+  const loose = join(work, '.git', 'objects', logo.slice(0, 2), logo.slice(2));
+  const hidden = join(root, 'missing-logo');
+  renameSync(loose, hidden);
+  git('config', 'remote.origin.partialCloneFilter', 'blob:none');
+  try {
+    run(work, first, partial);
+  } finally {
+    git('config', '--unset', 'remote.origin.partialCloneFilter');
+  }
+  assert.throws(() => git('cat-file', '-e', logo));
+  renameSync(hidden, loose);
+  git('config', 'remote.origin.promisor', 'true');
+  run(work, first, partial);
+  console.log('Vault compatibility checks passed.');
+} finally {
+  vault.close();
+}
