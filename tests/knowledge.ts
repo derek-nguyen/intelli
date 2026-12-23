@@ -591,7 +591,7 @@ try {
         assert.equal((await call()).length, 6);
         assert.equal((await call('search_notes', query)).code, 'forbidden');
         await pool.query("UPDATE kb_grants SET expires_at=now()+interval '1 hour' WHERE capability='read'");
-        const longText = 'A long passage. '.repeat(300);
+        const longText = 'A long passage 🚀. '.repeat(300);
         const long = await send({
           requestId: 'long',
           expectedVersion: 0,
@@ -602,11 +602,22 @@ try {
         });
         await publish(pool, v, policy);
         const longId = (await receipt(long.id)).history.at(-1).ids[0];
+        const longNote = (await notes(pool)).find((n) => n.id === longId);
+        assert.ok(longNote);
         const part = await call('get_note', { id: longId, view: 'markdown' });
-        assert.equal(part.markdown.length, 4096);
+        assert.equal(typeof part.markdown, 'string');
+        assert.ok(part.markdown.includes('🚀'));
+        assert.equal(Array.from(part.markdown).length, 4096);
+        assert.ok(part.markdown.length > 4096);
+        assert.doesNotMatch(part.markdown, /\p{Surrogate}/u);
+        assert.ok(typeof part.nextCursor === 'string' && part.nextCursor.length > 0);
         const rest = await call('get_note', { id: longId, view: 'markdown', cursor: part.nextCursor });
+        assert.equal(typeof rest.markdown, 'string');
+        assert.doesNotMatch(rest.markdown, /\p{Surrogate}/u);
         assert.equal(rest.nextCursor, null);
-        assert.ok((part.markdown + rest.markdown).endsWith(longText));
+        const reconstructed = part.markdown + rest.markdown;
+        assert.equal(reconstructed, longNote.document.raw);
+        assert.equal(reconstructed.slice(longNote.document.bodyStart), longText);
         // One assistant connection can use a stable project ID across both features.
         const [project] = (await call('get_today', { workspace: 'projects', unassigned: true })).items;
         assert.equal(project.id, 'studio');

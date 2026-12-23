@@ -1,12 +1,12 @@
 # Measuring the Intelli factory
 
-Use the [queue dashboard](https://github.com/derek-nguyen/intelli/issues/15) for live status. To compare the cost of running the factory with alternative ways of delivering work, refresh the private scorecard from the Intelli checkout on the factory host.
+This report covers the retired host queue. For current activity, see the [native Software factory](factory.md#native-software-factory). To compare the cost of running the factory with alternative ways of delivering work, refresh the private scorecard from the Intelli checkout on the factory host.
 
 ```sh
 node scripts/factory-scorecard.ts
 ```
 
-The queue already records attempts. This command reads the attempt times and verdicts in that ledger plus GitHub issue, PR and check history. It refreshes `scorecard.md` and `scorecard.json` under `~/.local/state/intelli-factory/`. It adds empty entries for new issues to `costs.json`. All three files are private. Keep them out of GitHub. Refresh while source evidence is retained and save a copy for each comparison. No additional scheduled job is installed.
+The host ledger retains historical attempts. This command reads the attempt times and verdicts in that ledger plus GitHub issue, PR and check history. It refreshes `scorecard.md` and `scorecard.json` under `~/.local/state/intelli-factory/`. It adds empty entries for new issues to `costs.json`. All three files are private. Keep them out of GitHub. Refresh while source evidence is retained and save a copy for each comparison. No additional scheduled job is installed.
 
 ## What to record
 
@@ -40,4 +40,4 @@ Before the first measured approval, create `~/.local/state/intelli-factory/sampl
 
 Run `node scripts/factory-scorecard.ts --sample` to refresh the private comparison. The start time in `sample-start.json` fixes the boundary. The first ten distinct factory issues started from that time count regardless of outcome. Retries for older issues stay excluded. Retries for included issues still count after the tenth issue starts. Compare like tasks separately before drawing conclusions.
 
-Use `sample-costs.json` for labor and spending attributed to these ten issues only. The results are in `sample-scorecard.md` and `sample-scorecard.json` alongside the all-time files. The ledger fills automatically. The reports refresh when run.
+Use `sample-costs.json` for labor and spending attributed to these ten issues only. The results are in `sample-scorecard.md` and `sample-scorecard.json` alongside the all-time files. The ledger stopped collecting attempts at the native cutover. The reports refresh when run.

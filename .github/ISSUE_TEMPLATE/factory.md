@@ -4,7 +4,7 @@ about: Scope one patch for the repository owner's approval
 title: ''
 ---
 
-<!-- Use a Conventional Commit title. This issue is public. Replace the example file list, then add factory:ready after the owner approves the final text. -->
+<!-- Use a Conventional Commit title. This issue is public. Replace the example file list. Add factory:triage first. Once ready-for-dev appears, the owner reviews the final text and adds factory:ready. -->
 
 Files: README.md
 
