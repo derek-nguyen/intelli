@@ -185,8 +185,24 @@ try {
           'invalid_input'
         );
         const exact = await call('search_notes', { query: 'Delivery takes six weeks.' });
-        assert.deepEqual(exact.items[0].matchedBy, ['semantic', 'regex']);
-        assert.equal(exact.items[0].citations[0].revision, quote.revision);
+        assert.equal(exact.status, 'complete');
+        const topHit = exact.items[0];
+        assert.ok(topHit);
+        assert.equal(topHit.id, pilot.id);
+        assert.equal(topHit.revision, pilot.revision);
+        assert.deepEqual(topHit.matchedBy, ['semantic', 'regex']);
+        const citation = topHit.citations[0];
+        assert.ok(citation);
+        assert.equal(citation.id, quote.id);
+        assert.equal(citation.revision, quote.revision);
+        const citedNote = await call('get_note', {
+          id: citation.id,
+          revision: citation.revision,
+          view: 'markdown',
+        });
+        assert.equal(citedNote.id, quote.id);
+        assert.equal(citedNote.revision, quote.revision);
+        assert.equal(citedNote.markdown, f.files[quote.path]);
         assert.equal(
           exact.items.filter((h: Hit) => h.id === pilot.id && h.start === exact.items[0].start).length,
           1
