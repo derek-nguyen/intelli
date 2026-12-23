@@ -10,7 +10,7 @@ import { app } from '../server/main.ts';
 import { remote, verifyRole } from '../server/remote.ts';
 import { currentSQL, refresh, exportVault, git, head, tree, gitBytes, stale } from '../server/vault.ts';
 import { encoder } from '../server/embedding.ts';
-import { knowledge } from '../server/knowledge.ts';
+import { knowledge, knowledgeTools } from '../server/knowledge.ts';
 import { hybrid, searchInput } from '../server/retrieval.ts';
 import { publish, type Policy } from '../server/publisher.ts';
 import type { Note } from '../server/markdown.ts';
@@ -884,6 +884,24 @@ try {
       }
     },
     async (original, copy) => {
+      const waiting = (
+        await original.query<{ id: string }>(
+          "SELECT id FROM kb_requests WHERE owner=$1 AND collection=$2 AND client=$3 AND request='awaiting-review'",
+          [...scope, client.id]
+        )
+      ).rows[0];
+      assert.ok(waiting?.id);
+      const heldReceipt = async (db: pg.Pool) => {
+        const receipt = knowledgeTools.get_note_change.output.parse(
+          await knowledge(db, null, current, 'get_note_change', { id: waiting.id })
+        );
+        assert.equal(receipt.id, waiting.id);
+        assert.equal(receipt.requestId, 'awaiting-review');
+        assert.equal(receipt.status, 'held');
+        assert.ok(receipt.history.length > 0);
+        return receipt;
+      };
+      const originalReceipt = await heldReceipt(original);
       const bundle = join(f.root, 'restore.bundle');
       writeFileSync(bundle, encryptedCopy(gitBytes(v.repo, 'bundle', 'create', '-', '--all')), {
         mode: 0o600,
@@ -896,9 +914,7 @@ try {
       assert.deepEqual(await notes(copy), await notes(original));
       const recall = async (db: pg.Pool) => (await knowledge(db, null, current, 'search_notes', query)).items;
       assert.deepEqual(await recall(copy), await recall(original));
-      const waiting = (await copy.query("SELECT id FROM kb_requests WHERE request='awaiting-review'"))
-        .rows[0];
-      assert.equal((await knowledge(copy, null, current, 'get_note_change', waiting)).status, 'held');
+      assert.deepEqual(await heldReceipt(copy), originalReceipt);
       console.log('Encrypted Git and PostgreSQL restore, reindex, held receipt and recall passed');
     }
   );
