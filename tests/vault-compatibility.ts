@@ -63,6 +63,14 @@ try {
   };
   assert.deepEqual(JSON.parse(original), baseline);
   assert.equal(run(repo, head), original);
+  const invalidRepository = /^Expected a complete local repository root without replacement refs\.\n$/;
+  git('replace', head, first);
+  try {
+    run(work, head, invalidRepository);
+  } finally {
+    git('replace', '-d', head);
+  }
+  assert.equal(run(work, head), original);
   // Hide each loose object independently while its tree entry remains intact.
   const unreadable = /^Unreadable vault blob or unsupported Markdown note\.\n$/;
   for (const file of ['assets/logo.svg', 'assets/data.csv', 'Pilots.base', 'wiki/Checklist.md']) {
@@ -209,21 +217,20 @@ try {
   run(work, git('rev-parse', 'HEAD'), unsafe);
   // The local bare remote still has the missing object. Even a filter alone
   // must fail before Git can hydrate the checkout from it.
-  const partial = /^Expected a complete local repository root without replacement refs\.\n$/;
   const logo = git('rev-parse', first + ':assets/logo.svg');
   const loose = join(work, '.git', 'objects', logo.slice(0, 2), logo.slice(2));
   const hidden = join(root, 'missing-logo');
   renameSync(loose, hidden);
   git('config', 'remote.origin.partialCloneFilter', 'blob:none');
   try {
-    run(work, first, partial);
+    run(work, first, invalidRepository);
   } finally {
     git('config', '--unset', 'remote.origin.partialCloneFilter');
   }
   assert.throws(() => git('cat-file', '-e', logo));
   renameSync(hidden, loose);
   git('config', 'remote.origin.promisor', 'true');
-  run(work, first, partial);
+  run(work, first, invalidRepository);
   console.log('Vault compatibility checks passed.');
 } finally {
   vault.close();
