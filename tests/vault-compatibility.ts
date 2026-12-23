@@ -158,8 +158,8 @@ try {
   assert.equal(run(work, revision), updated);
 
   put('draft.md', body);
-  const capture = (type: string, fingerprint = 'PRIVATE') =>
-    ['---', 'type: ' + type, 'Capture ID: example', 'Capture fingerprint: ' + fingerprint,
+  const capture = (type: string, fingerprint = 'PRIVATE', id = 'example') =>
+    ['---', 'type: ' + type, 'Capture ID: ' + id, 'Capture fingerprint: ' + fingerprint,
       '---', 'PRIVATE'].join('\n');
   put('inbox/Original.md', capture('capture'));
   put('sources/Derived.md', capture('source'));
@@ -174,6 +174,19 @@ try {
   run(work, commit('test: reject a third claimant'), unreadable);
   git('rm', '-q', 'inbox/Original.md', 'sources/Derived.md', 'sources/Third.md');
   git('commit', '-qm', 'test: remove promotion examples');
+
+  put('inbox/First.md', capture('capture', 'shared', 'first'));
+  put('sources/Second.md', capture('source', 'shared', 'second'));
+  const separate = commit('test: distinct captures with matching fingerprints');
+  const separateReport = run(work, separate);
+  assert.equal(JSON.parse(separateReport).counts.promotedPairs, 0);
+  put('sources/First.md', capture('source', 'shared', 'first'));
+  put('inbox/Second.md', capture('capture', 'shared', 'second'));
+  const paired = commit('test: pair distinct captures');
+  assert.equal(JSON.parse(run(work, paired)).counts.promotedPairs, 2);
+  assert.equal(run(work, separate), separateReport);
+  git('rm', '-q', 'inbox/First.md', 'inbox/Second.md', 'sources/First.md', 'sources/Second.md');
+  git('commit', '-qm', 'test: remove distinct capture examples');
 
   git('tag', '-a', 'synthetic', '-m', 'PRIVATE');
   git('switch', '-qc', 'other');
