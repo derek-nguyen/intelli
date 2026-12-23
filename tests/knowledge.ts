@@ -190,6 +190,25 @@ try {
         const down = await knowledge(reader, null, current, 'search_notes', query, offline);
         assert.equal(down.status, 'degraded');
         assert.deepEqual(down.branches, { semantic: 'model_or_index_unavailable', regex: 'ok' });
+        assert.ok(Array.isArray(down.items));
+        down.items.forEach((item: unknown) => {
+          assert.ok(item !== null && typeof item === 'object' && 'matchedBy' in item);
+          assert.deepEqual(item.matchedBy, ['regex']);
+        });
+        assert.ok(
+          down.items.some(
+            (item: unknown) =>
+              item !== null &&
+              typeof item === 'object' &&
+              'text' in item &&
+              typeof item.text === 'string' &&
+              item.text.includes('PILOT-42') &&
+              'id' in item &&
+              item.id === find('Idea').id &&
+              'revision' in item &&
+              item.revision === find('Idea').revision
+          )
+        );
         await assert.rejects(
           knowledge(
             reader,
@@ -209,9 +228,17 @@ try {
           (await pool.query('SELECT * FROM kb_vectors')).rows.map((r) => [r.fingerprint, r.vector])
         );
         const args = searchInput.parse(query);
-        assert.equal(
-          (await hybrid(all, args, encoder, vectors, undefined, { bytes: 1, ms: 50 })).status,
-          'degraded'
+        const scanDown = await hybrid(all, args, encoder, vectors, undefined, { bytes: 1, ms: 50 });
+        assert.equal(scanDown.status, 'degraded');
+        assert.deepEqual(scanDown.branches, { semantic: 'ok', regex: 'scan_unavailable' });
+        for (const item of scanDown.items) assert.deepEqual(item.matchedBy, ['semantic']);
+        assert.ok(
+          scanDown.items.some(
+            (item) =>
+              item.text.includes('month and a half') &&
+              item.id === find('Reminder').id &&
+              item.revision === find('Reminder').revision
+          )
         );
         await assert.rejects(hybrid(all, args, offline, vectors, undefined, { bytes: 100000, ms: 0 }), {
           code: 'unavailable',
