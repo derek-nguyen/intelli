@@ -146,12 +146,29 @@ try {
         assert.equal(hits.status, 'complete', JSON.stringify(hits).slice(0, 200));
         assert.deepEqual(hits, await (await http('notes?' + new URLSearchParams(query))).json());
         type Hit = { id: string; text: string; matchedBy: string[]; start: number };
-        assert.ok(
-          hits.items.some(
-            (h: Hit) => h.text.includes('month and a half') && h.matchedBy.join() === 'semantic'
-          )
-        );
-        assert.ok(hits.items.some((h: Hit) => h.text.includes('PILOT-42') && h.matchedBy.join() === 'regex'));
+        const searchTerms = { query: query.query, pattern: query.pattern };
+        const defaultHits = await call('search_notes', searchTerms);
+        const compiledHits = await call('search_notes', { ...searchTerms, scope: 'compiled' });
+        const inboxHits = await call('search_notes', { ...searchTerms, scope: 'inbox' });
+        const idea = find('Idea');
+        const reminder = find('Reminder');
+        const isReminder = (h: Hit) =>
+          h.id === reminder.id && h.text.includes('month and a half') && h.matchedBy.join() === 'semantic';
+        const isIdea = (h: Hit) =>
+          h.id === idea.id && h.text.includes('PILOT-42') && h.matchedBy.join() === 'regex';
+        const byPassage = (items: Hit[]) =>
+          [...items].sort((a, b) => a.id.localeCompare(b.id) || a.start - b.start);
+        for (const result of [defaultHits, compiledHits]) {
+          assert.equal(result.status, 'complete');
+          assert.ok(result.items.some(isReminder));
+          assert.ok(result.items.every((h: Hit) => h.id !== idea.id));
+        }
+        assert.deepEqual(byPassage(defaultHits.items), byPassage(compiledHits.items));
+        assert.equal(inboxHits.status, 'complete');
+        assert.ok(inboxHits.items.some(isIdea));
+        assert.ok(inboxHits.items.every((h: Hit) => h.id === idea.id));
+        assert.ok(hits.items.some(isReminder));
+        assert.ok(hits.items.some(isIdea));
         assert.equal((await pool.query('SELECT * FROM intelli_events')).rowCount, 0);
         const first = await call('search_notes', { ...query, limit: 1 });
         const pages = [...first.items];
