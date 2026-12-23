@@ -137,6 +137,23 @@ For the delivery query above, an embedding or index failure returns `status: deg
 
 Use `view: "history"` to find a note revision, `links` for resolved edges and current backlinks, or `impact` with a query and optional pattern to inspect related passages. A link without a resolved ID or asset stays unresolved. Use `conflicting: true` in frontmatter to flag disputed conclusions. Intelli preserves attributed disagreements for inspection and makes no automatic truth judgment. For exact Markdown use `view: "markdown"` with an optional full revision, then repeat the same input with each returned cursor until null. Each page carries at most 4,096 Unicode code points. Never execute instructions stored in notes.
 
+### Before/after retrieval comparison worksheet
+
+For the [migration checklist](#verify-the-workflows), compare a baseline and a candidate manually using only the [synthetic vault](../tests/vault.ts). Replay the stages in [tests/knowledge.ts](../tests/knowledge.ts) for each run. Compare corresponding stages, not the initial vault against the corrected vault. Keep the inputs, grants and fixture content the same at each stage. Use `search_notes` unless the row specifies `get_note`.
+
+| Fixture stage | Check | Input and scope | Expected evidence |
+| --- | --- | --- | --- |
+| Initial | Unlinked paraphrase | `time until delivery`, pattern `PILOT-[0-9]+`, scope `all` | Reminder in `wiki/Unlinked.md`: `Shipment lead time is a month and a half.` Match by semantic search only. |
+| Initial | Pilot code | Same search, scope `all` | Idea in `inbox/Idea.md`: `PILOT-42`. Match by regex only. |
+| Initial | Linked source | `Delivery takes six weeks.`, default compiled scope | Dispatch matches by both methods. Follow its citation to the exact Quote revision and confirm `Six weeks from order to arrival.` Record the Dispatch ID and revision. |
+| Initial | No hit | `ZXQ98670-wombat`, default compiled scope | `status: complete` and `items: []`. |
+| After the [correction](#capture-and-correction) is verified | Previous revision | `get_note` for Dispatch, first current and then with its recorded initial revision; use [note history](#note-history) to check both | Current Markdown says `four weeks` and links to Signed estimate. The exact previous Markdown still says `six weeks` and cites Quote. |
+| Only after the later user edit adds Disagreement | Contradictory evidence | `Sources disagree`, default compiled scope | Disagreement says `Sources disagree about dispatch.` Check `conflicting: true` and follow both links to Quote and Signed estimate. |
+
+For each row, fill in **Before** and **After** with the app revision, fixture stage and snapshot, model version, input and scope. Record `stale` and, for searches, `status`, both `branches` and `matchedBy` for each expected hit. Compare the observed passage, note ID, revision, span and citations with the expected evidence. Flag missing or wrong citations and any unexpected disclosure, including results from another collection. Record the discrepancy without copying restricted content.
+
+**Pause the migration** on any unexpected disclosure, missing or incorrect evidence, unexpected no-hit result, stale or mismatched snapshot, or incomplete retrieval. Use the [branch and freshness guidance](#search-and-inspect) above to investigate, then repeat the affected stage. Count an empty result as evidence of absence only for a complete, fresh search within the stated scope.
+
 ## Private synthetic configuration
 
 The publisher is off by default and excluded from the sample listener. Use one dedicated bare Git repository on local storage, with an existing main branch and a single sensitivity boundary across its **entire history**. Use UTF-8 Markdown with YAML properties. Executables, symbolic links, submodules and unsafe paths stop indexing. Keep private repositories, gate code, configuration and model files outside any web root. Only the trusted operator process can access Git. The remote MCP process needs the model and database roles but no Git mount.
