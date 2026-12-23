@@ -10,8 +10,8 @@ import { app } from '../server/main.ts';
 import { remote, verifyRole } from '../server/remote.ts';
 import { currentSQL, refresh, exportVault, git, head, tree, gitBytes, stale } from '../server/vault.ts';
 import { encoder } from '../server/embedding.ts';
-import { knowledge, knowledgeTools } from '../server/knowledge.ts';
-import { hybrid, searchInput } from '../server/retrieval.ts';
+import { grants, key, knowledge, knowledgeTools, required } from '../server/knowledge.ts';
+import { hybrid, page, searchInput } from '../server/retrieval.ts';
 import { publish, type Policy } from '../server/publisher.ts';
 import type { Note } from '../server/markdown.ts';
 import { fixture } from './vault.ts';
@@ -620,7 +620,29 @@ try {
         f.put('log.md', legacyLog);
         const tricky = 'wiki/Research (A) #1.md';
         f.put(tricky, '---\ntitle: "]([bad](target)) <img> & A"\n---\nMore work.\n');
-        f.git('add', 'wiki/Later.md', 'index.md', 'log.md', tricky);
+        const reportPath = 'wiki/Review.md';
+        const reportQuery = 'ZXQ98670-wombat';
+        const reportHeader = '---\ntitle: Maintenance review\ntype: generated-housekeeping\n---\n';
+        const originalReport = reportHeader + reportQuery + '\n\n[[index]]\n';
+        const currentReport = originalReport + '\nNavigation audit.\n';
+        const navigation: Record<string, string> = {
+          'wiki/Body.md': '---\ntitle: Body example\n---\nNavigation audit. type: generated-housekeeping\n',
+          'wiki/Similar.md': '---\ntype: generated-housekeeping-draft\n---\nNavigation audit.\n',
+          'wiki/Case.md': '---\ntype: Generated-Housekeeping\n---\nNavigation audit.\n',
+          'wiki/Space.md': '---\ntype: "generated-housekeeping "\n---\nNavigation audit.\n',
+          'wiki/List.md': '---\ntype: [generated-housekeeping]\n---\nNavigation audit.\n',
+          'wiki/Guide.md': '---\ntype: guide\n---\nNavigation audit. [[wiki/Review]]\n',
+        };
+        const scopedReports = {
+          'sources/Audit.md': reportHeader + 'Source audit marker.\n',
+          'inbox/Audit.md': reportHeader + 'Inbox audit marker.\n',
+        };
+        f.put(reportPath, originalReport);
+        for (const [path, raw] of Object.entries({ ...navigation, ...scopedReports })) f.put(path, raw);
+        f.git(
+          'add', 'wiki/Later.md', 'index.md', 'log.md', tricky, reportPath,
+          ...Object.keys(navigation), ...Object.keys(scopedReports)
+        );
         f.git('commit', '-qm', 'docs: later work');
         f.git('revert', '--no-edit', commit);
         assert.ok(tree(f.work, 'HEAD').has('wiki/Later.md'));
@@ -628,6 +650,208 @@ try {
         f.git('push', '-q', 'origin', 'main');
         await publish(pool, v, policy);
         assert.ok((await notes(pool)).some((n) => n.path === 'wiki/Later.md'));
+        const previousReport = (await notes(pool)).find((n) => n.path === reportPath);
+        assert.ok(previousReport);
+        assert.equal(previousReport.document.noteType, 'generated-housekeeping');
+        f.put(reportPath, currentReport);
+        f.git('add', reportPath);
+        f.git('commit', '-qm', 'docs: update synthetic maintenance review');
+        f.git('push', '-q', 'origin', 'main');
+        await refresh(pool, v);
+        const laterNotes = await notes(pool);
+        const atPath = (path: string) => {
+          const found = laterNotes.find((n) => n.path === path);
+          assert.ok(found, path);
+          return found;
+        };
+        const report = atPath(reportPath);
+        const authoredIndex = atPath('index.md');
+        const guide = atPath('wiki/Guide.md');
+        assert.equal(report.id, previousReport.id);
+        assert.notEqual(report.revision, previousReport.revision);
+        assert.equal(report.document.raw, currentReport);
+        assert.equal(report.document.noteType, 'generated-housekeeping');
+        const searchBoth = async (input: Record<string, string | number>) => {
+          const params = new URLSearchParams();
+          for (const [name, value] of Object.entries(input)) params.set(name, String(value));
+          const response = await http('notes?' + params);
+          assert.equal(response.status, 200);
+          const result = knowledgeTools.search_notes.output.parse(await call('search_notes', input));
+          assert.deepEqual(await response.json(), result);
+          assert.equal(result.status, 'complete');
+          assert.deepEqual(result.branches, { semantic: 'ok', regex: 'ok' });
+          assert.equal(result.stale, false);
+          return result;
+        };
+        const markedOnly = { query: reportQuery };
+        for (const input of [markedOnly, { ...markedOnly, scope: 'compiled' }]) {
+          const result = await searchBoth(input);
+          assert.deepEqual(result.items, []);
+          assert.equal(result.nextCursor, null);
+        }
+        const optedIn = await searchBoth({ ...markedOnly, scope: 'all' });
+        const reportHit = optedIn.items.find((item) => item.id === report.id && item.text === reportQuery);
+        assert.ok(reportHit);
+        assert.deepEqual(reportHit.matchedBy, ['semantic', 'regex']);
+        assert.equal(reportHit.revision, report.revision);
+        assert.equal(currentReport.slice(reportHit.start, reportHit.end), reportQuery);
+        assert.ok(reportHit.citations.some((c) => c.id === authoredIndex.id && c.revision === authoredIndex.revision));
+        assert.equal((await call('search_notes', { ...markedOnly, scope: 'all' }, hiddenToken)).code, 'forbidden');
+        assert.equal((await call('get_note', { id: report.id }, hiddenToken)).code, 'forbidden');
+        for (const [scopeName, markerText] of [
+          ['sources', 'Source audit marker.'],
+          ['inbox', 'Inbox audit marker.'],
+        ] as const) {
+          const scoped = await searchBoth({ query: markerText, scope: scopeName });
+          assert.ok(scoped.items.some((item) => item.path === scopeName + '/Audit.md' && item.matchedBy.includes('regex')));
+          assert.ok(scoped.items.every((item) => item.path.startsWith(scopeName + '/')));
+        }
+        const navigationQuery = {
+          query: 'Navigation audit.',
+          pattern: 'Navigation audit|Manual navigation|Original log|Source audit marker|Inbox audit marker',
+        };
+        const ordinary = await searchBoth(navigationQuery);
+        const explicit = await searchBoth({ ...navigationQuery, scope: 'compiled' });
+        assert.deepEqual(ordinary, explicit);
+        for (const path of ['index.md', 'log.md', ...Object.keys(navigation)]) {
+          const expected = atPath(path);
+          assert.ok(ordinary.items.some((item) => item.id === expected.id && item.matchedBy.includes('regex')), path);
+        }
+        assert.ok(ordinary.items.every((item) => item.id !== report.id && atPath(item.path).document.scope === 'compiled'));
+        const guideHit = ordinary.items.find((item) => item.id === guide.id);
+        assert.ok(guideHit?.citations.some((c) => c.id === report.id && c.revision === report.revision));
+        const inclusive = await searchBoth({ ...navigationQuery, scope: 'all' });
+        assert.ok(inclusive.items.some((item) => item.id === report.id && item.matchedBy.includes('regex')));
+        for (const path of Object.keys(scopedReports)) assert.ok(inclusive.items.some((item) => item.path === path));
+
+        // Reconstruct the former binding independently from the current generation and read grant.
+        const accessKey = key(current());
+        const readGrant = required(await grants(pool, accessKey));
+        const generation = (await pool.query(
+          'SELECT generation FROM kb_collections WHERE owner=$1 AND collection=$2', scope
+        )).rows[0].generation;
+        const oldCursor = (scopeName: 'compiled' | 'all') => {
+          const input = searchInput.parse({ ...navigationQuery, scope: scopeName, limit: 1 });
+          const binding = [
+            accessKey, readGrant, generation, 'search_notes', { ...input, cursor: undefined },
+            { semantic: 'ok', regex: 'ok' }, 'rrf60-v1',
+          ];
+          const token = page([0, 1], input, client.token, binding).nextCursor;
+          assert.ok(token);
+          return token;
+        };
+        const compiledPage = await searchBoth({ ...navigationQuery, limit: 1 });
+        const allPage = await searchBoth({ ...navigationQuery, scope: 'all', limit: 1 });
+        assert.ok(compiledPage.nextCursor);
+        assert.ok(allPage.nextCursor);
+        assert.equal(allPage.nextCursor, oldCursor('all'));
+        const previousCursor = oldCursor('compiled');
+        assert.notEqual(compiledPage.nextCursor, previousCursor);
+        for (const input of [
+          { ...navigationQuery, limit: 1, cursor: previousCursor },
+          { ...navigationQuery, scope: 'compiled', limit: 1, cursor: previousCursor },
+          { ...navigationQuery, scope: 'compiled', limit: 1, cursor: allPage.nextCursor },
+          { ...navigationQuery, scope: 'all', limit: 1, cursor: compiledPage.nextCursor },
+        ]) {
+          assert.deepEqual(await call('search_notes', input), { code: 'invalid_input' });
+          const params = new URLSearchParams();
+          for (const [name, value] of Object.entries(input)) params.set(name, String(value));
+          assert.equal((await http('notes?' + params)).status, 400);
+        }
+        const restarted = await searchBoth({ ...navigationQuery, scope: 'compiled', limit: 1 });
+        assert.deepEqual(restarted, compiledPage);
+        const collected = [...restarted.items];
+        let next = restarted.nextCursor;
+        while (next) {
+          assert.ok(collected.length < ordinary.items.length);
+          const subsequent = await searchBoth({ ...navigationQuery, scope: 'compiled', limit: 1, cursor: next });
+          collected.push(...subsequent.items);
+          next = subsequent.nextCursor;
+        }
+        assert.deepEqual(collected, ordinary.items);
+        assert.equal(new Set(collected.map((item) => item.id + ':' + item.start)).size, collected.length);
+        const allSecond = await searchBoth({ ...navigationQuery, scope: 'all', limit: 1, cursor: oldCursor('all') });
+        assert.deepEqual(allSecond.items, inclusive.items.slice(1, 2));
+
+        // Give 100 marked passages strictly higher scores than the authored passage in both rankings.
+        // Filtering after either top-100 limit would lose the only eligible result.
+        const rankedReport: Note = {
+          ...report,
+          document: {
+            ...report.document,
+            title: 'Report',
+            passages: Array.from({ length: 100 }, (_, i) => ({
+              heading: 'Audit', start: i * 10, end: i * 10 + 5, text: 'Audit', fingerprint: 'marked',
+            })),
+          },
+        };
+        const rankedGuide: Note = {
+          ...guide,
+          document: {
+            ...guide.document,
+            title: 'Guide',
+            passages: [{ heading: 'Guide', start: 0, end: 13, text: 'Manual audit.', fingerprint: 'authored' }],
+          },
+        };
+        const rankedNotes = [rankedReport, rankedGuide];
+        const fixedModel = { ...encoder, dimensions: 2, async encode() { return [1, 0]; } };
+        const fixedVectors = new Map<string, number[]>([['marked', [1, 0]], ['authored', [0.6, 0.8]]]);
+        const rankingArgs = searchInput.parse({ query: 'Audit' });
+        const ranked = await hybrid(rankedNotes, rankingArgs, fixedModel, fixedVectors);
+        assert.equal(ranked.status, 'complete');
+        assert.deepEqual(ranked.items.map((item) => item.id), [guide.id]);
+        assert.deepEqual(ranked.items[0].matchedBy, ['semantic', 'regex']);
+        const unfiltered = await hybrid(rankedNotes, { ...rankingArgs, scope: 'all' }, fixedModel, fixedVectors);
+        assert.equal(unfiltered.status, 'complete');
+        assert.equal(unfiltered.items.length, 100);
+        assert.ok(unfiltered.items.every((item) => item.id === report.id && item.matchedBy.length === 2));
+        for (const branch of ['regex', 'semantic'] as const) {
+          const surviving = (scopeName: 'compiled' | 'all') => hybrid(
+            rankedNotes, { ...rankingArgs, scope: scopeName }, fixedModel,
+            branch === 'regex' ? null : fixedVectors, undefined,
+            branch === 'semantic' ? { bytes: 1, ms: 500 } : undefined
+          );
+          const filtered = await surviving('compiled');
+          const control = await surviving('all');
+          const health = branch === 'regex'
+            ? { semantic: 'model_or_index_unavailable', regex: 'ok' }
+            : { semantic: 'ok', regex: 'scan_unavailable' };
+          for (const result of [filtered, control]) {
+            assert.equal(result.status, 'degraded');
+            assert.deepEqual(result.branches, health);
+            for (const item of result.items) assert.deepEqual(item.matchedBy, [branch]);
+          }
+          assert.deepEqual(filtered.items.map((item) => item.id), [guide.id]);
+          assert.equal(control.items.length, 100);
+          assert.ok(control.items.every((item) => item.id === report.id));
+        }
+        const legacyDocument = { ...rankedReport.document };
+        delete legacyDocument.noteType;
+        const legacyResult = await hybrid([{ ...rankedReport, document: legacyDocument }], rankingArgs, fixedModel, fixedVectors);
+        assert.equal(legacyResult.items.length, 100);
+
+        const reportImpact = await call('get_note', { id: authoredIndex.id, view: 'impact', ...markedOnly });
+        assert.equal(reportImpact.status, 'complete');
+        assert.ok(reportImpact.items.some((item: Hit) => item.id === report.id && item.text === reportQuery));
+        assert.ok(reportImpact.backlinks.some((item: Note) => item.id === report.id));
+        const reportLinks = await call('get_note', { id: report.id, view: 'links' });
+        assert.ok(reportLinks.links.some((item: Note) => item.id === authoredIndex.id));
+        assert.ok(reportLinks.backlinks.some((item: Note) => item.id === guide.id));
+        assert.equal((await call('get_note', { id: report.id })).markdown, currentReport);
+        const reportHistory = await call('get_note', { id: report.id, view: 'history' });
+        assert.deepEqual(reportHistory.items.map((item: Note) => item.revision), [report.revision, previousReport.revision]);
+        for (const [revision, raw] of [[report.revision, currentReport], [previousReport.revision, originalReport]] as const) {
+          const exactReport = await call('get_note', { id: report.id, revision, view: 'markdown' });
+          assert.equal(exactReport.markdown, raw);
+          assert.equal(exactReport.revision, revision);
+          assert.deepEqual(await (await http('notes/' + report.id + '?view=markdown&revision=' + revision)).json(), exactReport);
+        }
+        const reportExport = join(f.root, 'report-export');
+        exportVault(v, head(v), reportExport);
+        for (const [path, raw] of Object.entries({
+          [reportPath]: currentReport, 'index.md': legacyIndex, 'log.md': legacyLog, ...navigation, ...scopedReports,
+        })) assert.deepEqual(readFileSync(join(reportExport, path)), Buffer.from(raw));
+        console.log('Compiled housekeeping exclusion, scoped recovery, ranking limits and cursor compatibility passed');
         for (const mode of ['100755', '120000']) {
           const blob = f.git('hash-object', '-w', 'scratch.txt');
           f.git('update-index', '--add', '--cacheinfo', mode, blob, 'wiki/unsafe.md');
@@ -692,6 +916,11 @@ try {
         const discovery = (await request()).tools as { name: string; description: string }[];
         for (const name of ['save_notes', 'search_notes'])
           assert.ok(discovery.find((t) => t.name === name)?.description.includes('[project:ID]'));
+        const searchDescription = discovery.find((t) => t.name === 'search_notes')?.description;
+        assert.ok(searchDescription);
+        assert.match(searchDescription, /compiled.*generated-housekeeping/);
+        assert.match(searchDescription, /scope: "all"/);
+        assert.match(searchDescription, /without a cursor/);
         for (const name of ['get_today', 'propose_change', 'save_notes', 'search_notes'])
           assert.ok(catalog.includes(name));
         for (const name of ['link_area', 'approve_change']) assert.ok(!catalog.includes(name));
