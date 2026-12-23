@@ -129,6 +129,27 @@ The combined test in `tests/knowledge.ts` covers this flow with one synthetic re
 
 Start with `{"query":"time until delivery","pattern":"PILOT-[0-9]+","scope":"all"}`. Expect the unlinked month-and-a-half paraphrase and the exact pilot code. An ordinary query such as `C++` is literal. A supplied pattern replaces just the literal expression. The semantic branch always uses the query. Compiled notes are the default scope. Request `sources`, `inbox` or `all` explicitly.
 
+### Generated housekeeping and compiled search
+
+**Breaking search change:** omitting `scope` and specifying `scope: "compiled"` both exclude a note when its indexed YAML `type` is the exact string `generated-housekeeping`. The exclusion happens before either retrieval method ranks or limits passages. A report therefore cannot consume a compiled ranking slot, even when only one method is available. A complete empty result means no matching eligible passages were found, not that no report exists.
+
+Use this frontmatter only for a report deliberately classified as generated maintenance material:
+
+```yaml
+---
+title: Maintenance review
+type: generated-housekeeping
+---
+```
+
+There is no filename, folder, title or body-text heuristic. Authored `index.md` and `log.md` remain eligible unless explicitly marked. Missing types, lists, similar strings, different capitalization and quoted values with extra whitespace do not match. Search uses the existing parsed `noteType`; an older indexed revision without that field stays eligible even if its raw Markdown contains the marker. This change neither reparses older records nor automatically tags notes.
+
+To find a marked report, call `search_notes` with `{"query":"Maintenance review","scope":"all"}` or use `GET /api/notes?query=Maintenance%20review&scope=all`. This also searches authorized sources and inbox notes. Confirm the result's ID, revision and passage before citing it. If the ID is known, use `get_note` directly, optionally with the exact revision and `view: "markdown"`. The marker is not a permission boundary. It does not remove notes, suppress citations or backlinks, change `sources` or `inbox` searches, or alter impact queries, history or exports. All existing grants still apply.
+
+Compiled cursors issued under the previous policy return `invalid_input`, even when the snapshot is unchanged. Discard the cursor, repeat the original search from page one and follow only its new cursors. Start a fresh search when switching scopes. Other search scopes and note views retain their existing cursor bindings. To roll back this policy, restore the previous application revision and restart compiled searches without a cursor; no note rewrite, grant change or storage migration is needed.
+
+### Ranking and result health
+
 Both branches see the same authorized generation. MiniLM uses 384 normalized dimensions and a fixture-calibrated cosine floor of 0.40. RE2 scans titles, aliases, headings and passages case-insensitively. Queries must be nonblank and at most 512 UTF-16 units, patterns 256. Invalid expressions fail before search. The scan discards partial results after 16 MiB or 500 ms. Semantic retrieval has a 10-second deadline. Each branch contributes its top 100 spans to reciprocal rank fusion with constant 60. Pages contain 20 results by default and at most 100. Restart pagination after a grant, branch, query or snapshot change.
 
 Inspect `matchedBy`, source links, heading, revision and the half-open UTF-16 span in the original Markdown. A metadata-only result is a lead. Follow the citation before treating it as evidence. A complete empty search means neither method found a match within scope. With one failure, `degraded` and `branches` identify the gap. Two failures return `unavailable`. Exact reads remain independent. Check `stale` separately. The publisher polls every 15 seconds. Observed changes and failed refreshes mark the previous snapshot stale, and a snapshot unchecked for one minute expires automatically.

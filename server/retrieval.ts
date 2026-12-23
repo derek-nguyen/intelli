@@ -136,7 +136,12 @@ export async function hybrid(
   limits = { bytes: 16 * 1024 * 1024, ms: 500 }
 ) {
   const entries = notes
-    .filter((n) => args.scope === 'all' || n.document.scope === args.scope)
+    .filter(
+      ({ document }) =>
+        args.scope === 'all' ||
+        (document.scope === args.scope &&
+          (args.scope !== 'compiled' || document.noteType !== 'generated-housekeeping'))
+    )
     .flatMap((note) =>
       note.document.passages.map((passage) => ({
         note,
