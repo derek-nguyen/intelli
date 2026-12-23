@@ -13,7 +13,7 @@ import { encoder } from '../server/embedding.ts';
 import { grants, key, knowledge, knowledgeTools, required } from '../server/knowledge.ts';
 import { hybrid, page, searchInput } from '../server/retrieval.ts';
 import { publish, type Policy } from '../server/publisher.ts';
-import { markdown, type Note } from '../server/markdown.ts';
+import { markdown, resolveLinks, type Note } from '../server/markdown.ts';
 import { fixture } from './vault.ts';
 import { isolated, encryptedCopy } from './postgres.ts';
 
@@ -50,6 +50,35 @@ for (const ending of ['\n', '\r\n', '\r']) {
   assert.equal(later.bodyStart, 0);
   assert.equal(later.title, 'Harbor');
   assert.deepEqual(later.aliases, []);
+}
+// The tokenizer skips one initial BOM. Any further U+FEFF characters are content.
+{
+  const note = (path: string, raw: string): Note => ({
+    path, id: path, revision: 'snapshot', version: 1, recorded: '', document: markdown(path, raw),
+  });
+  const quote = note('sources/Quote.md', 'Quote.');
+  const link = '[[sources/Quote]]';
+  for (const ending of ['\n', '\r\n', '\r']) {
+    for (const header of ['', ['---', 'title: Harbor', '---', ''].join(ending)]) {
+      for (const prefix of ['', '\uFEFF', '\uFEFF\uFEFF', '\uFEFF\uFEFF\uFEFF']) {
+        const raw = header + prefix + 'Harbor beacon' + ending + ending + link;
+        const harbor = note('wiki/Harbor.md', raw);
+        resolveLinks([harbor, quote], new Set([harbor.path, quote.path]));
+        const { document } = harbor;
+        assert.equal(document.raw, raw);
+        assert.equal(document.bodyStart, header.length);
+        const text = prefix.slice(1) + 'Harbor beacon';
+        const start = raw.indexOf(text, header.length);
+        const linkStart = raw.indexOf(link);
+        assert.deepEqual(document.passages.map((p) => [p.text, p.start, p.end]), [
+          [text, start, start + text.length],
+          [link, linkStart, raw.length],
+        ]);
+        assert.equal(document.links[0].start, linkStart);
+        assert.equal(document.links[0].id, quote.id);
+      }
+    }
+  }
 }
 for (const scopeName of ['sources', 'inbox'] as const) {
   const document = markdown(scopeName + '/Harbor.md', '# Heading\n\nCapture ID: body-only');

@@ -111,7 +111,7 @@ export function markdown(path: string, raw: string): Document {
       for (const m of text.matchAll(/(?:^|\s)(\^[\w-]+)\s*$/gm)) anchors.push(m[1]);
     } else if ('children' in node) node.children.forEach(visit);
   }
-  for (const node of fromMarkdown(body.slice(bom)).children) {
+  for (const node of fromMarkdown(body).children) {
     const start = bom + node.position!.start.offset!,
       end = bom + node.position!.end.offset!;
     visit(node);
