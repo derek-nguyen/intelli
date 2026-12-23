@@ -560,6 +560,20 @@ try {
         const moved = await call('get_note', { id: other.id, view: 'history' });
         assert.equal(moved.items[0].path, 'wiki/Moved.md');
         assert.equal(moved.items[1].path, 'wiki/Other.md');
+        const afterRename: string = moved.items[0].revision;
+        const beforeRename: string = moved.items[1].revision;
+        assert.notEqual(beforeRename, afterRename);
+        const expectedMarkdown = f.files['wiki/Other.md'] + '\nA historical edit.\n';
+        for (const [revision, path] of [
+          [beforeRename, 'wiki/Other.md'],
+          [afterRename, 'wiki/Moved.md'],
+        ] as const) {
+          const note = await call('get_note', { id: other.id, revision });
+          assert.equal(note.id, other.id);
+          assert.equal(note.revision, revision);
+          assert.equal(note.path, path);
+          assert.equal(note.markdown, expectedMarkdown);
+        }
         assert.equal((await call('get_note', { id: find('Research').id })).code, 'not_found');
         assert.ok(
           !(await call('search_notes', { query: 'C++' })).items.some(
