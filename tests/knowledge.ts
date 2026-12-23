@@ -1171,7 +1171,9 @@ try {
         assert.ok(harborLinks.links.some((item: Note) => item.id === quote.id));
         const quoteLinks = await call('get_note', { id: quote.id, view: 'links' });
         assert.ok(quoteLinks.backlinks.some((item: Note) => item.id === harbor.id));
-        for (const input of [{ query: harborText }, { query: harborText, scope: 'compiled' }]) {
+        for (const scopeName of [undefined, 'compiled'] as const) {
+          const input: Record<string, string | number> = { query: harborText };
+          if (scopeName !== undefined) input.scope = scopeName;
           const found = await searchBoth(input);
           const hit = found.items.find((item) => item.id === harbor.id && item.text === harborText);
           assert.ok(hit);
