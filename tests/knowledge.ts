@@ -13,10 +13,28 @@ import { encoder } from '../server/embedding.ts';
 import { grants, key, knowledge, knowledgeTools, required } from '../server/knowledge.ts';
 import { hybrid, page, searchInput } from '../server/retrieval.ts';
 import { publish, type Policy } from '../server/publisher.ts';
-import type { Note } from '../server/markdown.ts';
+import { markdown, type Note } from '../server/markdown.ts';
 import { fixture } from './vault.ts';
 import { isolated, encryptedCopy } from './postgres.ts';
 
+// Exercise the shared declaration boundary in the CI suite as well as snapshot preflight.
+for (const invalid of [
+  '---', '\uFEFF--- \t', '---\n---\n', '---\n# comment\n---\n',
+  '---\ntitle: Unclosed', '---\nnot a mapping\n---\n', '---\n- item\n---\n',
+  '---\ntitle: [broken\n---\n', '\uFEFF--- \t\r\ntitle: [broken\r\n---\r\ntitle: Valid\r\n---\r\n',
+  'body\0text', '---\ntitle: Valid\n---\nbody\0text',
+]) assert.throws(() => markdown('wiki/Harbor.md', invalid));
+for (const raw of ['', 'Plain text', '---not YAML', ' ---\nordinary', '\n---\ntitle: Body\n---\n']) {
+  const document = markdown('wiki/Harbor.md', raw);
+  assert.equal(document.raw, raw);
+  assert.equal(document.bodyStart, 0);
+  assert.equal(document.title, 'Harbor');
+}
+for (const scopeName of ['sources', 'inbox'] as const) {
+  const document = markdown(scopeName + '/Harbor.md', '# Heading\n\nCapture ID: body-only');
+  assert.equal(document.scope, scopeName);
+  assert.equal(document.captureId, undefined);
+}
 const f = fixture();
 const v = { owner: 'studio', collection: 'lab', repo: f.repo };
 const client = { id: 'composio-test', token: randomBytes(32).toString('hex'), knowledge: v.collection };
@@ -1103,6 +1121,104 @@ try {
         for (const excluded of [waiting.id, duplicate.id, repeated.id, 'secret.md']) assert.ok(!log.includes(excluded));
         assert.equal(head(v), snapshot);
         console.log('Scoped summary export, original bytes, escaping and stale snapshot refusal passed');
+
+        // Add legacy revisions after all fixed-count and ranking fixtures have been checked.
+        f.git('fetch', '-q', 'origin', 'main');
+        f.git('merge', '--ff-only', 'FETCH_HEAD');
+        const harborPath = 'wiki/Harbor.md';
+        const harborText = 'The harbor beacon flashes twice at midnight.';
+        const harborBody = [
+          '# Lighthouse log 🚢', '', harborText, '',
+          'See [[sources/Quote]] and [the checklist](Checklist.md).', '',
+          '---', 'title: Body title', 'aliases: [Body alias]', 'type: generated-housekeeping',
+          'source: Body source', 'URL: https://example.invalid/body', 'date: 2025-03-01',
+          'Capture ID: buyer-prep', 'Capture fingerprint: body-only', 'conflicting: true', '---', '',
+        ].join('\r\n');
+        const harborRaw = '\uFEFF' + harborBody;
+        const commitHarbor = (raw: string, message: string) => {
+          f.put(harborPath, raw);
+          f.git('add', harborPath);
+          f.git('commit', '-qm', message);
+          f.git('push', '-q', 'origin', 'main');
+          return f.git('rev-parse', 'HEAD');
+        };
+        const harborFirst = commitHarbor(harborRaw, 'test: add synthetic legacy harbor note');
+        assert.equal(await refresh(pool, v), harborFirst);
+        const harbor = (await notes(pool)).find((n) => n.path === harborPath);
+        assert.ok(harbor);
+        assert.equal(harbor.version, 1);
+        assert.equal(harbor.revision, harborFirst);
+        const originalHarbor = harbor.document;
+        assert.equal(originalHarbor.raw, harborRaw);
+        assert.equal(originalHarbor.bodyStart, 0);
+        assert.equal(originalHarbor.title, 'Harbor');
+        assert.equal(originalHarbor.scope, 'compiled');
+        assert.deepEqual(originalHarbor.aliases, []);
+        assert.equal(originalHarbor.noteType, undefined);
+        assert.equal(originalHarbor.source, undefined);
+        assert.equal(originalHarbor.date, undefined);
+        assert.equal(originalHarbor.captureId, undefined);
+        assert.equal(originalHarbor.captureFingerprint, undefined);
+        assert.equal(originalHarbor.conflicting, false);
+        assert.ok(originalHarbor.anchors.includes('Lighthouse log 🚢'));
+        for (const passage of originalHarbor.passages)
+          assert.equal(harborRaw.slice(passage.start, passage.end), passage.text);
+        assert.deepEqual(originalHarbor.links.map(({ id, start }) => ({ id, start })), [
+          { id: quote.id, start: harborRaw.indexOf('[[sources/Quote]]') },
+          { id: find('Checklist').id, start: harborRaw.indexOf('[the checklist]') },
+        ]);
+        const harborLinks = await call('get_note', { id: harbor.id, view: 'links' });
+        assert.ok(harborLinks.links.some((item: Note) => item.id === quote.id));
+        const quoteLinks = await call('get_note', { id: quote.id, view: 'links' });
+        assert.ok(quoteLinks.backlinks.some((item: Note) => item.id === harbor.id));
+        for (const input of [{ query: harborText }, { query: harborText, scope: 'compiled' }]) {
+          const found = await searchBoth(input);
+          const hit = found.items.find((item) => item.id === harbor.id && item.text === harborText);
+          assert.ok(hit);
+          assert.equal(hit.title, 'Harbor');
+          assert.equal(hit.revision, harborFirst);
+          assert.deepEqual(hit.matchedBy, ['semantic', 'regex']);
+          assert.equal(hit.start, harborRaw.indexOf(harborText));
+          assert.equal(hit.end, hit.start + harborText.length);
+          assert.equal(harborRaw.slice(hit.start, hit.end), harborText);
+          assert.ok(hit.citations.some((c) => c.id === quote.id && c.revision === quote.revision));
+        }
+        assert.equal((await call('get_note', { id: harbor.id }, hiddenToken)).code, 'forbidden');
+        assert.equal((await call('search_notes', { query: harborText }, hiddenToken)).code, 'forbidden');
+        const harborHeader = '\uFEFF--- \t\r\ntitle: Beacon register\r\naliases: [Signal book]\r\nsource: Observatory\r\n---\r\n';
+        const harborUpdated = harborHeader + harborBody;
+        const harborSecond = commitHarbor(harborUpdated, 'test: declare metadata at the same path');
+        const sourceHistory = git(v.repo, 'rev-list', 'main');
+        assert.equal(await refresh(pool, v), harborSecond);
+        assert.equal(await refresh(pool, v, encoder, true), harborSecond);
+        const harborRows = (await notes(pool)).filter((n) => n.path === harborPath);
+        assert.equal(harborRows.length, 1);
+        const currentHarbor = harborRows[0];
+        assert.equal(currentHarbor.id, harbor.id);
+        assert.equal(currentHarbor.version, 2);
+        assert.equal(currentHarbor.revision, harborSecond);
+        assert.equal(currentHarbor.document.title, 'Beacon register');
+        assert.deepEqual(currentHarbor.document.aliases, ['Signal book']);
+        assert.equal(currentHarbor.document.source, 'Observatory');
+        assert.equal(currentHarbor.document.bodyStart, harborHeader.length);
+        assert.equal(currentHarbor.document.raw.slice(currentHarbor.document.bodyStart), harborBody);
+        const harborHistory = await call('get_note', { id: harbor.id, view: 'history' });
+        assert.deepEqual(harborHistory.items.map((item: Note) => [item.revision, item.path]), [
+          [harborSecond, harborPath], [harborFirst, harborPath],
+        ]);
+        for (const [revision, raw] of [[harborFirst, harborRaw], [harborSecond, harborUpdated]] as const) {
+          const pinned = await call('get_note', { id: harbor.id, revision, view: 'markdown' });
+          assert.equal(pinned.id, harbor.id);
+          assert.equal(pinned.revision, revision);
+          assert.equal(pinned.markdown, raw);
+          const directory = join(f.root, 'harbor-export-' + revision);
+          exportVault(v, revision, directory);
+          assert.deepEqual(readFileSync(join(directory, harborPath)), Buffer.from(raw));
+          assert.deepEqual(gitBytes(v.repo, 'show', revision + ':' + harborPath), Buffer.from(raw));
+        }
+        assert.equal(head(v), harborSecond);
+        assert.equal(git(v.repo, 'rev-list', 'main'), sourceHistory);
+        console.log('Legacy Markdown retrieval, exact offsets, metadata transition, history and export passed');
         assert.equal(f.git('status', '--porcelain'), '?? scratch.txt');
         console.log('Holds, revoked grants, external edits, recovery and scoped revert passed');
       } finally {

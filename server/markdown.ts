@@ -52,16 +52,27 @@ function property(x: unknown) {
   return typeof x === 'string' && x.trim() ? x : undefined;
 }
 export function markdown(path: string, raw: string): Document {
-  const header = /^\uFEFF?---\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|$)/m.exec(raw);
-  if (!header || header.index !== 0 || raw.includes('\0')) throw Error('Invalid note header');
-  const yaml = parseDocument(header[1]);
-  if (yaml.errors.length || yaml.warnings.length) throw Error('Invalid properties');
-  const props = yaml.toJS({ maxAliasCount: 32 }) as Record<string, unknown>;
-  if (!props || typeof props !== 'object' || Array.isArray(props)) throw Error('Missing properties');
+  if (raw.includes('\0')) throw Error('Invalid note header');
+  // Only the first line can declare YAML. Never retry a broken opener at a later block.
+  const opener = /^\uFEFF?---[ \t]*(?:\r?\n|$)/.exec(raw);
+  let bodyStart = 0;
+  let props: Record<string, unknown> = {};
+  if (opener) {
+    const rest = raw.slice(opener[0].length);
+    const closer = /^---[ \t]*(?:\r?\n|$)/m.exec(rest);
+    if (!closer) throw Error('Invalid note header');
+    const yaml = parseDocument(rest.slice(0, closer.index));
+    if (yaml.errors.length || yaml.warnings.length) throw Error('Invalid properties');
+    const value: unknown = yaml.toJS({ maxAliasCount: 32 });
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('Missing properties');
+    props = value as Record<string, unknown>;
+    bodyStart = opener[0].length + closer.index + closer[0].length;
+  }
   const title = property(props.title) ?? posix.basename(path, '.md');
   const aliases = [props.aliases ?? props.alias].flat().filter((s): s is string => typeof s === 'string');
-  const bodyStart = header[0].length;
   const body = raw.slice(bodyStart);
+  // Markdown ignores an initial BOM. Keep it in the body and translate positions back to raw text.
+  const bom = body.startsWith('\uFEFF') ? 1 : 0;
   const passages: Passage[] = [],
     links: Link[] = [],
     wikiStarts: number[] = [],
@@ -85,8 +96,8 @@ export function markdown(path: string, raw: string): Document {
     });
   }
   function visit(node: RootContent) {
-    const start = node.position!.start.offset!,
-      end = node.position!.end.offset!;
+    const start = bom + node.position!.start.offset!,
+      end = bom + node.position!.end.offset!;
     if (node.type === 'link' || node.type === 'image') {
       link(node.url, node.type === 'image', start);
     } else if (node.type === 'text') {
@@ -98,9 +109,9 @@ export function markdown(path: string, raw: string): Document {
       for (const m of text.matchAll(/(?:^|\s)(\^[\w-]+)\s*$/gm)) anchors.push(m[1]);
     } else if ('children' in node) node.children.forEach(visit);
   }
-  for (const node of fromMarkdown(body).children) {
-    const start = node.position!.start.offset!,
-      end = node.position!.end.offset!;
+  for (const node of fromMarkdown(body.slice(bom)).children) {
+    const start = bom + node.position!.start.offset!,
+      end = bom + node.position!.end.offset!;
     visit(node);
     if (node.type === 'heading') {
       heading = body

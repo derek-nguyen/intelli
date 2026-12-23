@@ -196,8 +196,42 @@ try {
     git('rev-parse', 'synthetic'), git('rev-parse', 'HEAD:wiki/Extra.md'),
   ]) run(work, invalid, /^Expected a full commit on the ancestry of main\.\n$/);
   git('switch', '-q', 'main');
-  put('draft.md', 'PRIVATE invalid header');
-  run(work, commit('docs: malformed note'), unreadable);
+  const plain = 'PRIVATE plain text';
+  put('draft.md', plain);
+  const plainRevision = commit('test: accept plain Markdown');
+  const plainReport = JSON.parse(run(work, plainRevision));
+  assert.equal(plainReport.counts.notes, baseline.counts.notes + 2);
+  assert.equal(markdown('draft.md', plain).bodyStart, 0);
+  const legacy = [
+    '\uFEFF# PRIVATE heading 🚢', '', '[[wiki/Checklist]] and [[PRIVATE missing]]', '',
+    '---', 'title: PRIVATE body', 'type: generated-housekeeping', '---', '',
+  ].join('\r\n');
+  put('draft.md', legacy);
+  const legacyRevision = commit('test: snapshot headerless Markdown with original offsets');
+  const legacyReport = JSON.parse(run(work, legacyRevision));
+  assert.deepEqual(legacyReport, {
+    ...plainReport,
+    counts: {
+      ...plainReport.counts,
+      unresolvedOrAmbiguousLinks: plainReport.counts.unresolvedOrAmbiguousLinks + 1,
+    },
+    unresolvedOrAmbiguousLinks: [
+      { path: 'draft.md', start: legacy.indexOf('[[PRIVATE missing]]') },
+      ...plainReport.unresolvedOrAmbiguousLinks,
+    ],
+  });
+  assert.equal(run(work, plainRevision), JSON.stringify(plainReport, null, 2) + '\n');
+  for (const invalid of [
+    '---', '\uFEFF--- \t', '---\n', '---\n---\nPRIVATE', '---\n# PRIVATE\n---\n',
+    '---\ntitle: PRIVATE', '---\ntitle: [PRIVATE\n---\n', '---\n- PRIVATE\n---\n',
+    '\uFEFF--- \t\r\ntitle: [PRIVATE\r\n---\r\ntitle: Valid\r\n---\r\n',
+    'PRIVATE\0body', '---\ntitle: Valid\n---\nPRIVATE\0body',
+  ]) {
+    put('draft.md', invalid);
+    run(work, commit('test: reject invalid Markdown declaration or NUL'), unreadable);
+  }
+  writeFileSync(join(work, 'draft.md'), Buffer.concat([Buffer.from('PRIVATE'), Buffer.from([0xc3, 0x28])]));
+  run(work, commit('test: reject malformed UTF-8'), unreadable);
   put('draft.md', body);
   symlinkSync(join(root, 'PRIVATE'), join(work, 'redirect'));
   run(work, commit('test: symlink'), unsafe);

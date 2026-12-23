@@ -51,6 +51,16 @@ Rehearse with synthetic data first. Record the input revision, expected result, 
 | Links and vault health | Test duplicate filenames, an ambiguous link, a broken embed and a missing attachment. Check that each finding points to the right location. Confirm qualified links resolve and review metadata or orphan-note gaps separately. |
 | Portability and recovery | Compare the exported paths and bytes against the approved inventory, reopen the export in Obsidian and check links and saved views. Restore the encrypted backup in isolation and repeat the retrieval checks. |
 
+## Read legacy Markdown without frontmatter
+
+A valid UTF-8 `.md` note does not need YAML. Without a declared header, the entire original text is the body starting at offset zero, including any UTF-8 byte order mark (BOM). For example, `wiki/Harbor.md` has the title `Harbor` even if its first heading says `Lighthouse log`. Paths under `sources/` and `inbox/` retain their respective scopes; other notes use compiled scope. Existing collection grants still apply.
+
+Headings and links remain searchable or navigable Markdown. A later `---` is body text, not the start of properties. Body lines such as `type: generated-housekeeping`, `Capture ID: example` or `source: Example` do not declare classification, identity or provenance. Intelli does not infer dates, aliases or other properties from the body. Citation and link offsets count UTF-16 units from the beginning of the original text, including the BOM and both characters of each CRLF line ending.
+
+A standalone `---` on the first line is reserved for frontmatter, even at end of file. It may follow a BOM and have trailing spaces or tabs. This declaration requires a closing delimiter and a valid YAML mapping. An empty, malformed or unclosed declaration fails rather than falling back to plain text or a later block. Invalid UTF-8 and NUL bytes are rejected with or without frontmatter. Git safety checks and capture identity rules are unchanged.
+
+Adding valid frontmatter at the same path keeps the note identity. Only the later revision uses its declared properties. Use pinned Markdown reads and separate exports to compare the original revisions without inserting headers or normalizing line endings.
+
 ## Check a snapshot before import
 
 From the Intelli root with dependencies installed, point the local check at a disposable synthetic repository. Keep the full commit ID to repeat the same check after `main` advances.
@@ -72,6 +82,8 @@ The JSON report includes the number of verified capture and source pairs in `cou
 Findings allow a successful exit. Invalid revisions, partial clones, replacement refs, unsupported entries such as symlinks, executables or submodules, conflicting capture identities, and invalid UTF-8 or frontmatter in notes stop the check with a nonzero exit and no partial report. Each path must be unique in the Git tree. Empty directories are rejected because export recreates directories from file paths. Every tracked file must point directly to an available Git blob, even if no note references it. The check rejects a tag pointing to a blob.
 
 The check uses Intelli's Markdown syntax and Git limits. It verifies object types without inspecting attachment contents, evaluating Base filters, checking external URLs or verifying an Obsidian round trip.
+
+A successful snapshot check covers only the selected commit. It does not prove that every older revision can be indexed. Rehearse history replay in a disposable candidate and compare pinned reads, links and exported bytes before cutover. If replay fails, isolate the candidate and investigate the rejected revision. Do not strip invalid properties, insert YAML into the original repository or silently skip a revision.
 
 ## Run the rehearsal
 
@@ -177,7 +189,7 @@ For each row, fill in **Before** and **After** with the app revision, fixture st
 
 ## Private synthetic configuration
 
-The publisher is off by default and excluded from the sample listener. Use one dedicated bare Git repository on local storage, with an existing main branch and a single sensitivity boundary across its **entire history**. Use UTF-8 Markdown with YAML properties. Executables, symbolic links, submodules and unsafe paths stop indexing. Keep private repositories, gate code, configuration and model files outside any web root. Only the trusted operator process can access Git. The remote MCP process needs the model and database roles but no Git mount.
+The publisher is off by default and excluded from the sample listener. Use one dedicated bare Git repository on local storage, with an existing main branch and a single sensitivity boundary across its **entire history**. Use UTF-8 Markdown with [optional YAML properties](#read-legacy-markdown-without-frontmatter). Executables, symbolic links, submodules and unsafe paths stop indexing. Keep private repositories, gate code, configuration and model files outside any web root. Only the trusted operator process can access Git. The remote MCP process needs the model and database roles but no Git mount.
 
 1. Run `npm run db -- migrate` against a dedicated local database. The additive second migration leaves existing views and records in place. Set `INTELLI_KB_MODEL` to the absolute model directory for each process.
 2. Set `INTELLI_KB_CONFIG` for the trusted process to a private JSON file as shown below. Choose `local` for the local access file or `remote` to recheck the authenticated remote binding and delegation. For remote publishing the trusted process must also read the remote credential and grant files. Restart it when changing the configured destination.
@@ -247,6 +259,8 @@ For a portable overview, run `npm run knowledge -- export-with-summaries FULL_CO
 - `log.md` lists indexed note revisions, including historical paths. It can expose verified request reasons and client identities across the collection. Keep the entire export private. The summaries cannot restore the journal or replace a backup.
 
 For rollback, revoke grants first, stop the publisher and remove delegation. Reconcile each outstanding receipt against its recorded task branch, commit and main ancestry before retrying. A successful merge survives revocation. Use a separately checked Git revert on current main if necessary, retaining later commits. Keep Git, the identity and grant tables, request keys, journal and receipts together. The previous app can ignore the additive tables.
+
+Older releases that require YAML cannot rebuild a history containing headerless notes. Retain the original repository and the last compatible index with its matching source revision. For rollback, isolate the candidate and restore that matching pair rather than rebuilding the newer history with an older parser. This compatibility change does not migrate or rewrite notes.
 
 For a recovery rehearsal, pause publication, take a Git bundle of all refs and a consistent PostgreSQL dump, encrypt both and keep keys separately. Restore to a new private remote and database with credentials disabled. Compare revisions, identities, grants, pending jobs and published commits. Rebuild vectors from verified passages and replay the same searches before granting access. The automated rehearsal uses ephemeral authenticated encryption, restores into isolated storage, rebuilds vectors and compares results. It does not establish production key custody or scheduled backups.
 
