@@ -26,3 +26,24 @@ Keep the original evidence discoverable without deleting a generated audit trail
 1. On the synthetic fixture add a marked weekly digest with the repeated delivery claim and a unique code, plus authored index and log notes. Compare fixed requests on the same model and content. The initial local run on `c4d33a2` surfaced the digest for all three default probes (claim, paraphrase and unique code).
 2. Require zero digest hits for those three defaults. Retain the authored claim and its source, the paraphrase, both navigation notes, explicit all-scope matches and a complete no-hit control. Repeat with a failed retrieval branch. Run the existing correction, history, conflict, export and grant checks.
 3. Explain the explicit scope to dependent clients and have them restart old compiled pages. Revert the selection and cursor version to roll back. No data restore is needed. Personal onboarding and deployment require separate decisions.
+
+## Synthetic comparison
+
+Compared `c4d33a2` with [the factory draft](https://github.com/derek-nguyen/intelli/pull/42) at `ae8b6f2`. Both runs used the same local MiniLM-L6-v2 model at `751bff37182d3f1213fa05d7196b954e230abad9` and the initial Markdown fixture from `tests/vault.ts`. The probe used paths as stable fixture IDs, resolved links and embedded each passage with the pinned encoder. It added three compiled notes.
+
+- `index.md` had the title “Curated index” and the body “Manual navigation.”
+- `log.md` had the title “Original log” and the body “Authored log entry.”
+- `wiki/Weekly.md` had the title “Generated weekly report”, the exact marker and separate paragraphs “Delivery takes six weeks.” and “AUTOREPORT-92”.
+
+| Query and scope | Before | After |
+| --- | --- | --- |
+| Delivery takes six weeks. (default and explicit compiled) | Four passages including the report | Three passages. Dispatch still matched both ways and cited Quote. |
+| time until delivery (default) | Three passages including the report | Dispatch and the unlinked paraphrase |
+| AUTOREPORT-92 (default) | One report | Complete, empty |
+| Manual navigation. and Authored log entry. (two default searches) | One authored hit each | Same two hits |
+| ZXQ98670-wombat (default) | Complete, empty | Complete, empty |
+| time until delivery with pattern `PILOT-[0-9]+` (all) | Five passages including the inbox code and report | Same five passages |
+| AUTOREPORT-92 (all) | Report matched both ways | Same report and methods |
+| Delivery claim with vectors unavailable, then with the regex scan budget exhausted | Report in both degraded runs | Report absent in both. Dispatch and its citation survived each outage. |
+
+All nine healthy searches and both outage probes preserved the order, match labels and citation targets of the remaining hits. The database-backed suite separately exercised conflicting claims, prior revisions, access denial, HTTP and MCP parity, recovery and export. These checks do not measure the prevalence of unmarked reports in a personal vault or verify a hosted deployment.

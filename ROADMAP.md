@@ -1,7 +1,7 @@
 ---
 title: Intelli roadmap
 description: Current work and priorities for Knowledge Base, Workspace, Goals and Opportunities.
-last_updated: "2026-12-22"
+last_updated: "2026-12-23"
 ---
 
 # Intelli roadmap
@@ -10,7 +10,7 @@ last_updated: "2026-12-22"
 
 | Work | Status | Next step |
 | --- | --- | --- |
-| [Knowledge Base](doc/knowledge-base.md) | Synthetic Obsidian and Composio checks passed on the earlier pilot. Local tests cover capture provenance, [note history](doc/knowledge-base.md#note-history) and on-demand Markdown summaries. | Repeat the new checks on the isolated pilot, compare retrieval quality and review the [migration inventory](doc/knowledge-base.md#knowledge-migration-checklist) before personal onboarding. |
+| [Knowledge Base](doc/knowledge-base.md) | [Default search](openspec/changes/filter-generated-housekeeping/proposal.md) is being updated to skip explicitly marked reports. Handwritten indexes and logs stay searchable. Use `scope: all` to find marked reports. | Repeat the [retrieval comparison](doc/knowledge-base.md#beforeafter-retrieval-comparison-worksheet), capture provenance, [history](doc/knowledge-base.md#note-history) and summary export checks on the isolated pilot. Review the [migration inventory](doc/knowledge-base.md#knowledge-migration-checklist) before personal onboarding. |
 | [Grant renewal](doc/ontology-api.md#remote-access-through-composio-for-you) | Owner decision pending | Decide separately whether to renew progress reports and change proposals. Reads remain available while the connection is valid. |
 | [Access checks](openspec/changes/add-private-deployment/tasks.md) | Private HTTPS and browser checks passed. Owner confirmed denial with Tailscale off. | Verify access on an authorized phone and laptop and denial on an unauthorized tailnet device. |
 
