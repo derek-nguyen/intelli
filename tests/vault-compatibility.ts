@@ -235,6 +235,8 @@ try {
   for (const invalid of [
     '---', '\uFEFF--- \t', '---\n', '---\n---\nPRIVATE', '---\n# PRIVATE\n---\n',
     '---\ntitle: PRIVATE', '---\ntitle: [PRIVATE\n---\n', '---\n- PRIVATE\n---\n',
+    '---\n!!timestamp 2025-01-01\n---\nPRIVATE', '---\n!!binary SGVsbG8=\n---\nPRIVATE',
+    '---\n!!set {PRIVATE: null}\n---\nPRIVATE', '---\n!!omap [title: PRIVATE]\n---\nPRIVATE',
     '\uFEFF--- \t\r\ntitle: [PRIVATE\r\n---\r\ntitle: Valid\r\n---\r\n',
     '---\r', '---\r---\rPRIVATE', '---\rtitle: PRIVATE', '---\rtitle: [PRIVATE\r---\r',
     '\uFEFF--- \t\rtitle: [PRIVATE\r---\rtitle: Valid\r---\r',

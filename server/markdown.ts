@@ -1,6 +1,6 @@
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import type { RootContent } from 'mdast';
-import { parseDocument } from 'yaml';
+import { isMap, parseDocument } from 'yaml';
 import { posix } from 'node:path';
 import { digest } from './embedding.ts';
 
@@ -65,9 +65,11 @@ export function markdown(path: string, raw: string): Document {
     const header = rest.slice(0, closer.index).replace(/\r(?!\n)/g, '\n');
     const yaml = parseDocument(header);
     if (yaml.errors.length || yaml.warnings.length) throw Error('Invalid properties');
-    const value: unknown = yaml.toJS({ maxAliasCount: 32 });
-    if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('Missing properties');
-    props = value as Record<string, unknown>;
+    // Tagged scalars can become JS objects, and YAML sets share the mapping node type.
+    const root = yaml.contents;
+    if (!isMap(root) || (root.tag && root.tag !== 'tag:yaml.org,2002:map'))
+      throw Error('Missing properties');
+    props = yaml.toJS({ maxAliasCount: 32 });
     bodyStart = opener[0].length + closer.index + closer[0].length;
   }
   const title = property(props.title) ?? posix.basename(path, '.md');

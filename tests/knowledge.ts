@@ -21,12 +21,21 @@ import { isolated, encryptedCopy } from './postgres.ts';
 for (const invalid of [
   '---', '\uFEFF--- \t', '---\n---\n', '---\n# comment\n---\n',
   '---\ntitle: Unclosed', '---\nnot a mapping\n---\n', '---\n- item\n---\n',
+  '---\n!!timestamp 2025-01-01\n---\nBody', '---\n!!binary SGVsbG8=\n---\nBody',
+  '---\n!!set {beacon: null}\n---\nBody', '---\n!!omap [title: Beacon]\n---\nBody',
   '---\ntitle: [broken\n---\n', '\uFEFF--- \t\r\ntitle: [broken\r\n---\r\ntitle: Valid\r\n---\r\n',
   '---\r', '---\r---\r', '---\rtitle: Unclosed', '---\rtitle: [broken\r---\r',
   '\uFEFF--- \t\rtitle: [broken\r---\rtitle: Valid\r---\r',
   '---\ntitle: Valid\u2028---\nbody',
   'body\0text', '---\ntitle: Valid\n---\nbody\0text',
 ]) assert.throws(() => markdown('wiki/Harbor.md', invalid));
+{
+  const raw = '---\n!!map\ntitle: Beacon\ndate: !!timestamp 2025-01-01\ndata: !!binary SGVsbG8=\n---\nBody';
+  const document = markdown('wiki/Harbor.md', raw);
+  assert.equal(document.title, 'Beacon');
+  assert.equal(document.raw, raw);
+  assert.equal(document.passages[0].text, 'Body');
+}
 for (const raw of ['', 'Plain text', '---not YAML', ' ---\nordinary', '\n---\ntitle: Body\n---\n']) {
   const document = markdown('wiki/Harbor.md', raw);
   assert.equal(document.raw, raw);
