@@ -1196,7 +1196,9 @@ try {
           const input: Record<string, string | number> = { query: harborText };
           if (scopeName !== undefined) input.scope = scopeName;
           const found = await searchBoth(input);
-          const hit = found.items.find((item) => item.id === harbor.id && item.text === harborText);
+          const hit: (typeof found.items)[number] | undefined = found.items.find(
+            (item) => item.id === harbor.id && item.text === harborText
+          );
           assert.ok(hit);
           assert.ok('title' in hit, 'The search hit must expose the filename-stem title');
           assert.equal(hit.title, 'Harbor');
