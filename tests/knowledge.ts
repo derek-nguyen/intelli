@@ -146,12 +146,29 @@ try {
         assert.equal(hits.status, 'complete', JSON.stringify(hits).slice(0, 200));
         assert.deepEqual(hits, await (await http('notes?' + new URLSearchParams(query))).json());
         type Hit = { id: string; text: string; matchedBy: string[]; start: number };
-        assert.ok(
-          hits.items.some(
-            (h: Hit) => h.text.includes('month and a half') && h.matchedBy.join() === 'semantic'
-          )
-        );
-        assert.ok(hits.items.some((h: Hit) => h.text.includes('PILOT-42') && h.matchedBy.join() === 'regex'));
+        const searchTerms = { query: query.query, pattern: query.pattern };
+        const defaultHits = await call('search_notes', searchTerms);
+        const compiledHits = await call('search_notes', { ...searchTerms, scope: 'compiled' });
+        const inboxHits = await call('search_notes', { ...searchTerms, scope: 'inbox' });
+        const idea = find('Idea');
+        const reminder = find('Reminder');
+        const isReminder = (h: Hit) =>
+          h.id === reminder.id && h.text.includes('month and a half') && h.matchedBy.join() === 'semantic';
+        const isIdea = (h: Hit) =>
+          h.id === idea.id && h.text.includes('PILOT-42') && h.matchedBy.join() === 'regex';
+        const byPassage = (items: Hit[]) =>
+          [...items].sort((a, b) => a.id.localeCompare(b.id) || a.start - b.start);
+        for (const result of [defaultHits, compiledHits]) {
+          assert.equal(result.status, 'complete');
+          assert.ok(result.items.some(isReminder));
+          assert.ok(result.items.every((h: Hit) => h.id !== idea.id));
+        }
+        assert.deepEqual(byPassage(defaultHits.items), byPassage(compiledHits.items));
+        assert.equal(inboxHits.status, 'complete');
+        assert.ok(inboxHits.items.some(isIdea));
+        assert.ok(inboxHits.items.every((h: Hit) => h.id === idea.id));
+        assert.ok(hits.items.some(isReminder));
+        assert.ok(hits.items.some(isIdea));
         assert.equal((await pool.query('SELECT * FROM intelli_events')).rowCount, 0);
         const first = await call('search_notes', { ...query, limit: 1 });
         const pages = [...first.items];
@@ -168,8 +185,24 @@ try {
           'invalid_input'
         );
         const exact = await call('search_notes', { query: 'Delivery takes six weeks.' });
-        assert.deepEqual(exact.items[0].matchedBy, ['semantic', 'regex']);
-        assert.equal(exact.items[0].citations[0].revision, quote.revision);
+        assert.equal(exact.status, 'complete');
+        const topHit = exact.items[0];
+        assert.ok(topHit);
+        assert.equal(topHit.id, pilot.id);
+        assert.equal(topHit.revision, pilot.revision);
+        assert.deepEqual(topHit.matchedBy, ['semantic', 'regex']);
+        const citation = topHit.citations[0];
+        assert.ok(citation);
+        assert.equal(citation.id, quote.id);
+        assert.equal(citation.revision, quote.revision);
+        const citedNote = await call('get_note', {
+          id: citation.id,
+          revision: citation.revision,
+          view: 'markdown',
+        });
+        assert.equal(citedNote.id, quote.id);
+        assert.equal(citedNote.revision, quote.revision);
+        assert.equal(citedNote.markdown, f.files[quote.path]);
         assert.equal(
           exact.items.filter((h: Hit) => h.id === pilot.id && h.start === exact.items[0].start).length,
           1
@@ -527,6 +560,20 @@ try {
         const moved = await call('get_note', { id: other.id, view: 'history' });
         assert.equal(moved.items[0].path, 'wiki/Moved.md');
         assert.equal(moved.items[1].path, 'wiki/Other.md');
+        const afterRename: string = moved.items[0].revision;
+        const beforeRename: string = moved.items[1].revision;
+        assert.notEqual(beforeRename, afterRename);
+        const expectedMarkdown = f.files['wiki/Other.md'] + '\nA historical edit.\n';
+        for (const [revision, path] of [
+          [beforeRename, 'wiki/Other.md'],
+          [afterRename, 'wiki/Moved.md'],
+        ] as const) {
+          const note = await call('get_note', { id: other.id, revision });
+          assert.equal(note.id, other.id);
+          assert.equal(note.revision, revision);
+          assert.equal(note.path, path);
+          assert.equal(note.markdown, expectedMarkdown);
+        }
         assert.equal((await call('get_note', { id: find('Research').id })).code, 'not_found');
         assert.ok(
           !(await call('search_notes', { query: 'C++' })).items.some(
