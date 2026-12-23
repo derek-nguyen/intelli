@@ -22,6 +22,9 @@ for (const invalid of [
   '---', '\uFEFF--- \t', '---\n---\n', '---\n# comment\n---\n',
   '---\ntitle: Unclosed', '---\nnot a mapping\n---\n', '---\n- item\n---\n',
   '---\ntitle: [broken\n---\n', '\uFEFF--- \t\r\ntitle: [broken\r\n---\r\ntitle: Valid\r\n---\r\n',
+  '---\r', '---\r---\r', '---\rtitle: Unclosed', '---\rtitle: [broken\r---\r',
+  '\uFEFF--- \t\rtitle: [broken\r---\rtitle: Valid\r---\r',
+  '---\ntitle: Valid\u2028---\nbody',
   'body\0text', '---\ntitle: Valid\n---\nbody\0text',
 ]) assert.throws(() => markdown('wiki/Harbor.md', invalid));
 for (const raw of ['', 'Plain text', '---not YAML', ' ---\nordinary', '\n---\ntitle: Body\n---\n']) {
@@ -29,6 +32,24 @@ for (const raw of ['', 'Plain text', '---not YAML', ' ---\nordinary', '\n---\nti
   assert.equal(document.raw, raw);
   assert.equal(document.bodyStart, 0);
   assert.equal(document.title, 'Harbor');
+}
+for (const ending of ['\n', '\r\n', '\r']) {
+  const header = ['\uFEFF--- \t', 'title: Beacon register', 'aliases: [Signal book]', '--- \t', ''].join(ending);
+  const body = 'Beacon signal 🚢' + ending + ending + '[[sources/Quote]]';
+  const raw = header + body;
+  const document = markdown('wiki/Harbor.md', raw);
+  assert.equal(document.raw, raw);
+  assert.equal(document.title, 'Beacon register');
+  assert.deepEqual(document.aliases, ['Signal book']);
+  assert.equal(document.bodyStart, header.length);
+  assert.equal(raw.slice(document.bodyStart), body);
+  assert.equal(document.links[0].start, raw.indexOf('[[sources/Quote]]'));
+  for (const passage of document.passages)
+    assert.equal(raw.slice(passage.start, passage.end), passage.text);
+  const later = markdown('wiki/Harbor.md', 'Ordinary text' + ending + header + body);
+  assert.equal(later.bodyStart, 0);
+  assert.equal(later.title, 'Harbor');
+  assert.deepEqual(later.aliases, []);
 }
 for (const scopeName of ['sources', 'inbox'] as const) {
   const document = markdown(scopeName + '/Harbor.md', '# Heading\n\nCapture ID: body-only');
@@ -1177,6 +1198,7 @@ try {
           const found = await searchBoth(input);
           const hit = found.items.find((item) => item.id === harbor.id && item.text === harborText);
           assert.ok(hit);
+          assert.ok('title' in hit, 'The search hit must expose the filename-stem title');
           assert.equal(hit.title, 'Harbor');
           assert.equal(hit.revision, harborFirst);
           assert.deepEqual(hit.matchedBy, ['semantic', 'regex']);

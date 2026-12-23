@@ -54,14 +54,16 @@ function property(x: unknown) {
 export function markdown(path: string, raw: string): Document {
   if (raw.includes('\0')) throw Error('Invalid note header');
   // Only the first line can declare YAML. Never retry a broken opener at a later block.
-  const opener = /^\uFEFF?---[ \t]*(?:\r?\n|$)/.exec(raw);
+  const opener = /^\uFEFF?---[ \t]*(?:\r\n|\r|\n|$)/.exec(raw);
   let bodyStart = 0;
   let props: Record<string, unknown> = {};
   if (opener) {
     const rest = raw.slice(opener[0].length);
-    const closer = /^---[ \t]*(?:\r?\n|$)/m.exec(rest);
+    const closer = /(?:^|(?<=[\r\n]))---[ \t]*(?:\r\n|\r|\n|$)/.exec(rest);
     if (!closer) throw Error('Invalid note header');
-    const yaml = parseDocument(rest.slice(0, closer.index));
+    // Parse lone CR as a line break without changing any offsets in the original note.
+    const header = rest.slice(0, closer.index).replace(/\r(?!\n)/g, '\n');
+    const yaml = parseDocument(header);
     if (yaml.errors.length || yaml.warnings.length) throw Error('Invalid properties');
     const value: unknown = yaml.toJS({ maxAliasCount: 32 });
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('Missing properties');
