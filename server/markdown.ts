@@ -1,6 +1,6 @@
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import type { RootContent } from 'mdast';
-import { parseDocument } from 'yaml';
+import { isMap, parseDocument } from 'yaml';
 import { posix } from 'node:path';
 import { digest } from './embedding.ts';
 
@@ -52,16 +52,31 @@ function property(x: unknown) {
   return typeof x === 'string' && x.trim() ? x : undefined;
 }
 export function markdown(path: string, raw: string): Document {
-  const header = /^\uFEFF?---\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|$)/m.exec(raw);
-  if (!header || header.index !== 0 || raw.includes('\0')) throw Error('Invalid note header');
-  const yaml = parseDocument(header[1]);
-  if (yaml.errors.length || yaml.warnings.length) throw Error('Invalid properties');
-  const props = yaml.toJS({ maxAliasCount: 32 }) as Record<string, unknown>;
-  if (!props || typeof props !== 'object' || Array.isArray(props)) throw Error('Missing properties');
+  if (raw.includes('\0')) throw Error('Invalid note header');
+  // Only the first line can declare YAML. Never retry a broken opener at a later block.
+  const opener = /^\uFEFF?---[ \t]*(?:\r\n|\r|\n|$)/.exec(raw);
+  let bodyStart = 0;
+  let props: Record<string, unknown> = {};
+  if (opener) {
+    const rest = raw.slice(opener[0].length);
+    const closer = /(?:^|(?<=[\r\n]))---[ \t]*(?:\r\n|\r|\n|$)/.exec(rest);
+    if (!closer) throw Error('Invalid note header');
+    // Parse lone CR as a line break without changing any offsets in the original note.
+    const header = rest.slice(0, closer.index).replace(/\r(?!\n)/g, '\n');
+    const yaml = parseDocument(header);
+    if (yaml.errors.length || yaml.warnings.length) throw Error('Invalid properties');
+    // Tagged scalars can become JS objects, and YAML sets share the mapping node type.
+    const root = yaml.contents;
+    if (!isMap(root) || (root.tag && root.tag !== 'tag:yaml.org,2002:map'))
+      throw Error('Missing properties');
+    props = yaml.toJS({ maxAliasCount: 32 });
+    bodyStart = opener[0].length + closer.index + closer[0].length;
+  }
   const title = property(props.title) ?? posix.basename(path, '.md');
   const aliases = [props.aliases ?? props.alias].flat().filter((s): s is string => typeof s === 'string');
-  const bodyStart = header[0].length;
   const body = raw.slice(bodyStart);
+  // Markdown ignores an initial BOM. Keep it in the body and translate positions back to raw text.
+  const bom = body.startsWith('\uFEFF') ? 1 : 0;
   const passages: Passage[] = [],
     links: Link[] = [],
     wikiStarts: number[] = [],
@@ -85,8 +100,8 @@ export function markdown(path: string, raw: string): Document {
     });
   }
   function visit(node: RootContent) {
-    const start = node.position!.start.offset!,
-      end = node.position!.end.offset!;
+    const start = bom + node.position!.start.offset!,
+      end = bom + node.position!.end.offset!;
     if (node.type === 'link' || node.type === 'image') {
       link(node.url, node.type === 'image', start);
     } else if (node.type === 'text') {
@@ -99,8 +114,8 @@ export function markdown(path: string, raw: string): Document {
     } else if ('children' in node) node.children.forEach(visit);
   }
   for (const node of fromMarkdown(body).children) {
-    const start = node.position!.start.offset!,
-      end = node.position!.end.offset!;
+    const start = bom + node.position!.start.offset!,
+      end = bom + node.position!.end.offset!;
     visit(node);
     if (node.type === 'heading') {
       heading = body
