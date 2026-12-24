@@ -133,19 +133,53 @@ const terms = (value: string) => new Set(normalize(value).match(/[\p{L}\p{M}\p{N
 
 function nearbyRank(matches: Match[], query: string) {
   const wording = normalize(query);
-  const wanted = [...terms(query)];
-  const coverage = (value: string) => {
-    const present = terms(value);
-    return wanted.filter((term) => present.has(term)).length / Math.max(1, wanted.length);
-  };
-  for (const hit of matches) {
+  const wanted = terms(query);
+  const matchingTerms = (value: string) => [...terms(value)].filter((term) => wanted.has(term));
+  const notes = new Map<string, { title: string[]; covered: Set<string> }>();
+  // Only fused hits contribute evidence. Repeated passages cannot inflate document frequency.
+  const evidence = matches.map((hit) => {
     const { note, passage } = hit.candidate;
-    const title = note.document.title;
+    let group = notes.get(note.id);
+    if (!group) {
+      const title = matchingTerms(note.document.title);
+      group = { title, covered: new Set(title) };
+      notes.set(note.id, group);
+    }
+    const heading = matchingTerms(passage.heading);
+    const body = matchingTerms(passage.text);
+    for (const term of heading) group.covered.add(term);
+    for (const term of body) group.covered.add(term);
+    return { hit, group, heading, body };
+  });
+  const frequency = new Map<string, number>();
+  for (const { covered } of notes.values()) {
+    for (const term of covered) frequency.set(term, (frequency.get(term) ?? 0) + 1);
+  }
+  const weights = new Map<string, number>();
+  let total = 0;
+  for (const term of wanted) {
+    const weight = 1 + Math.log((notes.size + 1) / ((frequency.get(term) ?? 0) + 1));
+    weights.set(term, weight);
+    total += weight;
+  }
+  const coverage = (present: Iterable<string>) => {
+    let sum = 0;
+    for (const term of present) sum += weights.get(term) ?? 0;
+    return sum / Math.max(1, total);
+  };
+  const noteBonus = new Map<string, number>();
+  for (const [id, group] of notes) {
+    noteBonus.set(id, 0.002 * coverage(group.title) + 0.002 * coverage(group.covered));
+  }
+  // Shared coverage promotes the note; local evidence selects its strongest passage.
+  for (const { hit, heading, body } of evidence) {
+    const { note, passage } = hit.candidate;
     hit.score +=
-      (normalize(title) === wording ? 0.004 : 0) +
-      0.003 * coverage(title) +
-      0.002 * coverage(passage.heading) +
-      0.001 * coverage(passage.text);
+      (normalize(note.document.title) === wording ? 0.004 : 0) +
+      (noteBonus.get(note.id) ?? 0) +
+      0.001 * coverage(heading) +
+      0.003 * coverage(body) +
+      (wording && normalize(passage.text).includes(wording) ? 0.001 : 0);
   }
   // Assign repeat discounts in strongest-first order across the entire fused union.
   const seen = new Map<string, number>();
