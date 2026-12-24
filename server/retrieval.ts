@@ -79,7 +79,7 @@ interface Candidate {
   note: Note;
   passage: Passage;
 }
-type Match = { candidate: Candidate; score: number; field?: string };
+type Match = { candidate: Candidate; score: number; field?: string; support?: number };
 const rank = (matches: Match[]) =>
   matches.sort((a, b) => b.score - a.score || a.candidate.key.localeCompare(b.candidate.key)).slice(0, 100);
 function regexRank(regex: RE2JS, entries: Candidate[], maxBytes: number, deadline: number) {
@@ -114,7 +114,12 @@ function regexRank(regex: RE2JS, entries: Candidate[], maxBytes: number, deadlin
 const filler = new Set((
   'the and for from with into about that this these those there here what which when where why how who whom whose ' +
   'are was were has have had does did can could would should will may might please tell show find give get any ' +
-  'our your their its not but also all some more most much many than then such been being you they she his her'
+  'our your their its not but also all some more most much many than then such been being you they she his her ' +
+  'them him hers ours yours theirs itself myself yourself ourselves themselves anyone someone anything ' +
+  'something everything nothing each every both either neither other another only just still yet ever ' +
+  'before after during since until over under between through out off too very really exactly related ' +
+  'regarding concerning according know want need looking look search explain describe summarize mention ' +
+  'mentioned include includes including contain contains information details detail answer question' 
 ).split(' '));
 async function semanticRank(
   model: Encoder,
@@ -269,10 +274,14 @@ export async function hybrid(
     string,
     { candidate: Candidate; score: number; matchedBy: string[]; field?: string }
   >();
+  const supplemental = new Set<string>();
   results.forEach((r, branch) => {
     if (r.status === 'rejected') return;
-    r.value.forEach(({ candidate, field }, i) => {
+    r.value.forEach(({ candidate, field, support }, i) => {
       const hit = hits.get(candidate.key) ?? { candidate, score: 0, matchedBy: [] as string[] };
+      if (args.context === 'nearby' && support !== undefined) supplemental.add(candidate.key);
+      // An existing regex hit keeps its original nearby weight and both evidence labels.
+      if (branch === 1 && supplemental.delete(candidate.key)) hit.score = 0;
       hit.score += 1 / (61 + i);
       hit.matchedBy.push(branch === 0 ? 'semantic' : 'regex');
       if (field) hit.field = field;
@@ -280,9 +289,18 @@ export async function hybrid(
     });
   });
   const fused = [...hits.values()];
-  if (args.context === 'nearby') nearbyRank(fused, args.query);
+  if (args.context === 'nearby') {
+    // Weak passages must not alter established coverage, frequencies or repeat discounts.
+    if (supplemental.size) {
+      nearbyRank(fused.filter((h) => !supplemental.has(h.candidate.key)), args.query);
+      nearbyRank(fused.filter((h) => supplemental.has(h.candidate.key)), args.query);
+    } else nearbyRank(fused, args.query);
+  }
   const items = fused
-    .sort((a, b) => b.score - a.score || a.candidate.key.localeCompare(b.candidate.key))
+    .sort((a, b) =>
+      Number(supplemental.has(a.candidate.key)) - Number(supplemental.has(b.candidate.key)) ||
+      b.score - a.score || a.candidate.key.localeCompare(b.candidate.key)
+    )
     .map(({ candidate: { note, passage }, matchedBy, field }) => ({
       ...identity(note),
       ...(args.context === 'nearby' ? { context: neighbors(note, passage) } : {}),
