@@ -1098,6 +1098,26 @@ try {
           assert.deepEqual((await run(unanswered, [vague])).items, []);
           assert.deepEqual((await run({ ...unanswered, context: 'nearby' }, [vague])).items, []);
           assert.deepEqual((await run(unanswered, [head])).items.map((h) => h.id), ['head']);
+          // Search instructions and generic metadata are not independent subject evidence.
+          const generic = [
+            make('inventory', 'The notes say cobalt was recorded in the document.'),
+            make('Evidence', 'Cobalt inventory.'),
+            make('archive', 'Cobalt inventory.', 0.39, 'Source references'),
+            make('manifest', 'See the notes for evidence.', 0.35, 'Cobalt shipment'),
+          ];
+          const question = 'What do the notes say about cobalt shipment? See recorded evidence and source references.';
+          for (const context of [undefined, 'nearby'] as const) {
+            const input = { ...unanswered, query: question, context };
+            assert.deepEqual((await run(input, generic)).items, []);
+            const supported = await run(input, [...generic, head]);
+            assert.deepEqual(supported.items.map((h) => [h.id, h.matchedBy]), [['head', ['semantic']]]);
+            const exact = await run({ ...input, pattern: 'Cobalt inventory' }, generic);
+            assert.equal(exact.items.length, 2);
+            for (const h of exact.items) {
+              assert.deepEqual(h.matchedBy, ['regex']);
+              assert.equal(h.regexField, 'body');
+            }
+          }
 
           // A dense weak hit must not displace established evidence or promote a regex overlap.
           const established = make('established', 'Confirmed dispatch.', 0.6);

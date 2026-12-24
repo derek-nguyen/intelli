@@ -119,7 +119,13 @@ const filler = new Set((
   'something everything nothing each every both either neither other another only just still yet ever ' +
   'before after during since until over under between through out off too very really exactly related ' +
   'regarding concerning according know want need looking look search explain describe summarize mention ' +
-  'mentioned include includes including contain contains information details detail answer question' 
+  'mentioned include includes including contain contains information details detail answer question ' +
+  'note notes document documents documented record records recorded reference references referenced ' +
+  'source sources evidence passage passages text wording context say says said state states stated ' +
+  'mentioning mentions describe describes described discuss discusses discussed specify specifies ' +
+  'specified indicate indicates indicated confirm confirms confirmed provide provides provided ' +
+  'available relevant specific particular about whether else anywhere somewhere based per within ' +
+  'found listed written given using used point points refer refers referring read see seen known'
 ).split(' '));
 async function semanticRank(
   model: Encoder,
