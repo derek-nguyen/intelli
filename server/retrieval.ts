@@ -158,7 +158,7 @@ function nearbyRank(matches: Match[], query: string) {
   const weights = new Map<string, number>();
   let total = 0;
   for (const term of wanted) {
-    const weight = 1 + Math.log((notes.size + 1) / ((frequency.get(term) ?? 0) + 1));
+    const weight = 1 + 2 * Math.log((notes.size + 1) / ((frequency.get(term) ?? 0) + 1));
     weights.set(term, weight);
     total += weight;
   }
@@ -167,9 +167,15 @@ function nearbyRank(matches: Match[], query: string) {
     for (const term of present) sum += weights.get(term) ?? 0;
     return sum / Math.max(1, total);
   };
+  const queryCount = Math.max(1, wanted.size);
   const noteBonus = new Map<string, number>();
   for (const [id, group] of notes) {
-    noteBonus.set(id, 0.002 * coverage(group.title) + 0.002 * coverage(group.covered));
+    noteBonus.set(
+      id,
+      0.003 * (group.title.length / queryCount) +
+        0.002 * coverage(group.title) +
+        0.002 * coverage(group.covered)
+    );
   }
   // Shared coverage promotes the note; local evidence selects its strongest passage.
   for (const { hit, heading, body } of evidence) {
@@ -177,8 +183,9 @@ function nearbyRank(matches: Match[], query: string) {
     hit.score +=
       (normalize(note.document.title) === wording ? 0.004 : 0) +
       (noteBonus.get(note.id) ?? 0) +
+      0.002 * (heading.length / queryCount) +
       0.001 * coverage(heading) +
-      0.003 * coverage(body) +
+      0.001 * coverage(body) +
       (wording && normalize(passage.text).includes(wording) ? 0.001 : 0);
   }
   // Assign repeat discounts in strongest-first order across the entire fused union.
