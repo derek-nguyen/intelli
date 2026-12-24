@@ -134,7 +134,7 @@ The combined test in `tests/knowledge.ts` covers this flow with one synthetic re
 
 | MCP tool | HTTP | Input |
 | --- | --- | --- |
-| `search_notes` | `GET /api/notes` | Required `query`, optional `pattern`, `scope`, `limit`, `cursor` |
+| `search_notes` | `GET /api/notes` | Required `query`, optional `pattern`, `scope`, `context`, `limit`, `cursor` |
 | `get_note` | `GET /api/notes/{id}` | Optional `revision` or UTC `asOf`, `view`, paging and impact query |
 | `save_notes` | `POST /api/actions/save_notes` | One JSON batch with a unique request ID |
 | `get_note_change` | `GET /api/note-changes/{id}` | Receipt UUID, subject to the original grants |
@@ -159,6 +159,14 @@ There is no filename, folder, title or body-text heuristic. Authored `index.md` 
 To find a marked report, call `search_notes` with `{"query":"Maintenance review","scope":"all"}` or use `GET /api/notes?query=Maintenance%20review&scope=all`. This also searches authorized sources and inbox notes. Confirm the result's ID, revision and passage before citing it. If the ID is known, use `get_note` directly, optionally with the exact revision and `view: "markdown"`. The marker is not a permission boundary. It does not remove notes, suppress citations or backlinks, change `sources` or `inbox` searches, or alter impact queries, history or exports. All existing grants still apply.
 
 Compiled cursors issued under the previous policy return `invalid_input`, even when the snapshot is unchanged. Discard the cursor, repeat the original search from page one and follow only its new cursors. Start a fresh search when switching scopes. Other search scopes and note views retain their existing cursor bindings. To roll back this policy, restore the previous application revision and restart compiled searches without a cursor; no note rewrite, grant change or storage migration is needed.
+
+### Inspect nearby evidence
+
+Use `GET /api/notes?query=delivery&context=nearby` or call `search_notes` with `{"query":"delivery","context":"nearby"}`. For example, a delivery estimate may be followed by an exception for island orders. Read the exception before answering, but do not describe it as a direct match.
+
+Each hit keeps its original text, match labels, offsets and citations. Its separate `context` array contains up to two indexed passages before and two after the hit, in document order, excluding the hit. A single-passage note returns `[]`. Each neighbor has `heading`, `text`, `start` and `end` and is at most 1,200 UTF-16 units. Use the parent ID and revision to read the pinned Markdown and verify each half-open span with `markdown.slice(start, end)`. Do not combine neighboring spans into a single citation.
+
+Nearby mode reranks the same authorized hybrid candidates before paging. It rewards distinct query terms in the title, heading and matched passage, favors an exact title and discounts subsequent hits from the same note. Neighbor wording never creates or scores a match. Keep the same mode on every page. Unknown modes and switching modes with a cursor return HTTP 400 or MCP `invalid_input`. To return to the original ranking and response without `context`, omit the option and restart without a cursor. Existing default cursors remain valid in their original mode.
 
 ### Ranking and result health
 

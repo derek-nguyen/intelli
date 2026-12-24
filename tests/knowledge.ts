@@ -411,6 +411,23 @@ try {
         assert.deepEqual(await call('get_note', { id: hiddenId }), await call('get_note', { id: 'absent' }));
         assert.deepEqual(await call('get_note', { id: hiddenId, view: 'history' }), { code: 'not_found' });
         assert.deepEqual(await call('search_notes', query), hits);
+        const nearbyQuery = { ...query, context: 'nearby' };
+        const nearbyHits = knowledgeTools.search_notes.output.parse(await call('search_notes', nearbyQuery));
+        assert.deepEqual(nearbyHits, await (await http('notes?' + new URLSearchParams(nearbyQuery))).json());
+        assert.deepEqual(byPassage(nearbyHits.items.map(({ context, ...hit }) => {
+          assert.ok(Array.isArray(context));
+          assert.notEqual(hit.id, hiddenId);
+          const source = all.find((n) => n.id === hit.id && n.revision === hit.revision);
+          assert.ok(source);
+          for (const p of context) assert.equal(source.document.raw.slice(p.start, p.end), p.text);
+          return hit;
+        })), byPassage(hits.items));
+        assert.ok(nearbyHits.items.some(isIdea));
+        assert.ok(nearbyHits.items.some(isReminder));
+        assert.deepEqual(await call('search_notes', nearbyQuery, hiddenToken), { code: 'forbidden' });
+        assert.deepEqual(await call('get_note', { id: pilot.id, context: 'nearby' }), { code: 'invalid_input' });
+        const literal = await call('search_notes', { query: 'C++', context: 'nearby' });
+        assert.ok(literal.items.some((h: Hit) => h.id === find('Research').id && h.matchedBy.includes('regex')));
         assert.equal(tree(v.repo, f.head).has('secret.md'), false);
         assert.deepEqual(await call('search_notes', { ...query, limit: 1 }), first);
         assert.deepEqual(await call('get_note', { id: pilot.id, view: 'links' }), links);
@@ -824,7 +841,41 @@ try {
         assert.equal(allPage.nextCursor, oldCursor('all'));
         const previousCursor = oldCursor('compiled');
         assert.notEqual(compiledPage.nextCursor, previousCursor);
+        const nearbyNavigation = { ...navigationQuery, context: 'nearby' };
+        const nearby = await searchBoth(nearbyNavigation);
+        assert.ok(ordinary.items.every((item) => !('context' in item)));
+        assert.deepEqual(byPassage(nearby.items.map(({ context, ...item }) => {
+          assert.ok(context && context.length <= 4);
+          assert.notEqual(item.id, report.id);
+          assert.equal(atPath(item.path).document.scope, 'compiled');
+          return item;
+        })), byPassage(ordinary.items));
+        assert.deepEqual((await searchBoth({ ...markedOnly, context: 'nearby' })).items, []);
+        const expanded = await searchBoth({ ...markedOnly, scope: 'all', context: 'nearby' });
+        const currentHit = expanded.items.find((item) => item.id === report.id && item.start === reportHit.start);
+        assert.ok(currentHit?.context);
+        const { context: surrounding, ...originalHit } = currentHit;
+        assert.deepEqual(originalHit, reportHit);
+        assert.ok(surrounding.some((p) => p.text.includes('Navigation audit.')));
+        for (const p of surrounding) assert.equal(currentReport.slice(p.start, p.end), p.text);
+        const nearbyPage = await searchBoth({ ...nearbyNavigation, limit: 1 });
+        assert.ok(nearbyPage.nextCursor);
+        assert.deepEqual(await searchBoth({ ...nearbyNavigation, limit: 1 }), nearbyPage);
+        const nearbyPages = [...nearbyPage.items];
+        let nearbyCursor: string | null = nearbyPage.nextCursor;
+        while (nearbyCursor) {
+          assert.ok(nearbyPages.length < nearby.items.length);
+          const part = await searchBoth({ ...nearbyNavigation, limit: 1, cursor: nearbyCursor });
+          nearbyPages.push(...part.items);
+          nearbyCursor = part.nextCursor;
+        }
+        assert.deepEqual(nearbyPages, nearby.items);
+        assert.equal(new Set(nearbyPages.map((h) => h.id + ':' + h.start)).size, nearbyPages.length);
         for (const input of [
+          { ...navigationQuery, context: 'unknown' },
+          { ...navigationQuery, context: '' },
+          { ...navigationQuery, limit: 1, cursor: nearbyPage.nextCursor },
+          { ...nearbyNavigation, limit: 1, cursor: compiledPage.nextCursor },
           { ...navigationQuery, limit: 1, cursor: previousCursor },
           { ...navigationQuery, scope: 'compiled', limit: 1, cursor: previousCursor },
           { ...navigationQuery, scope: 'compiled', limit: 1, cursor: allPage.nextCursor },
@@ -902,6 +953,59 @@ try {
           assert.equal(control.items.length, 100);
           assert.ok(control.items.every((item) => item.id === report.id));
         }
+        const nearArgs = searchInput.parse({ query: 'Audit', context: 'nearby' });
+        const nearRanked = await hybrid(rankedNotes, nearArgs, fixedModel, fixedVectors);
+        assert.deepEqual(nearRanked.items, [{ ...ranked.items[0], context: [] }]);
+        const tinyScan = { bytes: 1, ms: 500 };
+        const semanticOnly = await hybrid(rankedNotes, nearArgs, fixedModel, fixedVectors, undefined, tinyScan);
+        const regexOnly = await hybrid(rankedNotes, nearArgs, fixedModel, null);
+        for (const [result, method] of [[semanticOnly, 'semantic'], [regexOnly, 'regex']] as const) {
+          assert.equal(result.status, 'degraded');
+          assert.deepEqual(result.items.map((h) => [h.id, h.matchedBy, h.context]), [[guide.id, [method], []]]);
+          assert.equal(result.branches[method], 'ok');
+        }
+        await assert.rejects(hybrid(rankedNotes, nearArgs, fixedModel, null, undefined, tinyScan), {
+          code: 'unavailable',
+        });
+
+        // The middle qualification is evidence, not another literal hit.
+        const paragraphs = [
+          'PILOT-42 🚢 opens.', 'Harbor schedule.', 'PILOT-42 delivery takes six days.',
+          'Island orders require two more days.', 'Check the forecast.', 'PILOT-42 closes.',
+        ];
+        const raw = paragraphs.join('\r\n\r\n');
+        const schedule = { ...guide, document: markdown('wiki/Schedule.md', raw) };
+        const competitor = {
+          ...report,
+          document: markdown('wiki/Delivery.md', 'A separate PILOT-42 schedule.'),
+        };
+        const options = searchInput.parse({ query: 'DELIVERY', pattern: 'PILOT-42', context: 'nearby' });
+        const candidates = [schedule, competitor];
+        const evidence = await hybrid(candidates, options, fixedModel, null);
+        assert.equal(evidence.items.length, 4);
+        assert.equal(evidence.items[0].id, competitor.id);
+        assert.deepEqual(evidence.items[0].context, []);
+        assert.deepEqual(evidence, await hybrid([...candidates].reverse(), options, fixedModel, null));
+        const scheduleHits = evidence.items.filter((h) => h.id === guide.id);
+        assert.equal(scheduleHits[0].text, paragraphs[2]);
+        for (const [index, positions] of [[0, [1, 2]], [2, [0, 1, 3, 4]], [5, [3, 4]]] as const) {
+          const hit = scheduleHits.find((h) => h.text === paragraphs[index]);
+          assert.ok(hit?.context);
+          assert.deepEqual(hit.matchedBy, ['regex']);
+          assert.equal(hit.regexField, 'body');
+          assert.equal(raw.slice(hit.start, hit.end), hit.text);
+          assert.deepEqual(hit.context, positions.map((i) => {
+            const { text, heading, start, end } = schedule.document.passages[i];
+            return { text, heading, start, end };
+          }));
+          for (const p of hit.context) {
+            assert.ok(p.text.length <= 1200);
+            assert.equal(raw.slice(p.start, p.end), p.text);
+          }
+        }
+        const neutral = { ...competitor, document: markdown('wiki/Alternative.md', 'A separate PILOT-42 schedule.') };
+        const diverse = await hybrid([schedule, neutral], options, fixedModel, null);
+        assert.deepEqual(diverse.items.slice(0, 2).map((h) => h.id), [guide.id, report.id]);
         const legacyDocument = { ...rankedReport.document };
         delete legacyDocument.noteType;
         const legacyResult = await hybrid([{ ...rankedReport, document: legacyDocument }], rankingArgs, fixedModel, fixedVectors);

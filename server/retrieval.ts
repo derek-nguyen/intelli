@@ -15,6 +15,7 @@ export const searchInput = z.strictObject({
   query,
   pattern: z.string().min(1).max(256).optional(),
   scope: z.enum(['compiled', 'inbox', 'sources', 'all']).default('compiled'),
+  context: z.literal('nearby').optional(),
 });
 export const noteInput = z.strictObject({
   ...paging,
@@ -127,6 +128,45 @@ async function semanticRank(
   }
   return rank(hits);
 }
+const normalize = (value: string) => value.normalize('NFKC').toLowerCase().trim();
+const terms = (value: string) => new Set(normalize(value).match(/[\p{L}\p{M}\p{N}]+/gu) ?? []);
+
+function nearbyRank(matches: Match[], query: string) {
+  const wording = normalize(query);
+  const wanted = [...terms(query)];
+  const coverage = (value: string) => {
+    const present = terms(value);
+    return wanted.filter((term) => present.has(term)).length / Math.max(1, wanted.length);
+  };
+  for (const hit of matches) {
+    const { note, passage } = hit.candidate;
+    const title = note.document.title;
+    hit.score +=
+      (normalize(title) === wording ? 0.004 : 0) +
+      0.003 * coverage(title) +
+      0.002 * coverage(passage.heading) +
+      0.001 * coverage(passage.text);
+  }
+  // Assign repeat discounts in strongest-first order across the entire fused union.
+  const seen = new Map<string, number>();
+  matches.sort((a, b) => b.score - a.score || a.candidate.key.localeCompare(b.candidate.key));
+  for (const hit of matches) {
+    const id = hit.candidate.note.id;
+    const previous = seen.get(id) ?? 0;
+    hit.score /= 1 + 0.25 * previous;
+    seen.set(id, previous + 1);
+  }
+}
+
+function neighbors(note: Note, passage: Passage) {
+  const passages = note.document.passages;
+  const index = passages.indexOf(passage);
+  return passages
+    .slice(Math.max(0, index - 2), index + 3)
+    .filter((p) => p !== passage)
+    .map(({ heading, start, end, text }) => ({ heading, start, end, text }));
+}
+
 export async function hybrid(
   notes: Note[],
   args: Search,
@@ -181,10 +221,13 @@ export async function hybrid(
       hits.set(candidate.key, hit);
     });
   });
-  const items = [...hits.values()]
+  const fused = [...hits.values()];
+  if (args.context === 'nearby') nearbyRank(fused, args.query);
+  const items = fused
     .sort((a, b) => b.score - a.score || a.candidate.key.localeCompare(b.candidate.key))
     .map(({ candidate: { note, passage }, matchedBy, field }) => ({
       ...identity(note),
+      ...(args.context === 'nearby' ? { context: neighbors(note, passage) } : {}),
       matchedBy,
       regexField: field,
       heading: passage.heading,
