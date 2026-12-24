@@ -1006,6 +1006,65 @@ try {
         const neutral = { ...competitor, document: markdown('wiki/Alternative.md', 'A separate PILOT-42 schedule.') };
         const diverse = await hybrid([schedule, neutral], options, fixedModel, null);
         assert.deepEqual(diverse.items.slice(0, 2).map((h) => h.id), [guide.id, report.id]);
+
+        // Equal regex starts and flat one-term coverage previously favored the first generic hit.
+        const evidenceNote = (id: string, ...lines: string[]): Note => {
+          const path = 'wiki/' + id + '.md';
+          return { ...guide, id, path, document: markdown(path, lines.join('\n\n')) };
+        };
+        const weightedArgs = searchInput.parse({
+          query: 'delivery cobalt', pattern: 'MARK', context: 'nearby',
+        });
+        const common = evidenceNote('a', 'MARK delivery', 'MARK delivery again');
+        const specific = evidenceNote('b', 'MARK cobalt', 'MARK cobalt again', 'MARK cobalt detail');
+        const alternatives = ['c', 'd', 'e'].map((id) => evidenceNote(id, 'MARK delivery'));
+        const poolNotes = [common, specific, ...alternatives];
+        const weighted = await hybrid(poolNotes, weightedArgs, fixedModel, null);
+        assert.deepEqual(weighted.items.slice(0, 2).map((h) => h.id), ['b', 'a']);
+        assert.equal(weighted.items[0].text, 'MARK cobalt');
+        assert.deepEqual(weighted, await hybrid([...poolNotes].reverse(), weightedArgs, fixedModel, null));
+        const baseline = await hybrid(poolNotes, { ...weightedArgs, context: undefined }, fixedModel, null);
+        assert.equal(baseline.items[0].id, 'a');
+        assert.equal(baseline.items.length, 8);
+        const collectedEvidence: typeof weighted.items = [];
+        let evidenceCursor: string | undefined;
+        do {
+          const part = page(weighted.items, { limit: 2, cursor: evidenceCursor }, client.token, weightedArgs);
+          collectedEvidence.push(...part.items);
+          evidenceCursor = part.nextCursor ?? undefined;
+        } while (evidenceCursor);
+        assert.deepEqual(collectedEvidence, weighted.items);
+        assert.deepEqual(byPassage(collectedEvidence.map(({ context, ...hit }) => {
+          assert.ok(context);
+          assert.deepEqual(hit.matchedBy, ['regex']);
+          assert.equal(hit.regexField, 'body');
+          return hit;
+        })), byPassage(baseline.items));
+
+        // A later, more distinctive passage leads when its note covers both terms across hits.
+        const partial = evidenceNote('a', 'MARK cobalt');
+        const combined = evidenceNote('b', 'MARK delivery', 'MARK cobalt');
+        const splitNotes = [partial, combined, ...alternatives];
+        const split = await hybrid(splitNotes, weightedArgs, fixedModel, null);
+        assert.deepEqual(split.items.slice(0, 2).map((h) => [h.id, h.text]), [
+          ['b', 'MARK cobalt'], ['a', 'MARK cobalt'],
+        ]);
+        assert.deepEqual(split, await hybrid([...splitNotes].reverse(), weightedArgs, fixedModel, null));
+        const excluded = evidenceNote('excluded', 'MARK delivery cobalt');
+        excluded.document.noteType = 'generated-housekeeping';
+        assert.deepEqual(await hybrid([...splitNotes, excluded], weightedArgs, fixedModel, null), split);
+        const contextOnly = evidenceNote('b', 'MARK cobalt', 'delivery');
+        const withoutSupport = await hybrid([partial, contextOnly, ...alternatives], weightedArgs, fixedModel, null);
+        assert.equal(withoutSupport.items[0].id, 'a');
+        assert.equal(withoutSupport.items.length, 5);
+        assert.ok(withoutSupport.items.find((h) => h.id === 'b')?.context?.some((p) => p.text === 'delivery'));
+
+        // Token-equivalent wording must not displace a literal code match.
+        const codeArgs = searchInput.parse({ query: 'ZX-42', pattern: 'MARK', context: 'nearby' });
+        const codes = await hybrid([
+          evidenceNote('a', 'MARK ZX 42'), evidenceNote('b', 'MARK ZX-42'),
+        ], codeArgs, fixedModel, null);
+        assert.equal(codes.items[0].text, 'MARK ZX-42');
         const legacyDocument = { ...rankedReport.document };
         delete legacyDocument.noteType;
         const legacyResult = await hybrid([{ ...rankedReport, document: legacyDocument }], rankingArgs, fixedModel, fixedVectors);
