@@ -79,7 +79,7 @@ interface Candidate {
   note: Note;
   passage: Passage;
 }
-type Match = { candidate: Candidate; score: number; field?: string; support?: number };
+type Match = { candidate: Candidate; score: number; field?: string };
 const rank = (matches: Match[]) =>
   matches.sort((a, b) => b.score - a.score || a.candidate.key.localeCompare(b.candidate.key)).slice(0, 100);
 function regexRank(regex: RE2JS, entries: Candidate[], maxBytes: number, deadline: number) {
@@ -138,7 +138,13 @@ async function semanticRank(
   const hits: Match[] = [];
   const extras: (Match & { support: number })[] = [];
   const wanted = recall === 'expanded'
-    ? [...terms(query)].filter((t) => [...t].length >= 3 && !filler.has(t)) : [];
+    ? [...terms(query)]
+        .map((term) => ({ term, length: [...term].length }))
+        .filter(({ term, length }) => length >= 3 && !filler.has(term))
+    : [];
+  // Two incidental words in a longer question are weak evidence. Weight distinct terms
+  // by Unicode length so short qualifiers cannot replace the principal subject.
+  const total = wanted.reduce((sum, t) => sum + t.length, 0);
   for (const candidate of entries) {
     const vector = vectors.get(candidate.passage.fingerprint);
     if (!vector || vector.length !== q.length) throw Error('index');
@@ -147,10 +153,21 @@ async function semanticRank(
     if (score >= 0.4) hits.push({ candidate, score });
     else if (score >= 0.25 && wanted.length >= 2) {
       const body = terms(candidate.passage.text);
-      if (!wanted.some((t) => body.has(t))) continue;
+      if (!wanted.some(({ term }) => body.has(term))) continue;
       const metadata = terms(candidate.note.document.title + ' ' + candidate.passage.heading);
-      const support = wanted.filter((t) => body.has(t) || metadata.has(t)).length;
-      if (support >= 2) extras.push({ candidate, score, support });
+      let support = 0;
+      let covered = 0;
+      for (const { term, length } of wanted) {
+        if (body.has(term) || metadata.has(term)) {
+          support++;
+          covered += length;
+        } else if (/\p{N}/u.test(term)) {
+          // A missing number or identifier cannot be inferred from surrounding words.
+          covered = 0;
+          break;
+        }
+      }
+      if (support >= 2 && covered * 4 >= total * 3) extras.push({ candidate, score, support });
     }
   }
   extras.sort((a, b) => b.support - a.support || b.score - a.score || a.candidate.key.localeCompare(b.candidate.key));
@@ -280,14 +297,10 @@ export async function hybrid(
     string,
     { candidate: Candidate; score: number; matchedBy: string[]; field?: string }
   >();
-  const supplemental = new Set<string>();
   results.forEach((r, branch) => {
     if (r.status === 'rejected') return;
-    r.value.forEach(({ candidate, field, support }, i) => {
+    r.value.forEach(({ candidate, field }, i) => {
       const hit = hits.get(candidate.key) ?? { candidate, score: 0, matchedBy: [] as string[] };
-      if (args.context === 'nearby' && support !== undefined) supplemental.add(candidate.key);
-      // An existing regex hit keeps its original nearby weight and both evidence labels.
-      if (branch === 1 && supplemental.delete(candidate.key)) hit.score = 0;
       hit.score += 1 / (61 + i);
       hit.matchedBy.push(branch === 0 ? 'semantic' : 'regex');
       if (field) hit.field = field;
@@ -295,18 +308,9 @@ export async function hybrid(
     });
   });
   const fused = [...hits.values()];
-  if (args.context === 'nearby') {
-    // Weak passages must not alter established coverage, frequencies or repeat discounts.
-    if (supplemental.size) {
-      nearbyRank(fused.filter((h) => !supplemental.has(h.candidate.key)), args.query);
-      nearbyRank(fused.filter((h) => supplemental.has(h.candidate.key)), args.query);
-    } else nearbyRank(fused, args.query);
-  }
+  if (args.context === 'nearby') nearbyRank(fused, args.query);
   const items = fused
-    .sort((a, b) =>
-      Number(supplemental.has(a.candidate.key)) - Number(supplemental.has(b.candidate.key)) ||
-      b.score - a.score || a.candidate.key.localeCompare(b.candidate.key)
-    )
+    .sort((a, b) => b.score - a.score || a.candidate.key.localeCompare(b.candidate.key))
     .map(({ candidate: { note, passage }, matchedBy, field }) => ({
       ...identity(note),
       ...(args.context === 'nearby' ? { context: neighbors(note, passage) } : {}),

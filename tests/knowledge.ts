@@ -877,10 +877,13 @@ try {
           const result = await searchBoth({ ...wide, limit: 100 });
           assert.ok(result.items.every((h) => h.id !== report.id && h.id !== hiddenId));
           assert.ok(result.items.every((h) => ('context' in h) === ('context' in input)));
-          if ('context' in input) {
-            const prior = await searchBoth({ ...input, limit: 100 });
-            const spans = (items: Hit[]) => items.map((h) => [h.id, h.start, h.text]);
-            assert.deepEqual(spans(result.items.slice(0, prior.items.length)), spans(prior.items));
+          const prior = await searchBoth({ ...input, limit: 100 });
+          // Expansion may rerank the union. All original spans must still be reachable exactly once.
+          for (const hit of prior.items) {
+            const same = result.items.filter((h) => h.id === hit.id && h.start === hit.start);
+            assert.equal(same.length, 1);
+            assert.equal(same[0].text, hit.text);
+            assert.equal(same[0].end, hit.end);
           }
           const start = await searchBoth({ ...wide, limit: 1 });
           assert.ok(start.nextCursor && legacy.nextCursor);
@@ -1119,30 +1122,56 @@ try {
             }
           }
 
-          // A dense weak hit must not displace established evidence or promote a regex overlap.
+          // Two generic matches cannot substitute for a missing subject or a different identifier.
+          const wrong = make('wrong', 'Nickel shipment ETA pending.');
+          const other = make('other', 'Cobalt shipment manifest ZX-441.');
+          for (const context of [undefined, 'nearby'] as const) {
+            for (const query of ['cobalt shipment ETA', 'ETA shipment cobalt cobalt']) {
+              const input = { ...wide, pattern: undefined, query, context };
+              assert.deepEqual((await run(input, [wrong])).items, []);
+              assert.deepEqual((await run(input, [head, wrong])).items.map((h) => h.id), ['head']);
+              const exact = await run({ ...input, pattern: 'Nickel' }, [wrong]);
+              assert.deepEqual(exact.items[0].matchedBy, ['regex']);
+            }
+            const manifest = { ...wide, context, pattern: undefined, query: 'cobalt shipment manifest ZX-442' };
+            assert.deepEqual((await run(manifest, [other])).items, []);
+            assert.equal((await run({ ...manifest, query: 'cobalt shipment manifest ZX-441' }, [other])).items.length, 1);
+          }
+
+          // The coverage boundary includes 12 of 16 characters but excludes 12 of 17.
+          const boundary = make('boundary', 'Rocket on cobalt fuel.');
+          assert.equal((await run({ ...wide, query: 'blue cobalt rocket' }, [boundary])).items.length, 1);
+          assert.deepEqual((await run({ ...wide, query: 'green cobalt rocket' }, [boundary])).items, []);
+
+          // Same semantic order and regex matches must produce the same fused nearby ranking,
+          // whether the semantic tail came from ordinary hits or from expansion.
           const established = make('established', 'Confirmed dispatch.', 0.6);
           const dense = make('cobalt shipment ETA', 'Cobalt shipment ETA', 0.39, 'Cobalt shipment ETA');
           const competition = [established, dense, title, make('code', 'ZX-10'), head];
           const nearby = { ...base, context: 'nearby' } as const;
-          const previous = await run(nearby, competition);
           const retry = { ...nearby, recall: 'expanded' } as const;
           const recovered = await run(retry, competition);
-          assert.equal(recovered.items.length, previous.items.length + 2);
-          assert.deepEqual(recovered.items.slice(0, previous.items.length), previous.items.map((h) =>
-            h.id === title.id ? { ...h, matchedBy: ['semantic', 'regex'], metadataOnly: false } : h
-          ));
-          assert.deepEqual(recovered.items.slice(previous.items.length).map((h) => h.id).sort(), [dense.id, head.id]);
+          const reference = new Map(vectors);
+          // Corroboration orders dense (3 terms) before head and title (2 each).
+          reference.set(dense.id, [0.55, 0]);
+          reference.set(head.id, [0.5, 0]);
+          reference.set(title.id, [0.45, 0]);
+          assert.deepEqual(recovered, await hybrid(competition, nearby, fixedModel, reference));
+          assert.deepEqual(recovered.items[0].matchedBy, ['semantic', 'regex']);
+          assert.equal(recovered.items[0].id, title.id);
+          assert.equal(recovered.items.length, 5);
           assert.deepEqual(recovered, await run(retry, [...competition].reverse()));
           const shared = evidenceNote('shared', 'Confirmed dispatch.', 'Cobalt shipment ETA');
           const [firstPassage, secondPassage] = shared.document.passages;
           vectors.set(firstPassage.fingerprint, [0.6, 0.8]);
           vectors.set(secondPassage.fingerprint, [0.35, 0]);
           const sharedList = [shared, established];
-          const prior = await run(nearby, sharedList);
           const supplemented = await run(retry, sharedList);
-          assert.deepEqual(supplemented.items.slice(0, prior.items.length), prior.items);
-          assert.equal(supplemented.items.at(-1)?.start, secondPassage.start);
-          assert.equal(supplemented.items.length, prior.items.length + 1);
+          const sameOrder = new Map(vectors);
+          sameOrder.set(secondPassage.fingerprint, [0.45, 0]);
+          assert.deepEqual(supplemented, await hybrid(sharedList, nearby, fixedModel, sameOrder));
+          assert.deepEqual(supplemented.items.filter((h) => h.id === shared.id).map((h) => h.start),
+            [secondPassage.start, firstPassage.start]);
           const many = Array.from({ length: 125 }, (_, i) => make('n' + (100 + i), body, i < 101 ? 0.5 : 0.3));
           const original = await run(base, many);
           const full = await run(wide, many);
