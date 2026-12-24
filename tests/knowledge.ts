@@ -871,7 +871,39 @@ try {
         }
         assert.deepEqual(nearbyPages, nearby.items);
         assert.equal(new Set(nearbyPages.map((h) => h.id + ':' + h.start)).size, nearbyPages.length);
+        const invalidRecall: Record<string, string | number>[] = [];
+        for (const [input, legacy] of [[navigationQuery, compiledPage], [nearbyNavigation, nearbyPage]] as const) {
+          const wide = { ...input, recall: 'expanded' };
+          const result = await searchBoth({ ...wide, limit: 100 });
+          assert.ok(result.items.every((h) => h.id !== report.id && h.id !== hiddenId));
+          assert.ok(result.items.every((h) => ('context' in h) === ('context' in input)));
+          const start = await searchBoth({ ...wide, limit: 1 });
+          assert.ok(start.nextCursor && legacy.nextCursor);
+          assert.deepEqual(start, await searchBoth({ ...wide, limit: 1 }));
+          const collected = [...start.items];
+          let cursor: string | null = start.nextCursor;
+          while (cursor) {
+            assert.ok(collected.length < result.items.length);
+            const part = await searchBoth({ ...wide, limit: 1, cursor });
+            collected.push(...part.items);
+            cursor = part.nextCursor;
+          }
+          assert.deepEqual(collected, result.items);
+          assert.deepEqual(await searchBoth({ ...input, limit: 1 }), legacy);
+          invalidRecall.push({ ...wide, limit: 1, cursor: legacy.nextCursor },
+            { ...input, limit: 1, cursor: start.nextCursor });
+          assert.deepEqual(await call('search_notes', wide, hiddenToken), { code: 'forbidden' });
+          assert.equal((await http('notes?' + new URLSearchParams(wide), undefined, reviewer.token)).status, 403);
+        }
+        assert.equal('recall' in searchInput.parse(navigationQuery), false);
+        for (const view of ['content', 'history', 'markdown', 'links', 'impact']) {
+          const input = { id: guide.id, view, recall: 'expanded', ...(view === 'impact' ? markedOnly : {}) };
+          assert.deepEqual(await call('get_note', input), { code: 'invalid_input' });
+        }
         for (const input of [
+          ...invalidRecall,
+          { ...navigationQuery, recall: 'unknown' },
+          { ...navigationQuery, recall: '' },
           { ...navigationQuery, context: 'unknown' },
           { ...navigationQuery, context: '' },
           { ...navigationQuery, limit: 1, cursor: nearbyPage.nextCursor },
@@ -1012,6 +1044,69 @@ try {
           const path = 'wiki/' + id + '.md';
           return { ...guide, id, path, document: markdown(path, lines.join('\n\n')) };
         };
+        {
+          const vectors = new Map<string, number[]>();
+          const make = (id: string, text: string, score = 0.3, heading = '') => {
+            const n = evidenceNote(id, text);
+            const p = n.document.passages[0];
+            p.heading = heading;
+            p.fingerprint = id;
+            vectors.set(id, [score, Math.sqrt(1 - score * score)]);
+            return n;
+          };
+          const base = searchInput.parse({ query: 'what is the cobalt cobalt shipment ETA ax', pattern: 'ZX-[0-9]+' });
+          const wide = { ...base, recall: 'expanded' } as const;
+          const body = 'Shipment of ＣＯＢＡＬＴ';
+          const title = make('cobalt', 'Shipment ZX-42', 0.25);
+          const head = make('head', 'Shipment pending', 0.3999, 'Cobalt');
+          const marked = make('marked', body);
+          marked.document.noteType = 'generated-housekeeping';
+          const source = make('source', body);
+          source.document.scope = 'sources';
+          const sample = [title, head, marked, source, make('low', body, 0.2499),
+            make('repeat', 'what the cobalt cobalt ax'), make('shipment', 'Unrelated', 0.3, 'Cobalt'),
+            make('exact', 'ZX-77'), make('strong', 'Unrelated', 0.4), make('rich', body + ' ETA', 0.25)];
+          const run = (input: typeof base, list = sample) => hybrid(list, input, fixedModel, vectors);
+          const plain = await run(base);
+          assert.deepEqual(plain.items.map((h) => h.id).sort(), ['cobalt', 'exact', 'strong']);
+          const result = await run(wide);
+          assert.equal(result.status, 'complete');
+          assert.deepEqual(result, await run(wide, [...sample].reverse()));
+          assert.deepEqual(result.items.map((h) => [h.id, h.matchedBy.join(), h.regexField]), [
+            ['cobalt', 'semantic,regex', 'body'], ['exact', 'regex', 'body'], ['strong', 'semantic', undefined],
+            ['rich', 'semantic', undefined], ['head', 'semantic', undefined],
+          ]);
+          const hit = result.items[0];
+          assert.equal(title.document.raw.slice(hit.start, hit.end), hit.text);
+          assert.equal(hit.revision, title.revision);
+          assert.deepEqual(hit.citations, title.document.links.filter((l) => l.id));
+          assert.deepEqual((await run({ ...wide, scope: 'sources' })).items.map((h) => h.id), ['source']);
+          assert.equal((await run({ ...wide, scope: 'all' })).items.length, 7);
+          const split = evidenceNote('apart', 'cobalt', 'shipment');
+          for (const p of split.document.passages) vectors.set(p.fingerprint, [0.3, 0]);
+          assert.deepEqual((await run({ ...wide, context: 'nearby' }, [split])).items, []);
+          const literal = await run({ ...wide, query: 'ZX-42', pattern: undefined }, sample);
+          assert.deepEqual(literal.items.find((h) => h.id === 'cobalt')?.matchedBy, ['regex']);
+          const many = Array.from({ length: 125 }, (_, i) => make('n' + (100 + i), body, i < 101 ? 0.5 : 0.3));
+          const original = await run(base, many);
+          const full = await run(wide, many);
+          assert.equal(original.items.length, 100);
+          assert.equal(full.items.length, 120);
+          assert.deepEqual(full.items.slice(0, 100), original.items);
+          assert.deepEqual(full.items.slice(100).map((h) => h.id), many.slice(101, 121).map((n) => n.id));
+          assert.deepEqual(full, await run(wide, [...many].reverse()));
+          const regex = await hybrid(sample, wide, fixedModel, null);
+          const semantic = await hybrid(sample, wide, fixedModel, vectors, undefined, tinyScan);
+          assert.deepEqual(regex.branches, { semantic: 'model_or_index_unavailable', regex: 'ok' });
+          assert.deepEqual(semantic.branches, { semantic: 'ok', regex: 'scan_unavailable' });
+          assert.deepEqual(regex.items.map((h) => h.id).sort(), ['cobalt', 'exact']);
+          assert.deepEqual(semantic.items.map((h) => h.id), ['strong', 'rich', 'head', 'cobalt']);
+          for (const [r, label] of [[regex, 'regex'], [semantic, 'semantic']] as const) {
+            assert.equal(r.status, 'degraded');
+            for (const h of r.items) assert.deepEqual(h.matchedBy, [label]);
+          }
+          await assert.rejects(hybrid(sample, wide, fixedModel, null, undefined, tinyScan), { code: 'unavailable' });
+        }
         const weightedArgs = searchInput.parse({
           query: 'delivery cobalt', pattern: 'MARK', context: 'nearby',
         });

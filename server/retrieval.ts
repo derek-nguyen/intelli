@@ -16,6 +16,7 @@ export const searchInput = z.strictObject({
   pattern: z.string().min(1).max(256).optional(),
   scope: z.enum(['compiled', 'inbox', 'sources', 'all']).default('compiled'),
   context: z.literal('nearby').optional(),
+  recall: z.literal('expanded').optional(),
 });
 export const noteInput = z.strictObject({
   ...paging,
@@ -110,23 +111,39 @@ function regexRank(regex: RE2JS, entries: Candidate[], maxBytes: number, deadlin
   if (performance.now() > deadline) throw Error('budget');
   return rank(results);
 }
+const filler = new Set((
+  'the and for from with into about that this these those there here what which when where why how who whom whose ' +
+  'are was were has have had does did can could would should will may might please tell show find give get any ' +
+  'our your their its not but also all some more most much many than then such been being you they she his her'
+).split(' '));
 async function semanticRank(
   model: Encoder,
-  query: string,
+  { query, recall }: Search,
   entries: Candidate[],
   vectors: Map<string, number[]>
 ) {
   const q = await model.encode(query);
   if (q.length !== model.dimensions || !q.every(Number.isFinite)) throw Error('model');
   const hits: Match[] = [];
+  const extras: (Match & { support: number })[] = [];
+  const wanted = recall === 'expanded'
+    ? [...terms(query)].filter((t) => [...t].length >= 3 && !filler.has(t)) : [];
   for (const candidate of entries) {
     const vector = vectors.get(candidate.passage.fingerprint);
     if (!vector || vector.length !== q.length) throw Error('index');
     const score = vector.reduce((sum, n, i) => sum + n * q[i], 0);
     if (!Number.isFinite(score)) throw Error('index');
     if (score >= 0.4) hits.push({ candidate, score });
+    else if (score >= 0.25 && wanted.length >= 2) {
+      const body = terms(candidate.passage.text);
+      if (!wanted.some((t) => body.has(t))) continue;
+      const metadata = terms(candidate.note.document.title + ' ' + candidate.passage.heading);
+      const support = wanted.filter((t) => body.has(t) || metadata.has(t)).length;
+      if (support >= 2) extras.push({ candidate, score, support });
+    }
   }
-  return rank(hits);
+  extras.sort((a, b) => b.support - a.support || b.score - a.score || a.candidate.key.localeCompare(b.candidate.key));
+  return rank(hits).concat(extras.slice(0, 20));
 }
 const normalize = (value: string) => value.normalize('NFKC').toLowerCase().trim();
 const terms = (value: string) => new Set(normalize(value).match(/[\p{L}\p{M}\p{N}]+/gu) ?? []);
@@ -233,7 +250,7 @@ export async function hybrid(
   let timer: ReturnType<typeof setTimeout> | undefined;
   const semantic = vectors
     ? Promise.race([
-        semanticRank(model, args.query, entries, vectors),
+        semanticRank(model, args, entries, vectors),
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => reject(Error('timeout')), 10000);
         }),
