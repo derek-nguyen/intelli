@@ -15,7 +15,7 @@
     "test:codex": "node tests/codex.ts",
     "build:goals": "node scripts/goals.ts",
     "knowledge:model": "node scripts/knowledge-model.ts",
-    "test:knowledge": "INTELLI_KB_MODEL=${INTELLI_KB_MODEL:-dist/test-model} node tests/knowledge.ts",
+    "test:knowledge": "node tests/recall.ts && INTELLI_KB_MODEL=${INTELLI_KB_MODEL:-dist/test-model} node tests/knowledge.ts",
     "knowledge": "node server/knowledge-cli.ts"
   },
   "devDependencies": {
