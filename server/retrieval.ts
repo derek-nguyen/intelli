@@ -16,6 +16,7 @@ export const searchInput = z.strictObject({
   pattern: z.string().min(1).max(256).optional(),
   scope: z.enum(['compiled', 'inbox', 'sources', 'all']).default('compiled'),
   context: z.literal('nearby').optional(),
+  recall: z.literal('expanded').optional(),
 });
 export const noteInput = z.strictObject({
   ...paging,
@@ -110,23 +111,67 @@ function regexRank(regex: RE2JS, entries: Candidate[], maxBytes: number, deadlin
   if (performance.now() > deadline) throw Error('budget');
   return rank(results);
 }
+const filler = new Set((
+  'the and for from with into about that this these those there here what which when where why how who whom whose ' +
+  'are was were has have had does did can could would should will may might please tell show find give get any ' +
+  'our your their its not but also all some more most much many than then such been being you they she his her ' +
+  'them him hers ours yours theirs itself myself yourself ourselves themselves anyone someone anything ' +
+  'something everything nothing each every both either neither other another only just still yet ever ' +
+  'before after during since until over under between through out off too very really exactly related ' +
+  'regarding concerning according know want need looking look search explain describe summarize mention ' +
+  'mentioned include includes including contain contains information details detail answer question ' +
+  'note notes document documents documented record records recorded reference references referenced ' +
+  'source sources evidence passage passages text wording context say says said state states stated ' +
+  'mentioning mentions describe describes described discuss discusses discussed specify specifies ' +
+  'specified indicate indicates indicated confirm confirms confirmed provide provides provided ' +
+  'available relevant specific particular about whether else anywhere somewhere based per within ' +
+  'found listed written given using used point points refer refers referring read see seen known'
+).split(' '));
 async function semanticRank(
   model: Encoder,
-  query: string,
+  { query, recall }: Search,
   entries: Candidate[],
   vectors: Map<string, number[]>
 ) {
   const q = await model.encode(query);
   if (q.length !== model.dimensions || !q.every(Number.isFinite)) throw Error('model');
   const hits: Match[] = [];
+  const extras: (Match & { support: number })[] = [];
+  const wanted = recall === 'expanded'
+    ? [...terms(query)]
+        .map((term) => ({ term, length: [...term].length }))
+        .filter(({ term, length }) => length >= 3 && !filler.has(term))
+    : [];
+  // Two incidental words in a longer question are weak evidence. Weight distinct terms
+  // by Unicode length so short qualifiers cannot replace the principal subject.
+  const total = wanted.reduce((sum, t) => sum + t.length, 0);
   for (const candidate of entries) {
     const vector = vectors.get(candidate.passage.fingerprint);
     if (!vector || vector.length !== q.length) throw Error('index');
     const score = vector.reduce((sum, n, i) => sum + n * q[i], 0);
     if (!Number.isFinite(score)) throw Error('index');
     if (score >= 0.4) hits.push({ candidate, score });
+    else if (score >= 0.25 && wanted.length >= 2) {
+      const body = terms(candidate.passage.text);
+      if (!wanted.some(({ term }) => body.has(term))) continue;
+      const metadata = terms(candidate.note.document.title + ' ' + candidate.passage.heading);
+      let support = 0;
+      let covered = 0;
+      for (const { term, length } of wanted) {
+        if (body.has(term) || metadata.has(term)) {
+          support++;
+          covered += length;
+        } else if (/\p{N}/u.test(term)) {
+          // A missing number or identifier cannot be inferred from surrounding words.
+          covered = 0;
+          break;
+        }
+      }
+      if (support >= 2 && covered * 4 >= total * 3) extras.push({ candidate, score, support });
+    }
   }
-  return rank(hits);
+  extras.sort((a, b) => b.support - a.support || b.score - a.score || a.candidate.key.localeCompare(b.candidate.key));
+  return rank(hits).concat(extras.slice(0, 20));
 }
 const normalize = (value: string) => value.normalize('NFKC').toLowerCase().trim();
 const terms = (value: string) => new Set(normalize(value).match(/[\p{L}\p{M}\p{N}]+/gu) ?? []);
@@ -233,7 +278,7 @@ export async function hybrid(
   let timer: ReturnType<typeof setTimeout> | undefined;
   const semantic = vectors
     ? Promise.race([
-        semanticRank(model, args.query, entries, vectors),
+        semanticRank(model, args, entries, vectors),
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => reject(Error('timeout')), 10000);
         }),

@@ -871,7 +871,47 @@ try {
         }
         assert.deepEqual(nearbyPages, nearby.items);
         assert.equal(new Set(nearbyPages.map((h) => h.id + ':' + h.start)).size, nearbyPages.length);
+        const invalidRecall: Record<string, string | number>[] = [];
+        for (const [input, legacy] of [[navigationQuery, compiledPage], [nearbyNavigation, nearbyPage]] as const) {
+          const wide = { ...input, recall: 'expanded' };
+          const result = await searchBoth({ ...wide, limit: 100 });
+          assert.ok(result.items.every((h) => h.id !== report.id && h.id !== hiddenId));
+          assert.ok(result.items.every((h) => ('context' in h) === ('context' in input)));
+          const prior = await searchBoth({ ...input, limit: 100 });
+          // Expansion may rerank the union. All original spans must still be reachable exactly once.
+          for (const hit of prior.items) {
+            const same = result.items.filter((h) => h.id === hit.id && h.start === hit.start);
+            assert.equal(same.length, 1);
+            assert.equal(same[0].text, hit.text);
+            assert.equal(same[0].end, hit.end);
+          }
+          const start = await searchBoth({ ...wide, limit: 1 });
+          assert.ok(start.nextCursor && legacy.nextCursor);
+          assert.deepEqual(start, await searchBoth({ ...wide, limit: 1 }));
+          const collected = [...start.items];
+          let cursor: string | null = start.nextCursor;
+          while (cursor) {
+            assert.ok(collected.length < result.items.length);
+            const part = await searchBoth({ ...wide, limit: 1, cursor });
+            collected.push(...part.items);
+            cursor = part.nextCursor;
+          }
+          assert.deepEqual(collected, result.items);
+          assert.deepEqual(await searchBoth({ ...input, limit: 1 }), legacy);
+          invalidRecall.push({ ...wide, limit: 1, cursor: legacy.nextCursor },
+            { ...input, limit: 1, cursor: start.nextCursor });
+          assert.deepEqual(await call('search_notes', wide, hiddenToken), { code: 'forbidden' });
+          assert.equal((await http('notes?' + new URLSearchParams(wide), undefined, reviewer.token)).status, 403);
+        }
+        assert.equal('recall' in searchInput.parse(navigationQuery), false);
+        for (const view of ['content', 'history', 'markdown', 'links', 'impact']) {
+          const input = { id: guide.id, view, recall: 'expanded', ...(view === 'impact' ? markedOnly : {}) };
+          assert.deepEqual(await call('get_note', input), { code: 'invalid_input' });
+        }
         for (const input of [
+          ...invalidRecall,
+          { ...navigationQuery, recall: 'unknown' },
+          { ...navigationQuery, recall: '' },
           { ...navigationQuery, context: 'unknown' },
           { ...navigationQuery, context: '' },
           { ...navigationQuery, limit: 1, cursor: nearbyPage.nextCursor },
@@ -1012,6 +1052,146 @@ try {
           const path = 'wiki/' + id + '.md';
           return { ...guide, id, path, document: markdown(path, lines.join('\n\n')) };
         };
+        {
+          const vectors = new Map<string, number[]>();
+          const make = (id: string, text: string, score = 0.3, heading = '') => {
+            const n = evidenceNote(id, text);
+            const p = n.document.passages[0];
+            p.heading = heading;
+            p.fingerprint = id;
+            vectors.set(id, [score, Math.sqrt(1 - score * score)]);
+            return n;
+          };
+          const base = searchInput.parse({ query: 'what is the cobalt cobalt shipment ETA ax', pattern: 'ZX-[0-9]+' });
+          const wide = { ...base, recall: 'expanded' } as const;
+          const body = 'Shipment of ＣＯＢＡＬＴ';
+          const title = make('cobalt', 'Shipment ZX-42', 0.25);
+          const head = make('head', 'Shipment pending', 0.3999, 'Cobalt');
+          const marked = make('marked', body);
+          marked.document.noteType = 'generated-housekeeping';
+          const source = make('source', body);
+          source.document.scope = 'sources';
+          const sample = [title, head, marked, source, make('low', body, 0.2499),
+            make('repeat', 'what the cobalt cobalt ax'), make('shipment', 'Unrelated', 0.3, 'Cobalt'),
+            make('exact', 'ZX-77'), make('strong', 'Unrelated', 0.4), make('rich', body + ' ETA', 0.25)];
+          const run = (input: typeof base, list = sample) => hybrid(list, input, fixedModel, vectors);
+          const plain = await run(base);
+          assert.deepEqual(plain.items.map((h) => h.id).sort(), ['cobalt', 'exact', 'strong']);
+          const result = await run(wide);
+          assert.equal(result.status, 'complete');
+          assert.deepEqual(result, await run(wide, [...sample].reverse()));
+          assert.deepEqual(result.items.map((h) => [h.id, h.matchedBy.join(), h.regexField]), [
+            ['cobalt', 'semantic,regex', 'body'], ['exact', 'regex', 'body'], ['strong', 'semantic', undefined],
+            ['rich', 'semantic', undefined], ['head', 'semantic', undefined],
+          ]);
+          const hit = result.items[0];
+          assert.equal(title.document.raw.slice(hit.start, hit.end), hit.text);
+          assert.equal(hit.revision, title.revision);
+          assert.deepEqual(hit.citations, title.document.links.filter((l) => l.id));
+          assert.deepEqual((await run({ ...wide, scope: 'sources' })).items.map((h) => h.id), ['source']);
+          assert.equal((await run({ ...wide, scope: 'all' })).items.length, 7);
+          const split = evidenceNote('apart', 'cobalt', 'shipment');
+          for (const p of split.document.passages) vectors.set(p.fingerprint, [0.3, 0]);
+          assert.deepEqual((await run({ ...wide, context: 'nearby' }, [split])).items, []);
+          const literal = await run({ ...wide, query: 'ZX-42', pattern: undefined }, sample);
+          assert.deepEqual(literal.items.find((h) => h.id === 'cobalt')?.matchedBy, ['regex']);
+          // Generic question wording cannot supply a second subject term.
+          const vague = make('vague', 'Information regarding cobalt includes other details.');
+          const unanswered = { ...wide, query: 'What other information regarding cobalt shipment details?', pattern: undefined };
+          assert.deepEqual((await run(unanswered, [vague])).items, []);
+          assert.deepEqual((await run({ ...unanswered, context: 'nearby' }, [vague])).items, []);
+          assert.deepEqual((await run(unanswered, [head])).items.map((h) => h.id), ['head']);
+          // Search instructions and generic metadata are not independent subject evidence.
+          const generic = [
+            make('inventory', 'The notes say cobalt was recorded in the document.'),
+            make('Evidence', 'Cobalt inventory.'),
+            make('archive', 'Cobalt inventory.', 0.39, 'Source references'),
+            make('manifest', 'See the notes for evidence.', 0.35, 'Cobalt shipment'),
+          ];
+          const question = 'What do the notes say about cobalt shipment? See recorded evidence and source references.';
+          for (const context of [undefined, 'nearby'] as const) {
+            const input = { ...unanswered, query: question, context };
+            assert.deepEqual((await run(input, generic)).items, []);
+            const supported = await run(input, [...generic, head]);
+            assert.deepEqual(supported.items.map((h) => [h.id, h.matchedBy]), [['head', ['semantic']]]);
+            const exact = await run({ ...input, pattern: 'Cobalt inventory' }, generic);
+            assert.equal(exact.items.length, 2);
+            for (const h of exact.items) {
+              assert.deepEqual(h.matchedBy, ['regex']);
+              assert.equal(h.regexField, 'body');
+            }
+          }
+
+          // Two generic matches cannot substitute for a missing subject or a different identifier.
+          const wrong = make('wrong', 'Nickel shipment ETA pending.');
+          const other = make('other', 'Cobalt shipment manifest ZX-441.');
+          for (const context of [undefined, 'nearby'] as const) {
+            for (const query of ['cobalt shipment ETA', 'ETA shipment cobalt cobalt']) {
+              const input = { ...wide, pattern: undefined, query, context };
+              assert.deepEqual((await run(input, [wrong])).items, []);
+              assert.deepEqual((await run(input, [head, wrong])).items.map((h) => h.id), ['head']);
+              const exact = await run({ ...input, pattern: 'Nickel' }, [wrong]);
+              assert.deepEqual(exact.items[0].matchedBy, ['regex']);
+            }
+            const manifest = { ...wide, context, pattern: undefined, query: 'cobalt shipment manifest ZX-442' };
+            assert.deepEqual((await run(manifest, [other])).items, []);
+            assert.equal((await run({ ...manifest, query: 'cobalt shipment manifest ZX-441' }, [other])).items.length, 1);
+          }
+
+          // The coverage boundary includes 12 of 16 characters but excludes 12 of 17.
+          const boundary = make('boundary', 'Rocket on cobalt fuel.');
+          assert.equal((await run({ ...wide, query: 'blue cobalt rocket' }, [boundary])).items.length, 1);
+          assert.deepEqual((await run({ ...wide, query: 'green cobalt rocket' }, [boundary])).items, []);
+
+          // Same semantic order and regex matches must produce the same fused nearby ranking,
+          // whether the semantic tail came from ordinary hits or from expansion.
+          const established = make('established', 'Confirmed dispatch.', 0.6);
+          const dense = make('cobalt shipment ETA', 'Cobalt shipment ETA', 0.39, 'Cobalt shipment ETA');
+          const competition = [established, dense, title, make('code', 'ZX-10'), head];
+          const nearby = { ...base, context: 'nearby' } as const;
+          const retry = { ...nearby, recall: 'expanded' } as const;
+          const recovered = await run(retry, competition);
+          const reference = new Map(vectors);
+          // Corroboration orders dense (3 terms) before head and title (2 each).
+          reference.set(dense.id, [0.55, 0]);
+          reference.set(head.id, [0.5, 0]);
+          reference.set(title.id, [0.45, 0]);
+          assert.deepEqual(recovered, await hybrid(competition, nearby, fixedModel, reference));
+          assert.deepEqual(recovered.items[0].matchedBy, ['semantic', 'regex']);
+          assert.equal(recovered.items[0].id, title.id);
+          assert.equal(recovered.items.length, 5);
+          assert.deepEqual(recovered, await run(retry, [...competition].reverse()));
+          const shared = evidenceNote('shared', 'Confirmed dispatch.', 'Cobalt shipment ETA');
+          const [firstPassage, secondPassage] = shared.document.passages;
+          vectors.set(firstPassage.fingerprint, [0.6, 0.8]);
+          vectors.set(secondPassage.fingerprint, [0.35, 0]);
+          const sharedList = [shared, established];
+          const supplemented = await run(retry, sharedList);
+          const sameOrder = new Map(vectors);
+          sameOrder.set(secondPassage.fingerprint, [0.45, 0]);
+          assert.deepEqual(supplemented, await hybrid(sharedList, nearby, fixedModel, sameOrder));
+          assert.deepEqual(supplemented.items.filter((h) => h.id === shared.id).map((h) => h.start),
+            [secondPassage.start, firstPassage.start]);
+          const many = Array.from({ length: 125 }, (_, i) => make('n' + (100 + i), body, i < 101 ? 0.5 : 0.3));
+          const original = await run(base, many);
+          const full = await run(wide, many);
+          assert.equal(original.items.length, 100);
+          assert.equal(full.items.length, 120);
+          assert.deepEqual(full.items.slice(0, 100), original.items);
+          assert.deepEqual(full.items.slice(100).map((h) => h.id), many.slice(101, 121).map((n) => n.id));
+          assert.deepEqual(full, await run(wide, [...many].reverse()));
+          const regex = await hybrid(sample, wide, fixedModel, null);
+          const semantic = await hybrid(sample, wide, fixedModel, vectors, undefined, tinyScan);
+          assert.deepEqual(regex.branches, { semantic: 'model_or_index_unavailable', regex: 'ok' });
+          assert.deepEqual(semantic.branches, { semantic: 'ok', regex: 'scan_unavailable' });
+          assert.deepEqual(regex.items.map((h) => h.id).sort(), ['cobalt', 'exact']);
+          assert.deepEqual(semantic.items.map((h) => h.id), ['strong', 'rich', 'head', 'cobalt']);
+          for (const [r, label] of [[regex, 'regex'], [semantic, 'semantic']] as const) {
+            assert.equal(r.status, 'degraded');
+            for (const h of r.items) assert.deepEqual(h.matchedBy, [label]);
+          }
+          await assert.rejects(hybrid(sample, wide, fixedModel, null, undefined, tinyScan), { code: 'unavailable' });
+        }
         const weightedArgs = searchInput.parse({
           query: 'delivery cobalt', pattern: 'MARK', context: 'nearby',
         });
