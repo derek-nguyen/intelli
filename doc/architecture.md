@@ -38,10 +38,22 @@ Keep these as responsibilities, not new directories or services:
 
 The first extraction moves request parsing from `main.ts` to `mcp.ts`, retaining the former export for callers. Next, isolate one shared workflow at a time when a change warrants it. Keep `server/*.ts` flat: `deploy/api.Dockerfile` copies that pattern and the private evaluator stages only top-level TypeScript. Verify Docker build context, test and CLI imports, and evaluator staging separately before nested moves.
 
-## Where to change and test
+## Worked examples and regression tests
 
-- **Ranking:** adjust `hybrid` or `nearbyRank` in `retrieval.ts`. Compare synthetic result ordering, degraded branches and cursor compatibility with `npm run test:knowledge`.
-- **New tool:** define its schemas and shared operation, then wire discovery and dispatch in `mcp.ts`. Test allowed and denied calls with `npm run test:api` and knowledge cases where applicable.
-- **Write policy:** distinguish edit rules in `validateEdits` from publication gates in the CLI and publisher. Test revoked grants, conflicts and interrupted publication with `npm run test:knowledge`.
+These are hypothetical changes. Obtain OpenSpec approval before changing public behavior.
 
-Follow [development prerequisites](../README.md#development), including Docker and the local model. Run `npm run build`, both suites above and `python3 -m unittest test_hosted`. Check Intelli covers hosted checks through `scripts/check_release.py`. Separately smoke-test the packaged API with synthetic data; record the revision, results and gaps.
+### Change search ranking
+
+Suppose repeated hits from one note crowd out another in nearby mode. Create two synthetic notes with competing passages in [tests/recall.ts](../tests/recall.ts). Adjust the repeat discount in `nearbyRank`, not the HTTP handler. Expect the second note to move up with `context: "nearby"` while default ordering stays unchanged. Check pagination, scope and degraded search in [tests/knowledge.ts](../tests/knowledge.ts); review the cursor version binding in `knowledge.ts` if ordering changes.
+
+### Add a read-only knowledge tool
+
+For a proposed `count_notes` tool, define strict input and output schemas in `knowledgeTools` and implement the count in `knowledge` against the authorized snapshot. Keep the final grant recheck. `discover` enumerates that registry and `mcp.ts` already dispatches registered knowledge tools. Expect a reader to see and call the tool, but a client without a read grant to receive `forbidden` even on a direct call. Cover both cases in `tests/knowledge.ts`. Use [tests/api.ts](../tests/api.ts) for local HTTP and MCP routing and [tests/remote.ts](../tests/remote.ts) for remote authentication and delegation.
+
+### Change a write policy
+
+Suppose every revision must pass review, even without `hold`. Change the review condition in `publisher.ts`, not tool discovery. Keep the exact-revision gate in `knowledge-cli.ts` and the authorization checks before updating Git. In `tests/knowledge.ts`, submit a revision without `hold`: a pending review should leave it `held` with `main` unchanged. A later pass should allow verification; revocation before merge must prevent publication. Test recovery after an interrupted index refresh too.
+
+## Verification
+
+Follow [development prerequisites](../README.md#development), including Docker and the local model. Run `npm run build`, `npm run test:api`, `npm run test:knowledge` and `python3 -m unittest test_hosted`. Check Intelli covers hosted checks through `scripts/check_release.py`. Separately smoke-test the packaged API with synthetic data; record the revision, results and gaps.
