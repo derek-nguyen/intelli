@@ -1479,6 +1479,60 @@ try {
         assert.equal(gitBytes(f.repo, 'show', 'main:log.md').toString(), legacyLog);
         assert.equal((await pilotHistory()).items[0].publication.reason, 'Check the interview evidence');
         assert.ok((await call('get_note', { id: pilot.id })).links.some((l: Note) => l.id === source.id));
+
+        // Expanded recall must expose the correction without rewriting pinned history.
+        const correctedSnapshot = head(v);
+        const correctedNotes = await notes(pool);
+        const correctedPilot = correctedNotes.find((n) => n.id === pilot.id);
+        const currentSource = correctedNotes.find((n) => n.id === source.id);
+        assert.ok(correctedPilot && currentSource);
+        assert.notEqual(correctedPilot.revision, then.revision);
+        const oldDelivery = 'Delivery takes four weeks.';
+        const newDelivery = 'Delivery takes five weeks.';
+        const correctedRaw = correctedPilot.document.raw;
+        const delivery = markdown(correctedPilot.path, correctedRaw).passages.find(
+          (p) => p.text.includes(newDelivery)
+        );
+        assert.ok(delivery);
+        assert.ok(!correctedRaw.includes(oldDelivery));
+        const checkDelivery = async () => {
+          for (const sentence of [newDelivery, oldDelivery]) {
+            const result = await searchBoth({
+              query: sentence, pattern: sentence.replace('.', '\\.'),
+              scope: 'compiled', recall: 'expanded', context: 'nearby', limit: 100,
+            });
+            const pilotHits = result.items.filter((item) => item.id === pilot.id);
+            for (const hit of pilotHits) {
+              assert.equal(hit.revision, correctedPilot.revision);
+              assert.ok(hit.context);
+              for (const passage of [hit, ...hit.context]) {
+                assert.equal(correctedRaw.slice(passage.start, passage.end), passage.text);
+                assert.ok(!passage.text.includes(oldDelivery));
+              }
+              if (sentence === oldDelivery) assert.ok(!hit.matchedBy.includes('regex'));
+            }
+            if (sentence === newDelivery) {
+              const hit = pilotHits.find((item) => item.text.includes(newDelivery));
+              assert.ok(hit);
+              assert.equal(hit.start, delivery.start);
+              assert.equal(hit.end, delivery.end);
+              assert.equal(hit.text, delivery.text);
+              assert.ok(hit.matchedBy.includes('regex'));
+              assert.equal(hit.regexField, 'body');
+              assert.ok(hit.citations.some((c) => c.id === source.id && c.revision === currentSource.revision));
+            }
+          }
+        };
+        await checkDelivery();
+        const pinnedPilot = await call('get_note', { id: pilot.id, revision: then.revision, view: 'markdown' });
+        assert.equal(pinnedPilot.id, pilot.id);
+        assert.equal(pinnedPilot.revision, then.revision);
+        assert.equal(pinnedPilot.markdown, then.markdown);
+        assert.ok(pinnedPilot.markdown.includes(oldDelivery));
+        assert.ok(!pinnedPilot.markdown.includes(newDelivery));
+        assert.equal(await refresh(pool, v, encoder, true), correctedSnapshot);
+        await checkDelivery();
+
         const waiting = await thought('awaiting-review', true);
         await publish(pool, v, policy);
         assert.equal((await receipt(waiting.id)).status, 'held');
