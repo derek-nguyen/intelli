@@ -116,6 +116,12 @@ const policy: Policy = {
 };
 const scope = [v.owner, v.collection];
 const notes = async (db: pg.Pool) => (await db.query<Note>(currentSQL + ' ORDER BY r.id', scope)).rows;
+let pilotRecovery: {
+  pilot: Note;
+  source: Note;
+  previousRevision: string;
+  previousMarkdown: string;
+} | undefined;
 const grantSQL =
   "INSERT INTO kb_grants(owner,collection,client,capability,expires_at) VALUES ('studio','lab','composio-test',$1,now()+interval '1 hour')";
 const offline = {
@@ -1532,6 +1538,12 @@ try {
         assert.ok(!pinnedPilot.markdown.includes(newDelivery));
         assert.equal(await refresh(pool, v, encoder, true), correctedSnapshot);
         await checkDelivery();
+        pilotRecovery = {
+          pilot: correctedPilot,
+          source: currentSource,
+          previousRevision: then.revision,
+          previousMarkdown: then.markdown,
+        };
 
         const waiting = await thought('awaiting-review', true);
         await publish(pool, v, policy);
@@ -1718,6 +1730,63 @@ try {
       await copy.query('DELETE FROM kb_vectors WHERE owner=$1 AND collection=$2', scope);
       await refresh(copy, restored, encoder, true);
       assert.deepEqual(await notes(copy), await notes(original));
+
+      assert.ok(pilotRecovery);
+      const { pilot, source, previousRevision, previousMarkdown } = pilotRecovery;
+      const newDelivery = 'Delivery takes five weeks.';
+      const oldDelivery = 'Delivery takes four weeks.';
+      const raw = pilot.document.raw;
+      const delivery = markdown(pilot.path, raw).passages.find((p) => p.text.includes(newDelivery));
+      assert.ok(delivery);
+      assert.equal(source.path, 'sources/Renamed.md');
+      assert.notEqual(previousRevision, pilot.revision);
+      assert.ok(previousMarkdown.includes(oldDelivery));
+      const checkRecoveredPilot = async (db: pg.Pool) => {
+        const currentNotes = await notes(db);
+        const currentPilot = currentNotes.find((n) => n.id === pilot.id);
+        const currentSource = currentNotes.find((n) => n.path === 'sources/Renamed.md');
+        assert.ok(currentPilot && currentSource);
+        assert.equal(currentPilot.revision, pilot.revision);
+        assert.equal(currentPilot.document.raw, raw);
+        assert.equal(currentSource.id, source.id);
+        assert.equal(currentSource.revision, source.revision);
+        const result = knowledgeTools.search_notes.output.parse(
+          await knowledge(db, null, current, 'search_notes', {
+            query: newDelivery, pattern: newDelivery.replace('.', '\\.'),
+            scope: 'compiled', recall: 'expanded', context: 'nearby', limit: 100,
+          })
+        );
+        assert.equal(result.status, 'complete');
+        assert.equal(result.stale, false);
+        const pilotHits = result.items.filter((item) => item.id === pilot.id);
+        const corrected = pilotHits.find((item) => item.text.includes(newDelivery));
+        assert.ok(corrected);
+        assert.equal(corrected.path, pilot.path);
+        assert.equal(corrected.text, delivery.text);
+        assert.equal(corrected.start, delivery.start);
+        assert.equal(corrected.end, delivery.end);
+        assert.ok(corrected.matchedBy.includes('regex'));
+        assert.equal(corrected.regexField, 'body');
+        assert.ok(corrected.citations.some((c) => c.id === source.id && c.revision === source.revision));
+        for (const hit of pilotHits) {
+          assert.equal(hit.revision, pilot.revision);
+          assert.ok(hit.context);
+          for (const passage of [hit, ...hit.context]) {
+            assert.equal(raw.slice(passage.start, passage.end), passage.text);
+            assert.ok(!passage.text.includes(oldDelivery));
+          }
+        }
+        const pinned = await knowledge(db, null, current, 'get_note', {
+          id: pilot.id, revision: previousRevision, view: 'markdown',
+        });
+        assert.equal(pinned.id, pilot.id);
+        assert.equal(pinned.revision, previousRevision);
+        assert.equal(pinned.markdown, previousMarkdown);
+        return { pilotHits, markdown: pinned.markdown };
+      };
+      const originalPilot = await checkRecoveredPilot(original);
+      assert.deepEqual(await checkRecoveredPilot(copy), originalPilot);
+
       const recall = async (db: pg.Pool) => (await knowledge(db, null, current, 'search_notes', query)).items;
       assert.deepEqual(await recall(copy), await recall(original));
       assert.deepEqual(await heldReceipt(copy), originalReceipt);
