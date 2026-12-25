@@ -1,11 +1,9 @@
-import { createServer, type IncomingMessage } from 'node:http';
+import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import type pg from 'pg';
-import { z } from 'zod';
 import {
   actions,
   codes,
-  parse,
   Problem,
   queries,
   workspaceEnabled,
@@ -16,48 +14,17 @@ import {
 import { database, configuration } from './db.ts';
 import { read } from './queries.ts';
 import { write } from './actions.ts';
-import { mcp, protocol } from './mcp.ts';
+import { json, mcp, mcpBody } from './mcp.ts';
 import { sample } from './sample.ts';
 import { knowledge } from './knowledge.ts';
 
-async function json(req: IncomingMessage) {
-  if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw new Problem('invalid_input');
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
-    size += chunk.length;
-    if (size > 32768) throw new Problem('too_large');
-    chunks.push(chunk);
-  }
-  try {
-    return JSON.parse(Buffer.concat(chunks).toString()) as unknown;
-  } catch {
-    throw new Problem('invalid_input');
-  }
-}
+export { mcpBody };
 
 const files = new Map([
   ['/', ['index.html', 'text/html']],
   ['/goals.js', ['goals.js', 'text/javascript']],
   ['/goals.css', ['goals.css', 'text/css']],
 ]);
-const rpc = z.object({
-  jsonrpc: z.literal('2.0'),
-  method: z.string(),
-  params: z.record(z.string(), z.unknown()).optional(),
-});
-
-export async function mcpBody(req: IncomingMessage) {
-  const body = await json(req);
-  const message = parse(rpc, body);
-  const requested = req.headers['mcp-protocol-version'];
-  if (
-    (requested && requested !== protocol) ||
-    (message.method === 'initialize' && message.params?.protocolVersion !== protocol)
-  )
-    throw new Problem('invalid_input');
-  return body;
-}
 
 export function app(pool: pg.Pool, load: () => Access = configuration) {
   load();

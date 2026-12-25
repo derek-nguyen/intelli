@@ -19,6 +19,7 @@ import {
   legacyToday,
   goalProposal,
   id,
+  parse,
   Problem,
   type Principal,
   type View,
@@ -28,6 +29,41 @@ import { write } from './actions.ts';
 import { discover, knowledge, knowledgeTools, type KnowledgeTool } from './knowledge.ts';
 
 export const protocol = '2025-11-25';
+
+export async function json(req: IncomingMessage) {
+  if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw new Problem('invalid_input');
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+    size += chunk.length;
+    if (size > 32768) throw new Problem('too_large');
+    chunks.push(chunk);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString()) as unknown;
+  } catch {
+    throw new Problem('invalid_input');
+  }
+}
+
+const rpc = z.object({
+  jsonrpc: z.literal('2.0'),
+  method: z.string(),
+  params: z.record(z.string(), z.unknown()).optional(),
+});
+
+export async function mcpBody(req: IncomingMessage) {
+  const body = await json(req);
+  const message = parse(rpc, body);
+  const requested = req.headers['mcp-protocol-version'];
+  if (
+    (requested && requested !== protocol) ||
+    (message.method === 'initialize' && message.params?.protocolVersion !== protocol)
+  )
+    throw new Problem('invalid_input');
+  return body;
+}
+
 const descriptions: Record<View, string> = {
   goals: 'Find goal IDs, reporting metric, version, milestones, reported progress and pending changes.',
   today:

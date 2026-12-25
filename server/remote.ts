@@ -4,8 +4,7 @@ import { createServer } from 'node:http';
 import type pg from 'pg';
 import { codes, Problem, type Principal } from './contracts.ts';
 import { database } from './db.ts';
-import { mcpBody } from './main.ts';
-import { mcp } from './mcp.ts';
+import { mcp, mcpBody } from './mcp.ts';
 
 export function remote(
   reader: pg.Pool,
