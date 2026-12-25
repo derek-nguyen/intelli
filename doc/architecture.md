@@ -1,0 +1,47 @@
+# Backend architecture
+
+Start with the client that receives the request, then follow the shared operation to its data. The backend runs TypeScript directly. Paths below are relative to the repository root.
+
+## Runtime surfaces and ownership today
+
+| Entry point | Responsibilities and dependencies |
+| --- | --- |
+| [server/main.ts](../server/main.ts) | Starts the loopback HTTP server, checks the database migration, serves reviewer assets and routes `/api` and `/mcp`. Checks host, origin, fetch context and bearer access. Can start the sample site or configured publisher. |
+| [server/remote.ts](../server/remote.ts) | Serves only origin-free `POST /mcp`. Checks credentials and expiry, loads delegation through `server/remote-access.ts` and verifies PostgreSQL roles. An invalid optional writer leaves reads available. |
+| [server/mcp.ts](../server/mcp.ts) | Owns bounded JSON parsing, MCP version checks, SDK transport, tool discovery, dispatch and response validation. Rejects reviewer clients. Both servers use `mcpBody`; local HTTP actions reuse `json`. |
+| [server/knowledge-cli.ts](../server/knowledge-cli.ts) | Runs publication or exports a revision, optionally with summaries. Supplies local or remote authorization and a separate trusted gate. `startPublisher` schedules repeated publication when enabled by the local server. |
+
+`server/contracts.ts` defines shared schemas, principals, permission helpers and problem codes. `server/db.ts` supplies configuration, PostgreSQL pools, transactions and locks. Ordinary views go to `read` in `server/queries.ts`; actions go to `write` in `server/actions.ts`. HTTP and MCP share these operations. Knowledge tools have their own schemas and dispatcher in [server/knowledge.ts](../server/knowledge.ts).
+
+## Trace a read: search_notes
+
+1. Locally, `GET /api/notes?query=orchard` reaches `app`, which converts query parameters and selects `search_notes`. Alternatively, send an MCP `tools/call` for `search_notes` with arguments `{"query":"orchard"}` to either `/mcp` endpoint. `mcpBody` validates the envelope and returns the original body, including its request ID. The SDK handler dispatches the tool.
+2. Both paths call `knowledge`. It derives the owner, client and collection, requires a live read grant and parses `searchInput`. Discovery filters the advertised tools but does not replace authorization at invocation.
+3. A read-only, repeatable-read transaction obtains snapshot metadata, current notes through `server/vault.ts` and compatible passage vectors from PostgreSQL. [server/retrieval.ts](../server/retrieval.ts) filters scope and combines local semantic scores from `server/embedding.ts` with regex matches. One failed branch yields degraded results; losing both makes search unavailable.
+4. `page` binds pagination to the request and snapshot context. `knowledge` rechecks identity and grants before returning. HTTP sends JSON; MCP validates the output and adds a text summary.
+
+## Trace a write: save_notes
+
+`POST /api/actions/save_notes` and the MCP tool both reach `knowledge`. A writer is mandatory. Inside `enqueue`, an owner lock protects identity and grant checks. Each edit needs its capture or revise grant in addition to read access. An identical retry returns the existing receipt; changing the payload under the same request ID conflicts. New requests require a fresh snapshot and valid edits. PostgreSQL stores the request, grants and base revision in `kb_requests`, not a completed Git write.
+
+[server/publisher.ts](../server/publisher.ts) locks the collection and resumes nonterminal jobs using `kb_journal`. It rechecks authority, grants and the Git base, prepares a candidate in an isolated clone, validates it and pushes a job branch. Branch checks and any requested review precede a conditional update of the synthetic vault's `main` reference.
+
+After merging, the publisher checks the revision, refreshes the PostgreSQL index and compares indexed Markdown with Git before recording `verified`. If interrupted, a later run recognizes an already merged candidate by ancestry and retries verification rather than publishing twice. Inspect the receipt using `get_note_change` or `GET /api/note-changes/{id}`. A `merged` receipt alone does not confirm successful indexing.
+
+## Intended layout and incremental changes
+
+Keep these as responsibilities, not new directories or services:
+
+- **Protocol and access:** HTTP and MCP translate requests, authenticate clients and format responses. Keep ranking and publication decisions elsewhere.
+- **Domain workflows:** share queries, actions and Knowledge Base operations across clients. Group related validation and policy with the workflow that enforces them.
+- **Data and computation:** keep PostgreSQL access, Git operations, Markdown parsing and local retrieval independent of transport details.
+
+The first extraction moves request parsing from `main.ts` to `mcp.ts`, retaining the former export for callers. Next, isolate one shared workflow at a time when a change warrants it. Keep `server/*.ts` flat: `deploy/api.Dockerfile` copies that pattern and the private evaluator stages only top-level TypeScript. Verify Docker build context, test and CLI imports, and evaluator staging separately before nested moves.
+
+## Where to change and test
+
+- **Ranking:** adjust `hybrid` or `nearbyRank` in `retrieval.ts`. Compare synthetic result ordering, degraded branches and cursor compatibility with `npm run test:knowledge`.
+- **New tool:** define its schemas and shared operation, then wire discovery and dispatch in `mcp.ts`. Test allowed and denied calls with `npm run test:api` and knowledge cases where applicable.
+- **Write policy:** distinguish edit rules in `validateEdits` from publication gates in the CLI and publisher. Test revoked grants, conflicts and interrupted publication with `npm run test:knowledge`.
+
+Follow [development prerequisites](../README.md#development), including Docker and the local model. Run `npm run build`, both suites above and `python3 -m unittest test_hosted`. Check Intelli covers hosted checks through `scripts/check_release.py`. Separately smoke-test the packaged API with synthetic data; record the revision, results and gaps.
