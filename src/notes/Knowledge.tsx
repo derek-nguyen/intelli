@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Save } from '../../server/knowledge.ts';
-import { Rejected, type Client, type Note, type Version, type Receipt } from './client.ts';
+import { notes, Rejected, type Client, type Note, type Version, type Receipt } from './client.ts';
 import { Dialog } from './Diagram.tsx';
 import { NoteEditor } from './NoteEditor.tsx';
 import { replace, restoration, type Change } from './document.ts';
@@ -117,26 +117,37 @@ function Submit({
   note,
   draft,
   undo,
+  submission,
+  setSubmission,
   verified,
 }: {
   client: Client;
   note: Note;
   draft: Draft;
   undo: () => void;
+  submission?: Submission;
+  setSubmission: (next?: Submission) => void;
   verified: (n: Note) => void;
 }) {
   const { run, busy, notice } = useRequest();
   const [results, found] = useState<Results>();
   const [support, select] = useState<Note>();
-  const [submission, setSubmission] = useState<Submission>();
+  // Ignore responses for a draft the user has already left, including a reopened note.
+  const active = useRef(true);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
   const { receipt } = submission ?? {};
   async function submit(save: Save) {
     setSubmission({ save });
     try {
       const receipt = await client.submit(save);
-      setSubmission({ save, receipt });
+      if (active.current) setSubmission({ save, receipt });
     } catch (error) {
-      if (error instanceof Rejected) setSubmission(undefined);
+      if (active.current && error instanceof Rejected) setSubmission(undefined);
       throw error;
     }
   }
@@ -217,7 +228,7 @@ function Submit({
             onClick={() =>
               run(async () => {
                 const save = await client.prepare(note, draft.change, draft.reason, support!);
-                await submit(save);
+                if (active.current) await submit(save);
               })
             }
           >
@@ -235,6 +246,7 @@ function Submit({
             onClick={() =>
               run(async () => {
                 const result = await client.check(note, submission.save, receipt.id);
+                if (!active.current) return;
                 if (result.current) verified(result.current);
                 else setSubmission({ ...submission, receipt: result.receipt });
               })
@@ -248,9 +260,16 @@ function Submit({
   );
 }
 
-export function Knowledge({ client, logout }: { client: Client; logout: () => void }) {
+export function Knowledge({ token, logout }: { token: string; logout: () => void }) {
+  const [locked, lock] = useState(false);
+  const [client] = useState(() => notes(token, () => lock(true)));
+  const [submission, setSubmission] = useState<Submission>();
   const [note, open] = useState<Note>();
-  const [draft, edit] = useState<Draft>();
+  const [draft, setDraft] = useState<Draft>();
+  function edit(next?: Draft) {
+    setSubmission(undefined);
+    setDraft(next);
+  }
   const [history, show] = useState(false);
   const [results, found] = useState<Results>();
   const [message, announce] = useState('');
@@ -264,6 +283,55 @@ export function Knowledge({ client, logout }: { client: Client; logout: () => vo
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [draft]);
+  if (locked)
+    return (
+      <>
+        <h1>Session locked</h1>
+        <p role="alert">
+          Note access is unavailable.{' '}
+          {draft
+            ? 'Your draft is still in memory. Restore access and use the same credential.'
+            : 'Sign out to use another credential.'}
+        </p>
+        {draft && note && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const candidate = String(new FormData(e.currentTarget).get('token')).trim();
+              e.currentTarget.reset();
+              void run(async () => {
+                if (candidate !== token) throw Error('Use the original credential to recover this draft.');
+                const original = await client.read(note.id, note.revision);
+                if (
+                  original.id !== note.id ||
+                  original.revision !== note.revision ||
+                  original.markdown !== note.markdown
+                )
+                  throw Error('The original note is unavailable.');
+                found(undefined);
+                show(false);
+                lock(false);
+              });
+            }}
+          >
+            <label>
+              Original credential
+              <input type="password" autoComplete="off" name="token" required />
+            </label>
+            <button disabled={busy}>Resume draft</button>
+          </form>
+        )}
+        {notice}
+        <button
+          onClick={() => {
+            if (!draft || confirm('Discard the draft and sign out? Submitted requests may still publish.'))
+              logout();
+          }}
+        >
+          Sign out
+        </button>
+      </>
+    );
   const eligible =
     note && !note.stale && !note.conflicting && /^(wiki|areas|projects|people)\/.+\.md$/.test(note.path);
   const leave = () => !draft || confirm('Leave this draft? Submitted requests may still publish.');
@@ -322,6 +390,8 @@ export function Knowledge({ client, logout }: { client: Client; logout: () => vo
               client={client}
               note={note}
               draft={draft}
+              submission={submission}
+              setSubmission={setSubmission}
               undo={() => edit(undefined)}
               verified={(current) => {
                 open(current);

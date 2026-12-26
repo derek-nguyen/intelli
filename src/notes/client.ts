@@ -11,7 +11,7 @@ export type Revision = Extract<Save['edits'][number], { op: 'revise' }>;
 
 // A definitive rejection can be corrected. An interrupted write must retain its exact request ID.
 export class Rejected extends Error {}
-export function notes(token: string, signOut: () => void) {
+export function notes(token: string, lock: () => void) {
   async function request<T>(path: string, data?: Save): Promise<T> {
     const response = await fetch('/api/' + path, {
       headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
@@ -19,7 +19,7 @@ export function notes(token: string, signOut: () => void) {
       redirect: 'error',
       ...(data && { method: 'POST', body: JSON.stringify(data) }),
     });
-    if (response.status === 401 || (response.status === 403 && !data)) signOut();
+    if (response.status === 401 || (response.status === 403 && !data)) lock();
     if (!response.ok) {
       const Failure = [400, 401, 403, 404, 409, 413].includes(response.status) ? Rejected : Error;
       throw new Failure(

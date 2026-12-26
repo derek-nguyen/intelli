@@ -1,12 +1,10 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Workspace } from './Workspace.tsx';
-import { notes, type Client } from '../notes/client.ts';
 import { Knowledge } from '../notes/Knowledge.tsx';
 
 function App() {
-  const [client, setClient] = useState<Client>();
-  const [error, setError] = useState('');
+  const [session, setSession] = useState('');
   return (
     <Workspace
       label="Private session"
@@ -21,8 +19,8 @@ function App() {
       }
     >
       <div className="kb">
-        {client ? (
-          <Knowledge client={client} logout={() => setClient(undefined)} />
+        {session ? (
+          <Knowledge token={session} logout={() => setSession('')} />
         ) : (
           <>
             <h1>Knowledge Base</h1>
@@ -30,13 +28,7 @@ function App() {
               onSubmit={(e) => {
                 e.preventDefault();
                 const token = String(new FormData(e.currentTarget).get('token')).trim();
-                setError('');
-                setClient(
-                  notes(token, () => {
-                    setClient(undefined);
-                    setError('Sign in with a valid Knowledge Base credential.');
-                  })
-                );
+                setSession(token);
               }}
             >
               <label>
@@ -46,7 +38,6 @@ function App() {
               <p className="subtitle">
                 Use a local client with note access. Signing out clears this session.
               </p>
-              {error && <p role="alert">{error}</p>}
               <footer>
                 <button className="primary">Continue</button>
               </footer>

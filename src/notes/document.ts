@@ -21,6 +21,9 @@ export function restoration(raw: string, previous: string): Change | null {
     after = body(previous);
   if (!before.trim() || !after.trim() || before === after || Math.max(before.length, after.length) > 24000)
     return null;
+  // Leave room for the request ID, two versions, revision, restore reason and one evidence ID.
+  // Those fields use at most 1 KiB with the bounded IDs and fixed restore reason.
+  if (new TextEncoder().encode(JSON.stringify({ before, after })).length > 32768 - 1024) return null;
   // A former body must never turn into a YAML header on a headerless note.
   if (raw === before && /^\uFEFF?---[ \t]*(?:\r\n|\r|\n|$)/.test(after)) return null;
   return { before, after };

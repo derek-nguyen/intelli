@@ -25,6 +25,10 @@ assert.deepEqual(restoration(prefix + 'Body', '---\ntitle: Old\n---\nOlder'), {
   after: 'Older',
 });
 
+assert.equal(restoration('a'.repeat(18000), 'b'.repeat(18000)), null);
+assert.equal(restoration('🗒'.repeat(4200), '🚢'.repeat(4200)), null);
+assert.ok(restoration('a'.repeat(15000), 'b'.repeat(15000)));
+
 export async function exerciseDiagrams(url: string, token: string, publish: () => Promise<unknown>) {
   const browser = process.env.TEST_WEBKIT
     ? await webkit.launch({ executablePath: webkit.executablePath() })
@@ -39,7 +43,7 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
         if (!r.url().startsWith(url + '/')) errors.push('External request');
       });
       page.on('console', (m) => {
-        if (m.type() === 'error' && !m.text().includes('403')) errors.push(m.text().slice(0, 130));
+        if (m.type() === 'error' && !/401|403/.test(m.text())) errors.push(m.text().slice(0, 130));
       });
       const button = (name: string | RegExp) =>
         page.getByRole('button', { name, exact: typeof name === 'string' });
@@ -53,6 +57,17 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
         assert.equal(await page.locator('dialog .drawing').count(), 3);
         assert.equal(await page.locator('dialog button.drawing').count(), 0);
       };
+      async function unlock() {
+        await page.getByText('Session locked').waitFor();
+        assert.equal(await page.locator('article,dialog,.sheet').count(), 0);
+        await page.getByLabel('Original credential').fill('wrong');
+        await button('Resume draft').click();
+        await page.getByText(/Use the original credential/).waitFor();
+        assert.equal(await page.locator('article').count(), 0);
+        await page.getByLabel('Original credential').fill(token);
+        await button('Resume draft').click();
+        await page.locator('article').waitFor();
+      }
       try {
         await page.goto(url + '/knowledge');
         await page.getByLabel('Knowledge Base token').fill(token);
@@ -87,6 +102,14 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
         assert.equal(await button('Restore this version').count(), 0);
         await button('Close').click();
         assert.match(await page.locator('article details pre').innerText(), /Manual review/);
+        await page.route(
+          '**/api/notes/*?view=history*',
+          (r) => r.fulfill({ status: 403, json: { code: 'forbidden' } }),
+          { times: 1 }
+        );
+        await button('History').click();
+        await unlock();
+        assert.match((await page.locator('article details pre').textContent()) ?? '', /Manual review/);
         await button('Undo').click();
         await history();
         await button('Restore this version').click();
@@ -121,6 +144,14 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
           await confirm.click();
           await page.getByText(/Publication status · queued/).waitFor();
           assert.equal(await page.getByText('Verified version 4').count(), 0);
+          await page.route(
+            '**/api/note-changes/*',
+            (r) => r.fulfill({ status: 401, json: { code: 'unauthorized' } }),
+            { times: 1 }
+          );
+          await button('Check publication').click();
+          await unlock();
+          await page.getByText(/Publication status · queued/).waitFor();
           await publish();
           await button('Check publication').click();
           await page.getByText('Verified version 4').waitFor();
@@ -128,6 +159,51 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
           await page.getByText('Version 4 · Current').waitFor();
           await button(/Version 3/).waitFor();
           await button('Close').click();
+
+          // Hold a readback across navigation. Even reopening the same note must invalidate the old callback.
+          await edit.click();
+          await page.getByLabel('Yes', { exact: true }).fill('Superseded');
+          await button('Apply to draft').click();
+          await page.getByLabel('Find supporting evidence').fill('regression checks');
+          await button('Find evidence').click();
+          await button(/sources\/Checks.md/).click();
+          await button('Save revision').click();
+          await page.getByText(/Publication status · queued/).waitFor();
+          await publish();
+          let release!: () => void;
+          const delay = new Promise<void>((resolve) => {
+            release = resolve;
+          });
+          await page.route(
+            '**/api/note-changes/*',
+            async (route) => {
+              await delay;
+              await route.continue();
+            },
+            { times: 1 }
+          );
+          const started = page.waitForRequest('**/api/note-changes/*');
+          await button('Check publication').click();
+          await started;
+          page.once('dialog', (d) => d.accept());
+          await button('All notes').click();
+          await page.getByLabel('Search notes').fill('Software Factory');
+          await button('Search').click();
+          await button(/Software Factory.*Factory.md/).click();
+          await edit.click();
+          await page.getByLabel('Yes', { exact: true }).fill('New draft');
+          await button('Apply to draft').click();
+          await button('Undo').waitFor();
+          const late = page.waitForResponse(
+            (r) => r.url().includes('/api/notes/') && r.url().includes('cursor=')
+          );
+          release();
+          await (await late).finished();
+          await page.evaluate(
+            () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+          );
+          assert.match((await page.locator('article details pre').textContent()) ?? '', /New draft/);
+          await button('Undo').click();
         }
         await button('Sign out').click();
         assert.equal(await page.locator('article').count(), 0);

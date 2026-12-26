@@ -271,7 +271,7 @@ Build the local app with `npm run build` and start the configured service with `
 
 Search for a note, check the path and open the matching result. The editor shows the latest indexed version. Only supported diagrams in eligible, fresh notes have label controls. Edit one diagram at a time, inspect **Markdown source**, then undo or choose a supporting note and inspect its contents before saving. Publishing requires a revise grant. Use **Check publication** to confirm the result. A queued or held request has yet to publish. After a lost response, retry the identical request in the same session.
 
-**History** lists versions newest first. Change details depend on the current client's grants. Previewing leaves a draft intact. To restore, finish or discard any draft, select the earlier version, inspect the proposed body, select evidence and confirm. This submits the older body with the current properties and appends a new amendment. Intervening versions remain in History. Empty, oversized or unsafe changes cannot be restored here. Sign out before leaving a shared device.
+**History** lists versions newest first. Change details depend on the current client's grants. Previewing leaves a draft intact. To restore, finish or discard any draft, select the earlier version, inspect the proposed body, select evidence and confirm. This submits the older body with the current properties and appends a new amendment. Intervening versions remain in History. Empty, oversized or unsafe changes cannot be restored here. A lost read grant locks the view. To resume a draft, restore access and enter the same credential. Signing out or closing the page discards in-memory drafts. Sign out before leaving a shared device.
 
 ### Ask an assistant for a diagram
 

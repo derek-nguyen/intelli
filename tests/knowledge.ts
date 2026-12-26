@@ -1624,15 +1624,20 @@ try {
           assert.equal(raw, third.markdown);
           assert.deepEqual(blocks(raw).flatMap(b => b.attrs ? [b.attrs.data.kind] : []), ['Decision','Flow','Hierarchy']);
           await exerciseDiagrams(url, client.token, () => publish(pool, v, policy));
-          const restored = await read();
+          const latest = await read();
+          assert.equal(latest.version, 5);
+          const versions = await call('get_note', { id, view: 'history' });
+          const restored = await read(versions.items[1].revision);
           assert.equal(restored.version, 4);
           assert.ok(restored.markdown.startsWith(second.markdown + '\n\nAmended '));
           assert.equal((await read(third.revision)).markdown, third.markdown);
           assert.equal((await call('get_note', { id: evidenceId })).markdown, evidence);
-          const held = await send({ ...amendment('factory-held', restored, diagram, corrected), hold: true });
+          const edited = diagram.replace('Code review', 'Superseded');
+          assert.ok(latest.markdown.startsWith(restored.markdown.replace(diagram, edited) + '\n\nAmended '));
+          const held = await send({ ...amendment('factory-held', latest, edited, corrected), hold: true });
           await publish(pool, v, policy);
           assert.equal((await receipt(held.id)).status, 'held');
-          assert.equal((await read()).revision, restored.revision);
+          assert.equal((await read()).revision, latest.revision);
           console.log('Assistant diagram publication, export, touch editing and verified restore passed');
         }
 
