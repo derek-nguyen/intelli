@@ -36,6 +36,10 @@
   "dependencies": {
     "@huggingface/tokenizers": "0.2.0",
     "@modelcontextprotocol/sdk": "1.32.3",
+    "@tiptap/core": "3.35.3",
+    "@tiptap/pm": "3.35.3",
+    "@tiptap/react": "3.35.3",
+    "lucide-react": "1.96.0",
     "mdast-util-from-markdown": "2.1.0",
     "onnxruntime-web": "1.24.3",
     "pg": "8.23.1",

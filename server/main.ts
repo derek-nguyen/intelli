@@ -23,6 +23,9 @@ export { mcpBody };
 const files = new Map([
   ['/', ['index.html', 'text/html']],
   ['/goals.js', ['goals.js', 'text/javascript']],
+  ['/knowledge', ['knowledge.html', 'text/html']],
+  ['/knowledge.js', ['knowledge.js', 'text/javascript']],
+  ['/knowledge.css', ['knowledge.css', 'text/css']],
   ['/goals.css', ['goals.css', 'text/css']],
 ]);
 
