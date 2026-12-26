@@ -147,8 +147,12 @@ function Submit({
       const receipt = await client.submit(save);
       if (active.current) setSubmission({ save, receipt });
     } catch (error) {
-      if (active.current && error instanceof Rejected) setSubmission(undefined);
-      throw error;
+      // A rejected retry says nothing about the original request. Keep its exact payload.
+      if (error instanceof Rejected) {
+        if (active.current && !submission) setSubmission(undefined);
+        throw error;
+      }
+      throw Error('The save may have reached Intelli. Retry the same request to recover its receipt.');
     }
   }
   const finished = receipt && ['conflict', 'revoked', 'rejected'].includes(receipt.status);

@@ -140,9 +140,40 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
           );
           await confirm.click();
           await page.getByText(/credential cannot perform/).waitFor();
-          await confirm.waitFor();
+          // Let the server accept a restore, then lose its response and deny two retries.
+          const payloads: string[] = [];
+          let accepted = '';
+          await page.route(
+            '**/api/actions/save_notes',
+            async (route) => {
+              payloads.push(route.request().postData()!);
+              if (payloads.length === 2 || payloads.length === 3) {
+                return route.fulfill({ status: payloads.length === 2 ? 403 : 401, json: {} });
+              }
+              const response = await route.fetch();
+              assert.ok(response.ok());
+              const receipt = await response.json();
+              if (payloads.length === 1) {
+                accepted = receipt.id;
+                return route.fulfill({ response, body: '{' });
+              }
+              assert.equal(receipt.id, accepted);
+              await route.fulfill({ response });
+            },
+            { times: 4 }
+          );
           await confirm.click();
+          await page.getByText(/save may have reached/).waitFor();
+          const retry = button('Retry identical request');
+          await retry.click();
+          await page.getByText(/credential cannot perform/).waitFor();
+          await retry.click();
+          await unlock();
+          await retry.click();
           await page.getByText(/Publication status · queued/).waitFor();
+          assert.ok(accepted);
+          assert.equal(payloads.length, 4);
+          assert.equal(new Set(payloads).size, 1);
           assert.equal(await page.getByText('Verified version 4').count(), 0);
           await page.route(
             '**/api/note-changes/*',
