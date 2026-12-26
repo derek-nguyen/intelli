@@ -34,6 +34,12 @@ for (const width of [320, 1280]) {
     assert.equal(await guide.locator('#core .swatch').count(), 6);
     await guide.locator('#goal-state').selectOption('pending');
     assert.ok(await guide.locator('#goal-compare').isVisible());
+    await guide.getByRole('button', { name: /^Edit Decision/ }).click();
+    await guide.getByLabel('Yes', { exact: true }).fill('Review');
+    await guide.getByRole('button', { name: 'Apply to draft' }).click();
+    await guide.getByRole('button', { name: 'Undo' }).click();
+    for (const shape of ['flow', 'decision', 'hierarchy'])
+      await story('components-diagram--' + shape, 'button.drawing');
     for (const [state, selector] of Object.entries({
       'sign-in':'input[type=password]', loading:'[role=status]', empty:'#requests',
       unavailable:'[role=alert]', saved:'.measurement', pending:'.request'

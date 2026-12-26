@@ -1,3 +1,6 @@
+import { exerciseDiagrams } from './diagrams.ts';
+import { blocks } from '../src/notes/document.ts';
+import { mermaid, presets, type Kind } from '../src/notes/codec.ts';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -1544,6 +1547,94 @@ try {
           previousRevision: then.revision,
           previousMarkdown: then.markdown,
         };
+
+        // Assistant-written diagrams use the existing, evidence-backed revision contract.
+        {
+          f.git('fetch', '-q', 'origin', 'main');
+          f.git('merge', '--ff-only', 'FETCH_HEAD');
+          const tools = (await request()).tools;
+          assert.match(tools.find((t: { name: string }) => t.name === 'save_notes').description, /flowchart TD/);
+          const anchor = 'Where should this change go after QA?';
+          const example = (kind: Kind) => mermaid({ kind, labels: presets[kind] });
+          const original = [
+            '---', 'title: Software Factory', 'custom: keep # comment', '---', anchor, '',
+            'Keep this paragraph.', '', 'Keep this paragraph.', '', example('Flow'), '', example('Hierarchy'), '',
+            '<img src="https://invalid.example/pixel">', '', '```mermaid', 'click N1 "https://invalid.example"', '```',
+            '', '[[sources/Checks]]', '', 'Boundary '.repeat(470),
+          ].join('\r\n');
+          const evidence = 'After QA, proceed to Code review or Fix and retest. Include regression checks.';
+          f.put('wiki/Factory.md', original);
+          f.put('sources/Checks.md', evidence);
+          f.git('add', 'wiki/Factory.md', 'sources/Checks.md');
+          await update();
+          const diagram = mermaid({ kind: 'Decision', labels: ['Did QA pass?', 'Code review', 'Fix and retest'] });
+          const corrected = diagram.replace('Fix and retest', 'Fix and retest including regression checks');
+          const locate = async (query: string, path: string) => {
+            const result = await call('search_notes', { query, scope: 'all' });
+            const match = result.items.find((note: Note) => note.path === path);
+            assert.ok(match);
+            return match.id as string;
+          };
+          const id = await locate('Software Factory', 'wiki/Factory.md');
+          const evidenceId = await locate('regression checks', 'sources/Checks.md');
+          const read = async (revision?: string) => {
+            const input = { id, revision, view: 'markdown' };
+            const result = await call('get_note', input);
+            assert.ok(result.nextCursor);
+            let part = result;
+            while (part.nextCursor) {
+              part = await call('get_note', { ...input, cursor: part.nextCursor });
+              result.markdown += part.markdown;
+            }
+            return result;
+          };
+          const first = await read();
+          assert.equal(first.markdown, original);
+          assert.equal((await call('get_note', { id: evidenceId })).markdown, evidence);
+          const amendment = (requestId: string, base: Note, before: string, after: string) => ({
+            requestId, reason: 'Show the QA decision from Checks', expectedVersion: base.version,
+            edits: [{ op: 'revise', id, expectedVersion: base.version, revision: base.revision, evidence: [evidenceId], before, after }],
+          });
+          const apply = async (input: ReturnType<typeof amendment>, expected: string) => {
+            const saved = await send(input);
+            assert.ok(saved.id, JSON.stringify(saved));
+            assert.equal((await send(input)).id, saved.id);
+            await publish(pool, v, policy);
+            const result = await receipt(saved.id);
+            assert.equal(result.status, 'verified');
+            const current = await read();
+            assert.equal(current.revision, result.history.at(-1).revision);
+            assert.equal(current.markdown.slice(0, expected.length), expected);
+            assert.match(current.markdown.slice(expected.length), /^\n\nAmended \d{4}-\d\d-\d\d — Show the QA decision from Checks \(\[\[sources\/Checks\]\]\)\n$/);
+            assert.equal((await send(input)).id, saved.id);
+            return current;
+          };
+          const ambiguous = amendment('factory-ambiguous', first, 'Keep this paragraph.', diagram);
+          assert.equal((await send(ambiguous)).code, 'version_conflict');
+          const insert = amendment('factory-insert', first, anchor, anchor + '\n\n' + diagram);
+          assert.equal((await call('save_notes', insert, hiddenToken)).code, 'forbidden');
+          const second = await apply(insert, original.replace(anchor, anchor + '\n\n' + diagram));
+          assert.equal((await send({ ...insert, requestId: 'factory-stale' })).code, 'version_conflict');
+          const third = await apply(amendment('factory-revise', second, diagram, corrected), second.markdown.replace(diagram, corrected));
+          assert.equal((await read(first.revision)).markdown, original);
+          assert.equal((await read(second.revision)).markdown, second.markdown);
+          const directory = join(f.root, 'diagram-export');
+          exportVault(v, head(v), directory);
+          const raw = readFileSync(join(directory, 'wiki/Factory.md'), 'utf8');
+          assert.equal(raw, third.markdown);
+          assert.deepEqual(blocks(raw).flatMap(b => b.attrs ? [b.attrs.data.kind] : []), ['Decision','Flow','Hierarchy']);
+          await exerciseDiagrams(url, client.token, () => publish(pool, v, policy));
+          const restored = await read();
+          assert.equal(restored.version, 4);
+          assert.ok(restored.markdown.startsWith(second.markdown + '\n\nAmended '));
+          assert.equal((await read(third.revision)).markdown, third.markdown);
+          assert.equal((await call('get_note', { id: evidenceId })).markdown, evidence);
+          const held = await send({ ...amendment('factory-held', restored, diagram, corrected), hold: true });
+          await publish(pool, v, policy);
+          assert.equal((await receipt(held.id)).status, 'held');
+          assert.equal((await read()).revision, restored.revision);
+          console.log('Assistant diagram publication, export, touch editing and verified restore passed');
+        }
 
         const waiting = await thought('awaiting-review', true);
         await publish(pool, v, policy);

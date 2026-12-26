@@ -1,0 +1,62 @@
+import { fromMarkdown } from 'mdast-util-from-markdown';
+import { decodeDiagram, mermaid, type DiagramData } from './codec.ts';
+
+// Only work on validated notes. Match the publisher's body boundary without parsing YAML in the browser.
+export function body(raw: string) {
+  const opener = /^\uFEFF?---[ \t]*(?:\r\n|\r|\n|$)/.exec(raw);
+  if (!opener) return raw;
+  const rest = raw.slice(opener[0].length);
+  const end = /(?:^|(?<=[\r\n]))---[ \t]*(?:\r\n|\r|\n|$)/.exec(rest);
+  if (!end) throw Error('Cannot identify the note body.');
+  return rest.slice(end.index + end[0].length);
+}
+
+export type Change = { before: string; after: string };
+export function unique(text: string, span: string) {
+  return text.includes(span) && text.indexOf(span) === text.lastIndexOf(span);
+}
+
+export function restoration(raw: string, previous: string): Change | null {
+  const before = body(raw),
+    after = body(previous);
+  if (!before.trim() || !after.trim() || before === after || Math.max(before.length, after.length) > 24000)
+    return null;
+  // A former body must never turn into a YAML header on a headerless note.
+  if (raw === before && /^\uFEFF?---[ \t]*(?:\r\n|\r|\n|$)/.test(after)) return null;
+  return { before, after };
+}
+
+export function replace(raw: string, { before, after }: Change) {
+  const text = body(raw);
+  if (!unique(text, before)) throw Error('Select a unique diagram before saving.');
+  return raw.slice(0, raw.length - text.length) + text.replace(before, () => after);
+}
+export function diagramChange(before: string, data: DiagramData): Change {
+  return { before, after: mermaid(data).replaceAll('\n', before.match(/\r\n?|\n/)?.[0] ?? '\n') };
+}
+
+// No HTML, link, embed or script renderer. Keep source offsets instead of reserializing the document.
+export function blocks(raw: string) {
+  const text = body(raw);
+  const bom = Number(text.startsWith('\uFEFF'));
+  return fromMarkdown(text).children.map((node) => {
+    const { start, end } = node.position!;
+    const source = text.slice(bom + start.offset!, bom + end.offset!);
+    if (
+      node.type === 'code' &&
+      node.lang === 'mermaid' &&
+      !node.meta &&
+      /^```mermaid[ \t]*[\r\n]/.test(source) &&
+      /[\r\n]```[ \t]*$/.test(source)
+    ) {
+      const data = decodeDiagram(node.value);
+      if (data) return { type: 'diagram', attrs: { data, source, unique: unique(text, source) } };
+    }
+    const heading = node.type === 'heading';
+    const value = heading ? source.replace(/^#{1,6}\s+/, '') : source;
+    return {
+      type: heading ? 'heading' : node.type === 'code' ? 'source' : 'paragraph',
+      content: value ? [{ type: 'text', text: value }] : [],
+    };
+  });
+}
