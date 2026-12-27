@@ -19,12 +19,11 @@
     max-width: 100%;
     width: 100%;
     text-align: center;
-    border: 1px solid #dde4eb;
-    border-radius: 10px;
-    background:
-      radial-gradient(#c9d8e46e 0.85px, transparent 0.95px) 0 0/12px 12px,
-      #fbfcfe;
-    padding: 14px 18px 23px;
+    box-sizing: border-box;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    background: var(--surface);
+    padding: 16px 16px 20px;
     white-space: normal;
   }
   button.drawing:hover,
@@ -272,11 +271,33 @@
     border-color: var(--accent);
   }
   & button.drawing {
-    background:
-      radial-gradient(#c9d8e46e 0.85px, transparent 0.95px) 0 0/12px 12px,
-      #fbfcfe;
-    padding: 14px 12px 20px;
+    background: var(--surface);
+    border-color: var(--line);
+    padding: 16px 12px 20px;
     border-radius: var(--radius-panel);
+  }
+  & button.drawing:enabled:hover,
+  & .ProseMirror-selectednode button.drawing {
+    border-color: var(--accent);
+  }
+  & .drawing .box {
+    box-sizing: border-box;
+    box-shadow: none;
+    background: var(--canvas);
+    border-color: var(--control-border);
+    color: var(--ink);
+  }
+  & .drawing .parent .box,
+  & .drawing .stage:first-child .box {
+    background: var(--rank-fill);
+    color: var(--ink);
+  }
+  & .drawing .branch small {
+    background: var(--surface);
+    max-width: 100%;
+  }
+  & .drawing .stage svg {
+    color: var(--muted);
   }
   & label {
     display: grid;
@@ -288,8 +309,28 @@
     width: 100%;
     font-weight: 400;
   }
+  & form.search {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: stretch;
+    gap: 8px;
+    margin-block: 16px;
+  }
   & form.search input {
-    flex: 1 1 160px;
+    width: 100%;
+  }
+  & form.search button {
+    white-space: nowrap;
+  }
+  & input,
+  & button,
+  & pre,
+  & .sheet {
+    box-sizing: border-box;
+  }
+  & :is(input, button, summary, a, [tabindex]):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
   }
   & pre,
   & .tiptap {
@@ -334,25 +375,212 @@
   & [role='alert'] {
     color: var(--warning);
   }
-  & h1 {
-    font-size: var(--title);
+  & h1,
+  & h2,
+  & h3 {
+    line-height: 1.3;
+    font-weight: 600;
+    text-wrap: pretty;
   }
+  & h1 {
+    font-size: 24px;
+    letter-spacing: -0.025em;
+    margin: 0;
+    min-width: 0;
+  }
+  & h2 {
+    font-size: 19px;
+    margin-block: 24px 12px;
+  }
+  & h3 {
+    font-size: 17px;
+  }
+  & header > :is(h1, h2) {
+    flex: 1 1 180px;
+    margin: 0;
+  }
+  & header > button {
+    margin-left: auto;
+    color: var(--muted);
+    border-color: transparent;
+  }
+  & .subtitle,
+  & small {
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--muted);
+  }
+  & .subtitle {
+    margin-block: 8px 16px;
+  }
+  & .bar {
+    border-block: 1px solid var(--line);
+    padding-block: 8px;
+    margin-block: 16px 24px;
+  }
+  & .bar button {
+    border-color: transparent;
+    font-weight: 500;
+  }
+  & .bar button:last-child {
+    margin-left: auto;
+  }
+  & .rows button {
+    grid-template-columns: minmax(0, 1fr);
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  & .rows strong {
+    font-size: 15px;
+    font-weight: 600;
+  }
+  & .rows button[aria-pressed='true'] {
+    box-shadow: inset 3px 0 var(--accent);
+    padding-inline: 12px;
+  }
+  & .rows > p,
+  & [role='alert'],
+  & [role='status']:not(:empty) {
+    margin-block: 16px;
+    line-height: 1.55;
+    font-size: 14px;
+  }
+  & [role='status']:empty {
+    display: none;
+  }
+  & [role='status']:not(:empty) {
+    color: var(--muted);
+    font-weight: 500;
+  }
+  & details {
+    border-top: 1px solid var(--line);
+    padding-top: 8px;
+  }
+  & summary {
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.5;
+    padding-block: 12px;
+  }
+  & pre {
+    max-width: 100%;
+    line-height: 1.6;
+    tab-size: 2;
+  }
+  & article,
+  & .tiptap,
+  & .tiptap > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+  & .tiptap :is(ul, ol) {
+    padding-inline-start: 24px;
+  }
+  & .tiptap blockquote {
+    margin-inline: 0;
+    padding-left: 16px;
+    border-left: 2px solid var(--line);
+  }
+  & .access {
+    max-width: 420px;
+    margin-block: 24px;
+  }
+  & .access footer {
+    justify-content: flex-start;
+    margin-top: 20px;
+  }
+  & .access input,
   & form.builder input {
     font-size: 16px;
   }
   & .sheet {
-    padding: var(--space-4);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-group);
-    background: var(--surface);
+    margin-top: 32px;
+    padding-block: 24px max(24px, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    line-height: 1.55;
+    scroll-margin-top: 24px;
+  }
+  & .sheet h2 {
+    margin-top: 0;
+    scroll-margin-top: max(24px, env(safe-area-inset-top));
+  }
+  & .requirement {
+    color: var(--muted);
+    font-size: 14px;
+    margin-block: 16px 8px;
+  }
+  & .requirement strong {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  & footer.review-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 8px;
+    max-width: 360px;
+    margin: 24px 0 0 auto;
+  }
+  & .review-actions button {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 8px;
+    font-size: 14px;
+    line-height: 1.4;
+    font-weight: 500;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
+.kb.reading {
+  box-sizing: border-box;
+  width: min(100%, 720px);
+  margin-inline: auto;
+  padding-block: 8px max(32px, env(safe-area-inset-bottom));
+  background: var(--canvas);
+  font-size: 15px;
+  line-height: 1.55;
+}
+.kb.reading > header {
+  margin-block: 0 8px;
+  gap: 8px;
+}
+.kb.reading > header:not(:has(+ .subtitle)) {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 16px;
+  margin-bottom: 24px;
+}
 dialog.kb {
+  box-sizing: border-box;
   width: min(590px, 100%);
   max-height: 95dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 76px 24px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  padding: 0 22px 18px;
+  background: var(--canvas);
+  padding: 0 24px max(24px, env(safe-area-inset-bottom));
+}
+dialog.kb .history {
+  padding-block: 16px;
+}
+dialog.kb .history > .primary {
+  display: block;
+  margin: 24px 0 0 auto;
+}
+dialog.kb .history .rows button:disabled {
+  opacity: 1;
+  color: var(--muted);
+}
+dialog.kb .builder label {
+  gap: 8px;
+  margin-block: 16px;
+}
+dialog.kb .builder footer {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin-top: 24px;
 }
 dialog.kb::backdrop {
   background: #17253457;
@@ -366,23 +594,74 @@ dialog.kb:has(.history) {
 dialog.kb header {
   position: sticky;
   top: 0;
-  background: white;
-  padding-block: 8px;
+  background: var(--canvas);
+  border-bottom: 1px solid var(--line);
+  padding-block: max(12px, env(safe-area-inset-top)) 12px;
   z-index: 2;
   margin: 0;
 }
 @media (max-width: 760px) {
+  .kb.reading {
+    padding-top: 0;
+  }
+  .kb.reading > header:not(:has(+ .subtitle)) {
+    margin-bottom: 16px;
+  }
   .kb input,
   .kb form.search input {
     font-size: 16px;
+    min-height: 44px;
+    padding-inline: 10px;
   }
   dialog.kb {
-    padding-inline: 14px;
+    padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
   }
   .kb button {
     min-height: 44px;
   }
   .kb h1 {
     font-size: 22px;
+  }
+  .kb h2 {
+    font-size: 18px;
+  }
+  .kb .bar {
+    margin-block: 16px;
+  }
+  .kb .access {
+    margin-block: 16px;
+  }
+  .kb .access button,
+  dialog.kb .history > .primary {
+    width: 100%;
+  }
+  .kb form.search button {
+    padding-inline: 12px;
+    font-size: 14px;
+  }
+  .kb form.evidence-search {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kb .sheet {
+    padding-top: 16px;
+    margin-top: 24px;
+  }
+  .kb footer.review-actions {
+    max-width: none;
+    margin-top: 16px;
+  }
+  .kb .drawing .diagram-head {
+    flex-wrap: wrap;
+    text-align: left;
+  }
+  .kb .builder footer {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 8px;
+  }
+  .kb .builder footer button {
+    padding-inline: 8px;
+    white-space: normal;
   }
 }

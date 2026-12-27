@@ -67,6 +67,7 @@ function History({
             <NoteEditor raw={preview.markdown} />
             {restore && change ? (
               <button
+                className="primary"
                 onClick={() =>
                   restore({
                     change,
@@ -132,6 +133,18 @@ function Submit({
   const { run, busy, notice } = useRequest();
   const [results, found] = useState<Results>();
   const [support, select] = useState<Note>();
+  const review = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (draft.restore === undefined) return;
+    // Let the history dialog release focus before revealing the review below the note.
+    const frame = requestAnimationFrame(() => {
+      const heading = review.current;
+      if (!heading) return;
+      heading.focus({ preventScroll: true });
+      heading.scrollIntoView({ block: 'start', behavior: 'instant' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [draft.restore]);
   // Ignore responses for a draft the user has already left, including a reopened note.
   const active = useRef(true);
   useLayoutEffect(() => {
@@ -157,15 +170,21 @@ function Submit({
   }
   const finished = receipt && ['conflict', 'revoked', 'rejected'].includes(receipt.status);
   return (
-    <section className="sheet" id="publish">
-      <h2>{draft.restore ? 'Restore version ' + draft.restore + ' as a new revision?' : 'Diagram draft'}</h2>
-      {draft.restore && (
+    <section className="sheet" id="publish" aria-labelledby="review-title">
+      <h2 id="review-title" ref={review} tabIndex={-1}>
+        {draft.restore !== undefined ? 'Restore version ' + draft.restore + ' as a new revision?' : 'Diagram draft'}
+      </h2>
+      {draft.restore !== undefined && (
         <p>This replaces the note body. Properties and all previous versions stay available.</p>
       )}
       {!submission && (
         <>
+          <p className="requirement" id="evidence-help">
+            <strong>Supporting note required.</strong> Search for and select another up-to-date note to enable{' '}
+            {draft.restore !== undefined ? 'Confirm restore' : 'Save revision'}.
+          </p>
           <form
-            className="search"
+            className="search evidence-search"
             onSubmit={(e) => {
               e.preventDefault();
               const query = String(new FormData(e.currentTarget).get('query'));
@@ -176,7 +195,8 @@ function Submit({
           >
             <input
               aria-label="Find supporting evidence"
-              placeholder="Find supporting evidence"
+              aria-describedby="evidence-help"
+              placeholder="Find a note"
               name="query"
               required
               maxLength={512}
@@ -197,12 +217,18 @@ function Submit({
                       void run(async () => select(await client.read(v.id)));
                     }}
                   >
-                    {v.title}
+                    <strong>{v.title}</strong>
                     <small>{v.path}</small>
                   </button>
                 ))}
               {!results.items.some((v) => v.id !== note.id) && <p>No supporting notes found.</p>}
+              {(results.stale || results.status === 'degraded') && (
+                <p role="alert">Search is incomplete or out of date.</p>
+              )}
             </div>
+          )}
+          {support?.stale && (
+            <p role="alert">This supporting note is out of date. Select an up-to-date note.</p>
           )}
           {support && (
             <details open>
@@ -219,7 +245,7 @@ function Submit({
           {finished ? 'No change applied.' : 'Waiting for verified readback.'}
         </p>
       )}
-      <footer>
+      <footer className={!submission ? 'review-actions' : undefined}>
         {(!submission || finished) && (
           <button disabled={busy} onClick={undo}>
             {draft.restore ? 'Cancel restore' : 'Undo'}
@@ -228,6 +254,7 @@ function Submit({
         {!submission && (
           <button
             disabled={busy || !support || support.stale}
+            aria-describedby="evidence-help"
             className="primary"
             onClick={() =>
               run(async () => {
@@ -290,8 +317,10 @@ export function Knowledge({ token, logout }: { token: string; logout: () => void
   if (locked)
     return (
       <>
-        <h1>Session locked</h1>
-        <p role="alert">
+        <header>
+          <h1>Session locked</h1>
+        </header>
+        <p role="alert" id="recovery-help">
           Note access is unavailable.{' '}
           {draft
             ? 'Your draft is still in memory. Restore access and use the same credential.'
@@ -299,6 +328,7 @@ export function Knowledge({ token, logout }: { token: string; logout: () => void
         </p>
         {draft && note && (
           <form
+            className="access"
             onSubmit={(e) => {
               e.preventDefault();
               const candidate = String(new FormData(e.currentTarget).get('token')).trim();
@@ -320,9 +350,15 @@ export function Knowledge({ token, logout }: { token: string; logout: () => void
           >
             <label>
               Original credential
-              <input type="password" autoComplete="off" name="token" required />
+              <input
+                type="password"
+                autoComplete="off"
+                name="token"
+                aria-describedby="recovery-help"
+                required
+              />
             </label>
-            <button disabled={busy}>Resume draft</button>
+            <button className="primary" disabled={busy}>Resume draft</button>
           </form>
         )}
         {notice}
@@ -431,7 +467,7 @@ export function Knowledge({ token, logout }: { token: string; logout: () => void
               void run(async () => found(await client.search(q)));
             }}
           >
-            <input aria-label="Search notes" name="q" required maxLength={512} placeholder="Search notes" />
+            <input aria-label="Search notes" name="q" required maxLength={512} placeholder="Find notes" />
             <button className="primary" disabled={busy}>
               Search
             </button>

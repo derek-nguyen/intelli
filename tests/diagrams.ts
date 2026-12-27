@@ -49,6 +49,82 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
       const button = (name: string | RegExp) =>
         page.getByRole('button', { name, exact: typeof name === 'string' });
       const edit = button(/^Decision Edit Did QA pass/);
+      async function checkSearch(label: string, submit: string) {
+        const input = page.getByLabel(label, { exact: true });
+        await input.waitFor();
+        const measurement = await input.evaluate(async (element) => {
+          if (!(element instanceof HTMLInputElement)) throw Error('Expected a search input');
+          await document.fonts.ready;
+          const style = getComputedStyle(element);
+          const placeholder = getComputedStyle(element, '::placeholder');
+          const probe = document.createElement('span');
+          Object.assign(probe.style, {
+            position: 'fixed',
+            visibility: 'hidden',
+            whiteSpace: 'pre',
+            fontFamily: placeholder.fontFamily,
+            fontSize: placeholder.fontSize,
+            fontStyle: placeholder.fontStyle,
+            fontWeight: placeholder.fontWeight,
+            fontStretch: placeholder.fontStretch,
+            letterSpacing: placeholder.letterSpacing,
+            wordSpacing: placeholder.wordSpacing,
+            textTransform: placeholder.textTransform,
+          });
+          probe.textContent = element.placeholder;
+          document.body.append(probe);
+          const text = probe.getBoundingClientRect().width;
+          probe.remove();
+          const rect = element.getBoundingClientRect();
+          const content = rect.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+            - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
+          return {
+            text,
+            content,
+            nonempty: element.placeholder.trim().length > 0,
+            inside: rect.left >= 0 && rect.right <= innerWidth && rect.height >= 44,
+            overflow: document.documentElement.scrollWidth > innerWidth,
+          };
+        });
+        assert.ok(measurement.nonempty && measurement.text > 0, `${label}: missing placeholder`);
+        assert.ok(measurement.text <= measurement.content, `${label}: ${JSON.stringify(measurement)}`);
+        assert.ok(measurement.inside && !measurement.overflow, `${label}: field overflow`);
+        const action = button(submit);
+        assert.ok(await action.isVisible(), `${submit}: hidden submit`);
+        assert.ok(await action.evaluate((element) => {
+          const rect = element.getBoundingClientRect();
+          return rect.left >= 0 && rect.right <= innerWidth && rect.width >= 44 && rect.height >= 44;
+        }), `${submit}: submit outside the available width`);
+      }
+      async function checkReview() {
+        const heading = page.getByRole('heading', { name: /Restore version 2/ });
+        await heading.waitFor();
+        // Do not scroll or use an action that scrolls before checking the app's focus transition.
+        await page.waitForFunction(() => {
+          const title = document.querySelector('#publish h2');
+          if (!title || document.activeElement !== title) return false;
+          const rect = title.getBoundingClientRect();
+          return rect.top >= 0 && rect.bottom <= innerHeight && rect.height > 0;
+        });
+        assert.ok(await heading.evaluate((element) => document.activeElement === element));
+        await page.getByText(/Supporting note required/).waitFor();
+        await page.getByText(/Properties and all previous versions stay available/).waitFor();
+        assert.ok(await button('Confirm restore').isDisabled());
+        if (width !== 320) return;
+        await checkSearch('Find supporting evidence', 'Find evidence');
+        const [cancel, confirm] = await Promise.all(
+          ['Cancel restore', 'Confirm restore'].map((name) => button(name).boundingBox())
+        );
+        assert.ok(cancel && confirm, 'Both restore controls must be visible');
+        for (const rect of [cancel, confirm]) {
+          assert.ok(rect.width >= 44 && rect.height >= 44, 'Restore target below 44px');
+          assert.ok(rect.x >= 0 && rect.x + rect.width <= (page.viewportSize()?.width ?? 0));
+        }
+        assert.ok(cancel.x + cancel.width <= confirm.x, 'Restore actions overlap');
+        assert.ok(Math.abs(cancel.y - confirm.y) <= 1, 'Restore actions have staggered tops');
+        assert.ok(Math.abs(cancel.width - confirm.width) <= 1, 'Restore action widths differ');
+        assert.ok(Math.abs(cancel.height - confirm.height) <= 1, 'Restore action heights differ');
+      }
       let firstHistory = true;
       const history = async () => {
         await button('History').click();
@@ -76,6 +152,13 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
         await page.goto(url + '/knowledge');
         await page.getByLabel('Knowledge Base token').fill(token);
         await button('Continue').click();
+        if (width === 320) {
+          for (const phoneWidth of [320, 390]) {
+            await page.setViewportSize({ width: phoneWidth, height: 840 });
+            await checkSearch('Search notes', 'Search');
+          }
+          await page.setViewportSize({ width, height: 840 });
+        }
         await page.getByLabel('Search notes').fill('Software Factory');
         await button('Search').click();
         await button(/Software Factory.*Factory.md/).click();
@@ -126,13 +209,17 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
         await button('Undo').click();
         await history();
         await button('Restore this version').click();
+        await checkReview();
         await page.getByRole('heading', { name: /Restore version 2/ }).scrollIntoViewIfNeeded();
         await capture(page, 'restore');
         await button('Cancel restore').click();
         await edit.waitFor();
         if (width === 320) {
+          await page.setViewportSize({ width: 390, height: 840 });
           await history();
           await button('Restore this version').click();
+          await checkReview();
+          await page.setViewportSize({ width, height: 840 });
           await page.getByLabel('Find supporting evidence').fill('regression checks');
           await button('Find evidence').click();
           await button(/sources\/Checks.md/).click();

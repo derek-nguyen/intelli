@@ -18,13 +18,16 @@ function App() {
         </>
       }
     >
-      <div className="kb">
+      <div className="kb reading">
         {session ? (
           <Knowledge token={session} logout={() => setSession('')} />
         ) : (
           <>
-            <h1>Knowledge Base</h1>
+            <header>
+              <h1>Knowledge Base</h1>
+            </header>
             <form
+              className="access"
               onSubmit={(e) => {
                 e.preventDefault();
                 const token = String(new FormData(e.currentTarget).get('token')).trim();
@@ -33,9 +36,15 @@ function App() {
             >
               <label>
                 Knowledge Base token
-                <input type="password" autoComplete="off" name="token" required />
+                <input
+                  type="password"
+                  autoComplete="off"
+                  name="token"
+                  aria-describedby="access-help"
+                  required
+                />
               </label>
-              <p className="subtitle">
+              <p className="subtitle" id="access-help">
                 Use a local client with note access. Signing out clears this session.
               </p>
               <footer>
