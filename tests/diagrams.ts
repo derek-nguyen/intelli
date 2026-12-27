@@ -108,7 +108,13 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
         });
         assert.ok(await heading.evaluate((element) => document.activeElement === element));
         await page.getByText(/Supporting note required/).waitFor();
-        await page.getByText(/Properties and all previous versions stay available/).waitFor();
+        const consequence = page.getByText(/Properties and all previous versions stay available/);
+        await consequence.waitFor();
+        assert.match(await consequence.innerText(), /This replaces the note body/);
+        assert.ok(await consequence.evaluate((element) => {
+          const rect = element.getBoundingClientRect();
+          return rect.height > 0 && rect.top >= 0 && rect.bottom <= innerHeight;
+        }), 'Restore consequence must be in view without test-assisted scrolling');
         assert.ok(await button('Confirm restore').isDisabled());
         if (width !== 320) return;
         await checkSearch('Find supporting evidence', 'Find evidence');
@@ -124,15 +130,25 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
         assert.ok(Math.abs(cancel.y - confirm.y) <= 1, 'Restore actions have staggered tops');
         assert.ok(Math.abs(cancel.width - confirm.width) <= 1, 'Restore action widths differ');
         assert.ok(Math.abs(cancel.height - confirm.height) <= 1, 'Restore action heights differ');
+        assert.ok(
+          Math.abs(cancel.y + cancel.height - (confirm.y + confirm.height)) <= 1,
+          'Restore actions have staggered bottoms'
+        );
       }
       let firstHistory = true;
-      const history = async () => {
-        await button('History').click();
+      const history = async (keyboard = false) => {
+        if (keyboard) {
+          await button('History').focus();
+          await page.keyboard.press('Enter');
+        } else await button('History').click();
         await page.getByText('Version 3 · Current').waitFor();
         await page.getByText('Attribution unavailable').waitFor();
         if (firstHistory) await capture(page, 'history');
         firstHistory = false;
-        await button(/Version 2/).click();
+        if (keyboard) {
+          await button(/Version 2/).focus();
+          await page.keyboard.press('Enter');
+        } else await button(/Version 2/).click();
         await page.getByText('Version 2 · Read only').waitFor();
         assert.equal(await page.locator('dialog .drawing').count(), 3);
         assert.equal(await page.locator('dialog button.drawing').count(), 0);
@@ -207,15 +223,47 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
         await unlock();
         assert.match((await page.locator('article details pre').textContent()) ?? '', /Manual review/);
         await button('Undo').click();
+        await edit.waitFor();
+        const source = page.locator('article details pre');
+        const originalSource = await source.textContent();
+        assert.ok(originalSource && !originalSource.includes('Manual review'));
         await history();
         await button('Restore this version').click();
         await checkReview();
         await page.getByRole('heading', { name: /Restore version 2/ }).scrollIntoViewIfNeeded();
         await capture(page, 'restore');
-        await button('Cancel restore').click();
-        await edit.waitFor();
+        async function inspectEvidenceAndCancel() {
+          await page.getByLabel('Find supporting evidence').fill('regression checks');
+          await button('Find evidence').click();
+          const evidence = button(/sources\/Checks.md/);
+          await evidence.waitFor();
+          assert.ok(await button('Confirm restore').isDisabled());
+          await evidence.click();
+          const details = page.locator('#publish details');
+          await details.locator('pre').waitFor();
+          assert.equal(await evidence.getAttribute('aria-pressed'), 'true');
+          assert.match(await details.locator('summary').innerText(), /^Evidence · /);
+          assert.ok((await details.locator('pre').innerText()).trim().length > 0);
+          assert.ok(await button('Confirm restore').isEnabled());
+          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+          await button('Cancel restore').click();
+          await edit.waitFor();
+          assert.equal(await page.locator('#publish').count(), 0);
+          assert.equal(await source.textContent(), originalSource);
+        }
+        if (width === 320) await inspectEvidenceAndCancel();
+        else {
+          await button('Cancel restore').click();
+          await edit.waitFor();
+          assert.equal(await source.textContent(), originalSource);
+        }
         if (width === 320) {
           await page.setViewportSize({ width: 390, height: 840 });
+          await history(true);
+          await button('Restore this version').focus();
+          await page.keyboard.press('Enter');
+          await checkReview();
+          await inspectEvidenceAndCancel();
           await history();
           await button('Restore this version').click();
           await checkReview();
