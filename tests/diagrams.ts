@@ -126,6 +126,7 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
         await button('Undo').click();
         await history();
         await button('Restore this version').click();
+        await page.getByRole('heading', { name: /Restore version 2/ }).scrollIntoViewIfNeeded();
         await capture(page, 'restore');
         await button('Cancel restore').click();
         await edit.waitFor();

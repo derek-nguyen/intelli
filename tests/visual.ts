@@ -29,6 +29,8 @@ export async function capture(page: Page, state: State) {
   await mkdir(dir, { recursive: true });
   const prefix = dir + '/' + state + '-' + width;
   assert.equal(await page.locator('input[type=password]:visible').count(), 0);
+  // Chromium can still be fading the tapped button's highlight over a newly opened dialog.
+  if (state === 'edit' && width === 320) await page.waitForTimeout(400);
   await page.screenshot({ path: prefix + '.png', animations: 'disabled' });
   // DevTools evaluation keeps the application's CSP and normal page loading intact.
   if (!(await page.evaluate(() => 'axe' in window))) await page.evaluate(axe.source);
