@@ -445,8 +445,9 @@
     line-height: 1.55;
     font-size: 14px;
   }
+  /* Keep the live region exposed before verified readback updates its text. */
   & [role='status']:empty {
-    display: none;
+    margin-block: 0;
   }
   & [role='status']:not(:empty) {
     color: var(--muted);

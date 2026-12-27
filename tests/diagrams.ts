@@ -286,9 +286,35 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
           await button('Check publication').click();
           await unlock();
           await page.getByText(/Publication status · queued/).waitFor();
+          // Recovery remounts the note. Observe its live region before the verified readback.
+          const announcement = page.locator('.kb.reading > p[role="status"]');
+          assert.equal(await announcement.count(), 1);
+          assert.equal(await announcement.and(page.getByRole('status')).count(), 1);
+          assert.equal(await announcement.textContent(), '');
+          assert.equal(await page.getByText(/^Verified version /).count(), 0);
+          const updates = await announcement.evaluateHandle((region) => {
+            const messages: string[] = [];
+            const observer = new MutationObserver(() => {
+              const text = region.textContent?.trim();
+              if (text) messages.push(text);
+            });
+            observer.observe(region, { childList: true, characterData: true, subtree: true });
+            return { region, messages, observer };
+          });
           await publish();
+          assert.equal(await announcement.textContent(), '');
           await button('Check publication').click();
           await page.getByText('Verified version 4').waitFor();
+          assert.equal(await announcement.and(page.getByRole('status')).count(), 1);
+          assert.equal(await announcement.textContent(), 'Verified version 4');
+          assert.deepEqual(
+            await updates.evaluate(({ region, messages, observer }) => {
+              observer.disconnect();
+              return { connected: region.isConnected, messages };
+            }),
+            { connected: true, messages: ['Verified version 4'] }
+          );
+          await updates.dispose();
           await button('History').click();
           await page.getByText('Version 4 · Current').waitFor();
           await button(/Version 3/).waitFor();
