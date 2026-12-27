@@ -134,3 +134,8 @@ function markLocation() {
 }
 window.addEventListener('hashchange', markLocation);
 markLocation();
+
+import { createRoot } from 'react-dom/client';
+import { createElement } from 'react';
+import { DiagramExample } from './notes/Diagram.tsx';
+createRoot(document.querySelector('#diagram-demo')!).render(createElement(DiagramExample));

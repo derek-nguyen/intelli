@@ -1,3 +1,4 @@
+import { capture } from './visual.ts';
 import type { Browser, Page } from 'playwright-core';
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
@@ -216,7 +217,10 @@ for (const [width, colorScheme] of [[1056, 'light'], [320, 'light'], [768, 'ligh
       await page.goto(entry);
       assert.equal(await page.locator('#fi-count').innerText(), '0', 'Each context starts without prior research data');
       await checkLayout(page, 'inbox');
+      const record = colorScheme === 'light' && width !== 768;
+      if (record) await capture(page, 'inbox');
       await checkEvidenceAndCatalog(page);
+      if (record) await capture(page, 'evidence');
       await checkOwnershipAndExport(page);
       await checkIntake(page);
       const legacy = {privateContent: {kind:'filing-inbox-v1', id:'region', view:'review', section:'evidence', saved:['freight'], sources:false}};

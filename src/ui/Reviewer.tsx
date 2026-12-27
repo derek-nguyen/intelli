@@ -61,6 +61,7 @@ export function Reviewer({
               {to === 'goals' ? 'Goals' : 'Workspace'}
             </a>
           ))}
+          {navigate && <a href="/knowledge">Knowledge Base</a>}
           {navigation}
         </>
       }

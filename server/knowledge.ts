@@ -238,7 +238,12 @@ export const knowledgeTools = {
   },
   save_notes: {
     description:
-      'Save a scoped batch with an idempotent request ID. Revisions require exact version, original span and evidence.',
+      'Save a scoped batch with an idempotent request ID. Revisions require exact version, original span and evidence. ' +
+      'For a diagram, find the note and evidence via search_notes, read both with get_note (view markdown), and ask if ambiguous. ' +
+      'Use revise on a unique body span. Retain the anchor and append a fenced mermaid block or replace only the existing fence. ' +
+      'Use ordered N0–N5, quoted labels up to 60 characters, decimal entities for syntax. Use flowchart LR for a chain, TD for a root with 1–3 children or this exact Yes/No pattern:\n' +
+      '```mermaid\nflowchart TD\n  N0{"Did QA pass?"}\n  N1["Code review"]\n  N2["Fix and retest"]\n  N0 -->|Yes| N1\n  N0 -->|No| N2\n```\n' +
+      'Reuse the request ID only on identical retry. Confirm verified get_note_change and exact revision readback before claiming success.',
     input: saveInput,
     output: receipt,
   },

@@ -1,3 +1,4 @@
+import { capture } from './visual.ts';
 import type { Browser } from 'playwright-core';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -34,14 +35,26 @@ for (const width of [320, 1280]) {
     assert.equal(await guide.locator('#core .swatch').count(), 6);
     await guide.locator('#goal-state').selectOption('pending');
     assert.ok(await guide.locator('#goal-compare').isVisible());
+    await guide.getByRole('button', { name: /^Decision Edit/ }).click();
+    await guide.getByLabel('Yes', { exact: true }).fill('Review');
+    await guide.getByRole('button', { name: 'Apply to draft' }).click();
+    await guide.getByRole('button', { name: 'Undo' }).click();
+    for (const shape of ['flow', 'decision', 'hierarchy'])
+      await story('components-diagram--' + shape, 'button.drawing');
     for (const [state, selector] of Object.entries({
       'sign-in':'input[type=password]', loading:'[role=status]', empty:'#requests',
       unavailable:'[role=alert]', saved:'.measurement', pending:'.request'
-    })) await story('workspaces-goals--'+state, selector);
+    })) {
+      await story('workspaces-goals--'+state, selector);
+      if (state === 'saved') await capture(page, 'goals');
+    }
     for (const [state, selector] of Object.entries({
       'sign-in':'input[type=password]', loading:'[role=status]', empty:'#projects', unassigned:'.assignments',
       unavailable:'[role=alert]', saved:'.due', conflict:'[role=alert]', week:'[data-due=overdue]', pending:'.request'
-    })) await story('workspaces-areas--'+state, selector);
+    })) {
+      await story('workspaces-areas--'+state, selector);
+      if (state === 'saved') await capture(page, 'areas');
+    }
     await page.getByRole('button',{name:'Today',exact:true}).focus();
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(()=>document.activeElement?.textContent), 'Week');

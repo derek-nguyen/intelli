@@ -1,7 +1,7 @@
 ---
 title: Intelli roadmap
 description: Current work and priorities for Knowledge Base, Workspace, Goals and Opportunities.
-last_updated: "2026-12-23"
+last_updated: "2026-12-26"
 ---
 
 # Intelli roadmap
@@ -10,7 +10,7 @@ last_updated: "2026-12-23"
 
 | Work | Status | Next step |
 | --- | --- | --- |
-| [Knowledge Base](doc/knowledge-base.md) | [Default search](openspec/changes/filter-generated-housekeeping/proposal.md) is being updated to skip explicitly marked reports. Handwritten indexes and logs stay searchable. Use `scope: all` to find marked reports. | Repeat the [retrieval comparison](doc/knowledge-base.md#beforeafter-retrieval-comparison-worksheet), capture provenance, [history](doc/knowledge-base.md#note-history) and summary export checks on the isolated pilot. Review the [migration inventory](doc/knowledge-base.md#knowledge-migration-checklist) before personal onboarding. |
+| [Knowledge Base](doc/knowledge-base.md) | Tiptap selected for [assistant-authored diagrams](openspec/changes/add-tiptap-note-editor/proposal.md). [Local editor and version restore](doc/knowledge-base.md#tiptap-note-view) in verification. Phone testing and deployment pending. [Default search](openspec/changes/filter-generated-housekeeping/proposal.md) is being updated to skip explicitly marked reports. Handwritten indexes and logs stay searchable. Use `scope: all` to find marked reports. | Repeat the [retrieval comparison](doc/knowledge-base.md#beforeafter-retrieval-comparison-worksheet), capture provenance, [history](doc/knowledge-base.md#note-history) and summary export checks on the isolated pilot. Review the [migration inventory](doc/knowledge-base.md#knowledge-migration-checklist) before personal onboarding. |
 | [Grant renewal](doc/ontology-api.md#remote-access-through-composio-for-you) | Owner decision pending | Decide separately whether to renew progress reports and change proposals. Reads remain available while the connection is valid. |
 | [Access checks](openspec/changes/add-private-deployment/tasks.md) | Private HTTPS and browser checks passed. Owner confirmed denial with Tailscale off. | Verify access on an authorized phone and laptop and denial on an unauthorized tailnet device. |
 
@@ -20,7 +20,7 @@ Intelli helps you decide what deserves attention, remember why you chose it and 
 
 | Priority | Feature | Outcome | First milestone with personal records |
 | --- | --- | --- | --- |
-| 1 | **[Knowledge Base](openspec/changes/add-knowledge-base/proposal.md)** | Manage one searchable collection through assistants while keeping Git history and Obsidian editing during the transition. | Save a note with its source through an assistant. Find and correct it in another session, inspect its history and export it as Markdown with links intact. |
+| 1 | **[Knowledge Base](openspec/changes/add-knowledge-base/proposal.md)** | Ask assistants to maintain one searchable collection and illustrate notes with diagrams. Read and edit in Tiptap while retaining history and portable Markdown. | Save a note with its source through an assistant. Find and correct it in another session, inspect its history and export it as Markdown with links intact. |
 | 2 | **Workspace** | Create areas such as Business, Finance, Career and Learning. Use **Today** as the home screen and review the same commitments by week or area. | Create an area, link an existing project and see a shared task once in Today even when it serves two areas. |
 | 3 | **Goals** | Track milestones across areas using dated evidence of income, skills and other progress. | Compare verified income from business ownership with a milestone, trace the gap to its sources and review an assistant’s proposed change. |
 | 4 | **Opportunities** | Discover, compare and test ideas against goals. Keep each idea, its sources and its decision history together. | Link a filing to an existing idea, choose a buyer test and revisit the result without counting research as proof of demand. |
