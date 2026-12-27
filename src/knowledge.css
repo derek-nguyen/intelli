@@ -486,6 +486,7 @@
     max-width: 420px;
     margin-block: 24px;
   }
+  & .access .subtitle { text-wrap: balance; }
   & .access footer {
     justify-content: flex-start;
     margin-top: 20px;
