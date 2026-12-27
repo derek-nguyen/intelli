@@ -49,14 +49,106 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
       const button = (name: string | RegExp) =>
         page.getByRole('button', { name, exact: typeof name === 'string' });
       const edit = button(/^Decision Edit Did QA pass/);
+      async function checkSearch(label: string, submit: string) {
+        const input = page.getByLabel(label, { exact: true });
+        await input.waitFor();
+        const measurement = await input.evaluate(async (element) => {
+          if (!(element instanceof HTMLInputElement)) throw Error('Expected a search input');
+          await document.fonts.ready;
+          const style = getComputedStyle(element);
+          const placeholder = getComputedStyle(element, '::placeholder');
+          const probe = document.createElement('span');
+          Object.assign(probe.style, {
+            position: 'fixed',
+            visibility: 'hidden',
+            whiteSpace: 'pre',
+            fontFamily: placeholder.fontFamily,
+            fontSize: placeholder.fontSize,
+            fontStyle: placeholder.fontStyle,
+            fontWeight: placeholder.fontWeight,
+            fontStretch: placeholder.fontStretch,
+            letterSpacing: placeholder.letterSpacing,
+            wordSpacing: placeholder.wordSpacing,
+            textTransform: placeholder.textTransform,
+          });
+          probe.textContent = element.placeholder;
+          document.body.append(probe);
+          const text = probe.getBoundingClientRect().width;
+          probe.remove();
+          const rect = element.getBoundingClientRect();
+          const content = rect.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+            - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
+          return {
+            text,
+            content,
+            nonempty: element.placeholder.trim().length > 0,
+            inside: rect.left >= 0 && rect.right <= innerWidth && rect.height >= 44,
+            overflow: document.documentElement.scrollWidth > innerWidth,
+          };
+        });
+        assert.ok(measurement.nonempty && measurement.text > 0, `${label}: missing placeholder`);
+        assert.ok(measurement.text <= measurement.content, `${label}: ${JSON.stringify(measurement)}`);
+        assert.ok(measurement.inside && !measurement.overflow, `${label}: field overflow`);
+        const action = button(submit);
+        assert.ok(await action.isVisible(), `${submit}: hidden submit`);
+        assert.ok(await action.evaluate((element) => {
+          const rect = element.getBoundingClientRect();
+          return rect.left >= 0 && rect.right <= innerWidth && rect.width >= 44 && rect.height >= 44;
+        }), `${submit}: submit outside the available width`);
+      }
+      async function checkReview() {
+        const heading = page.getByRole('heading', { name: /Restore version 2/ });
+        await heading.waitFor();
+        // Do not scroll or use an action that scrolls before checking the app's focus transition.
+        await page.waitForFunction(() => {
+          const title = document.querySelector('#publish h2');
+          if (!title || document.activeElement !== title) return false;
+          const rect = title.getBoundingClientRect();
+          return rect.top >= 0 && rect.bottom <= innerHeight && rect.height > 0;
+        });
+        assert.ok(await heading.evaluate((element) => document.activeElement === element));
+        await page.getByText(/Supporting note required/).waitFor();
+        const consequence = page.getByText(/Properties and all previous versions stay available/);
+        await consequence.waitFor();
+        assert.match(await consequence.innerText(), /This replaces the note body/);
+        assert.ok(await consequence.evaluate((element) => {
+          const rect = element.getBoundingClientRect();
+          return rect.height > 0 && rect.top >= 0 && rect.bottom <= innerHeight;
+        }), 'Restore consequence must be in view without test-assisted scrolling');
+        assert.ok(await button('Confirm restore').isDisabled());
+        if (width !== 320) return;
+        await checkSearch('Find supporting evidence', 'Find evidence');
+        const [cancel, confirm] = await Promise.all(
+          ['Cancel restore', 'Confirm restore'].map((name) => button(name).boundingBox())
+        );
+        assert.ok(cancel && confirm, 'Both restore controls must be visible');
+        for (const rect of [cancel, confirm]) {
+          assert.ok(rect.width >= 44 && rect.height >= 44, 'Restore target below 44px');
+          assert.ok(rect.x >= 0 && rect.x + rect.width <= (page.viewportSize()?.width ?? 0));
+        }
+        assert.ok(cancel.x + cancel.width <= confirm.x, 'Restore actions overlap');
+        assert.ok(Math.abs(cancel.y - confirm.y) <= 1, 'Restore actions have staggered tops');
+        assert.ok(Math.abs(cancel.width - confirm.width) <= 1, 'Restore action widths differ');
+        assert.ok(Math.abs(cancel.height - confirm.height) <= 1, 'Restore action heights differ');
+        assert.ok(
+          Math.abs(cancel.y + cancel.height - (confirm.y + confirm.height)) <= 1,
+          'Restore actions have staggered bottoms'
+        );
+      }
       let firstHistory = true;
-      const history = async () => {
-        await button('History').click();
+      const history = async (keyboard = false) => {
+        if (keyboard) {
+          await button('History').focus();
+          await page.keyboard.press('Enter');
+        } else await button('History').click();
         await page.getByText('Version 3 · Current').waitFor();
         await page.getByText('Attribution unavailable').waitFor();
         if (firstHistory) await capture(page, 'history');
         firstHistory = false;
-        await button(/Version 2/).click();
+        if (keyboard) {
+          await button(/Version 2/).focus();
+          await page.keyboard.press('Enter');
+        } else await button(/Version 2/).click();
         await page.getByText('Version 2 · Read only').waitFor();
         assert.equal(await page.locator('dialog .drawing').count(), 3);
         assert.equal(await page.locator('dialog button.drawing').count(), 0);
@@ -76,6 +168,13 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
         await page.goto(url + '/knowledge');
         await page.getByLabel('Knowledge Base token').fill(token);
         await button('Continue').click();
+        if (width === 320) {
+          for (const phoneWidth of [320, 390]) {
+            await page.setViewportSize({ width: phoneWidth, height: 840 });
+            await checkSearch('Search notes', 'Search');
+          }
+          await page.setViewportSize({ width, height: 840 });
+        }
         await page.getByLabel('Search notes').fill('Software Factory');
         await button('Search').click();
         await button(/Software Factory.*Factory.md/).click();
@@ -124,15 +223,51 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
         await unlock();
         assert.match((await page.locator('article details pre').textContent()) ?? '', /Manual review/);
         await button('Undo').click();
+        await edit.waitFor();
+        const source = page.locator('article details pre');
+        const originalSource = await source.textContent();
+        assert.ok(originalSource && !originalSource.includes('Manual review'));
         await history();
         await button('Restore this version').click();
+        await checkReview();
         await page.getByRole('heading', { name: /Restore version 2/ }).scrollIntoViewIfNeeded();
         await capture(page, 'restore');
-        await button('Cancel restore').click();
-        await edit.waitFor();
+        async function inspectEvidenceAndCancel() {
+          await page.getByLabel('Find supporting evidence').fill('regression checks');
+          await button('Find evidence').click();
+          const evidence = button(/sources\/Checks.md/);
+          await evidence.waitFor();
+          assert.ok(await button('Confirm restore').isDisabled());
+          await evidence.click();
+          const details = page.locator('#publish details');
+          await details.locator('pre').waitFor();
+          assert.equal(await evidence.getAttribute('aria-pressed'), 'true');
+          assert.match(await details.locator('summary').innerText(), /^Evidence · /);
+          assert.ok((await details.locator('pre').innerText()).trim().length > 0);
+          assert.ok(await button('Confirm restore').isEnabled());
+          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+          await button('Cancel restore').click();
+          await edit.waitFor();
+          assert.equal(await page.locator('#publish').count(), 0);
+          assert.equal(await source.textContent(), originalSource);
+        }
+        if (width === 320) await inspectEvidenceAndCancel();
+        else {
+          await button('Cancel restore').click();
+          await edit.waitFor();
+          assert.equal(await source.textContent(), originalSource);
+        }
         if (width === 320) {
+          await page.setViewportSize({ width: 390, height: 840 });
+          await history(true);
+          await button('Restore this version').focus();
+          await page.keyboard.press('Enter');
+          await checkReview();
+          await inspectEvidenceAndCancel();
           await history();
           await button('Restore this version').click();
+          await checkReview();
+          await page.setViewportSize({ width, height: 840 });
           await page.getByLabel('Find supporting evidence').fill('regression checks');
           await button('Find evidence').click();
           await button(/sources\/Checks.md/).click();
@@ -199,9 +334,35 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
           await button('Check publication').click();
           await unlock();
           await page.getByText(/Publication status · queued/).waitFor();
+          // Recovery remounts the note. Observe its live region before the verified readback.
+          const announcement = page.locator('.kb.reading > p[role="status"]');
+          assert.equal(await announcement.count(), 1);
+          assert.equal(await announcement.and(page.getByRole('status')).count(), 1);
+          assert.equal(await announcement.textContent(), '');
+          assert.equal(await page.getByText(/^Verified version /).count(), 0);
+          const updates = await announcement.evaluateHandle((region) => {
+            const messages: string[] = [];
+            const observer = new MutationObserver(() => {
+              const text = region.textContent?.trim();
+              if (text) messages.push(text);
+            });
+            observer.observe(region, { childList: true, characterData: true, subtree: true });
+            return { region, messages, observer };
+          });
           await publish();
+          assert.equal(await announcement.textContent(), '');
           await button('Check publication').click();
           await page.getByText('Verified version 4').waitFor();
+          assert.equal(await announcement.and(page.getByRole('status')).count(), 1);
+          assert.equal(await announcement.textContent(), 'Verified version 4');
+          assert.deepEqual(
+            await updates.evaluate(({ region, messages, observer }) => {
+              observer.disconnect();
+              return { connected: region.isConnected, messages };
+            }),
+            { connected: true, messages: ['Verified version 4'] }
+          );
+          await updates.dispose();
           await button('History').click();
           await page.getByText('Version 4 · Current').waitFor();
           await button(/Version 3/).waitFor();
