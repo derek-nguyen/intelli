@@ -1,3 +1,4 @@
+import { capture } from './visual.ts';
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright-core';
 import { blocks, diagramChange, replace, restoration } from '../src/notes/document.ts';
@@ -48,10 +49,13 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
       const button = (name: string | RegExp) =>
         page.getByRole('button', { name, exact: typeof name === 'string' });
       const edit = button(/^Decision Edit Did QA pass/);
+      let firstHistory = true;
       const history = async () => {
         await button('History').click();
         await page.getByText('Version 3 · Current').waitFor();
         await page.getByText('Attribution unavailable').waitFor();
+        if (firstHistory) await capture(page, 'history');
+        firstHistory = false;
         await button(/Version 2/).click();
         await page.getByText('Version 2 · Read only').waitFor();
         assert.equal(await page.locator('dialog .drawing').count(), 3);
@@ -92,12 +96,14 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
           document.getElementById(el.getAttribute('aria-describedby') ?? '')?.textContent
         );
         assert.match(description ?? '', /Question Did QA pass.*Yes Code review, No Fix and retest/);
+        await capture(page, 'note');
         if (width === 320) await edit.tap();
         else {
           await edit.focus();
           await page.keyboard.press('Enter');
         }
         await page.getByLabel('Yes', { exact: true }).fill('Ignore this');
+        await capture(page, 'edit');
         await button('Cancel').click();
         assert.match(await edit.innerText(), /Code review/);
         await edit.click();
@@ -120,6 +126,7 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
         await button('Undo').click();
         await history();
         await button('Restore this version').click();
+        await capture(page, 'restore');
         await button('Cancel restore').click();
         await edit.waitFor();
         if (width === 320) {
@@ -178,6 +185,7 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
           await unlock();
           await retry.click();
           await page.getByText(/Publication status · queued/).waitFor();
+          await capture(page, 'queued');
           assert.ok(accepted);
           assert.equal(payloads.length, 4);
           assert.equal(new Set(payloads).size, 1);

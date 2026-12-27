@@ -1,3 +1,4 @@
+import { capture } from './visual.ts';
 import type { Browser } from 'playwright-core';
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,6 +20,7 @@ for (const width of [320, 1280]) {
     assert.equal(await page.locator('h1').evaluate(el => getComputedStyle(el).fontSize), width === 320 ? '22px' : '24px');
     const colors = await page.locator('#tokens .ruler > small').allTextContents();
     assert.ok(colors.includes('#01639A'));
+    await capture(page, 'guide');
     await page.getByLabel('Area view').selectOption('pending');
     assert.ok(await page.locator('#area-compare').isVisible());
     await page.getByRole('button', {name:'Week',exact:true}).press('Enter');
@@ -63,6 +65,7 @@ for (const width of [320, 1280]) {
     assert.equal(await page.locator('#workspace, #projects, #suggestions, input[type=password]').count(), 0);
     const layout = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await layout();
+    await capture(page, 'today');
     const agenda = await page.locator('main').boundingBox();
     const links = await page.getByRole('navigation', {name:'Workspaces'}).boundingBox();
     const calendar = await page.locator('#calendar').boundingBox();
@@ -92,6 +95,7 @@ for (const width of [320, 1280]) {
       await page.locator('summary').nth(1).click();
       assert.match(await page.locator('#review').innerText(), /70,000/);
       await layout();
+      if (index === 0) await capture(page, 'review');
     }
     await page.getByRole('link',{name:/Today/}).click();
     await page.getByRole('heading', {name:'Today', exact:true}).waitFor();

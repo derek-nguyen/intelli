@@ -101,6 +101,12 @@ npx playwright-core install chromium
 npm run test:browser
 ```
 
+### Visual verification
+
+Check Intelli runs Playwright on synthetic data, records narrow and desktop screens and audits them with axe. The push run retains annotated contact sheets and rule counts for seven days as `visual-<commit>-<attempt>`. Treat the artifacts as public. Never capture real notes, sign-in forms, credentials or browser traces. The note checks reject unnamed editors and mismatched button labels. Other findings and inconclusive checks need review. Browser emulation cannot establish physical device or screen-reader behavior.
+
+To reproduce on a clean checkout with the test model, Docker and Chromium installed, run `npm run build`, set `INTELLI_VISUAL` to the full commit SHA, then run `npm run test:knowledge`, `npm run test:browser` and `node scripts/visual.ts` in order. Look under `dist/visual/<commit>/report/`. Add checkpoints to the relevant Playwright journey and update the expected states in both the report and factory when a new surface is introduced.
+
 ## Design history
 
 The [original filing desk](doc/design/prototypes/filing-desk.html) and [inbox prototype](doc/design/prototypes/filing-inbox.html) preserve the two earlier interface sketches. They are HTML fragments for an interactive preview. The standalone app at the repository root contains the current features. [Before-and-after comparison](doc/design/inbox-comparison.png) · [Linear inbox reference on Mobbin](https://mobbin.com/screens/beb9d6b3-ec34-46d7-9332-320fcb32a338)
