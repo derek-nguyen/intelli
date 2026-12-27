@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect, type ReactNode } from 'react';
+import { useId, useRef, useState, useEffect, type ReactNode } from 'react';
 import { ArrowDown, ArrowRight, GitFork, Workflow, Network, Pencil, X } from 'lucide-react';
 import { type Kind, type DiagramData, valid, presets, mermaid } from './codec.ts';
 
@@ -78,6 +78,7 @@ function Drawing({ data: { kind, labels } }: { data: DiagramData }) {
 
 export function Diagram({ data, edit }: { data: DiagramData; edit?: (next: DiagramData) => void }) {
   const [draft, setDraft] = useState<DiagramData>();
+  const descriptionId = useId();
   const Icon = icons[data.kind];
   const description = data.labels.map((s, i) => label(data.kind, i) + ' ' + s).join(', ');
   const picture = (
@@ -101,7 +102,7 @@ export function Diagram({ data, edit }: { data: DiagramData; edit?: (next: Diagr
         <button
           type="button"
           className="drawing"
-          aria-label={'Edit ' + data.kind + ' diagram, ' + description}
+          aria-describedby={descriptionId}
           onClick={() => setDraft(data)}
         >
           {picture}
@@ -111,6 +112,7 @@ export function Diagram({ data, edit }: { data: DiagramData; edit?: (next: Diagr
           {picture}
         </div>
       )}
+      {edit && <span hidden id={descriptionId}>{description}</span>}
       {draft && edit && (
         <Dialog title="Edit diagram" close={() => setDraft(undefined)}>
           <form

@@ -47,7 +47,7 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
       });
       const button = (name: string | RegExp) =>
         page.getByRole('button', { name, exact: typeof name === 'string' });
-      const edit = button(/^Edit Decision diagram/);
+      const edit = button(/^Decision Edit Did QA pass/);
       const history = async () => {
         await button('History').click();
         await page.getByText('Version 3 · Current').waitFor();
@@ -76,15 +76,22 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
         await button('Search').click();
         await button(/Software Factory.*Factory.md/).click();
         await edit.waitFor();
-        assert.match(
-          await page.locator('article').ariaSnapshot(),
-          /Question Did QA pass.*Yes Code review.*No Fix and retest/
-        );
+        const note = page.getByRole('group', { name: 'Note content' });
+        assert.equal(await note.count(), 1);
+        assert.equal(await note.getByRole('textbox').count(), 0);
+        for (const kind of ['Decision', 'Hierarchy', 'Flow']) {
+          const control = note.getByRole('button', { name: new RegExp('^' + kind + ' Edit ') });
+          const visible = (await control.innerText()).replace(/\s+/g, ' ').trim();
+          assert.equal(await note.getByRole('button', { name: visible, exact: true }).count(), 1);
+        }
         assert.equal(await page.locator('.drawing').count(), 3);
         assert.equal(await page.locator('article img, article a').count(), 0);
         assert.equal(await page.locator('[role=tab]').count(), 0);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-        assert.match((await edit.getAttribute('aria-label')) ?? '', /Yes Code review, No Fix and retest/);
+        const description = await edit.evaluate((el) =>
+          document.getElementById(el.getAttribute('aria-describedby') ?? '')?.textContent
+        );
+        assert.match(description ?? '', /Question Did QA pass.*Yes Code review, No Fix and retest/);
         if (width === 320) await edit.tap();
         else {
           await edit.focus();

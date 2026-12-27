@@ -28,6 +28,8 @@ export function NoteEditor({ raw, onEdit }: { raw: string; onEdit?: (change: Cha
   const editor = useEditor(
     {
       editable: false,
+      // This is structured reading content with interactive diagrams, not a text input.
+      editorProps: { attributes: { role: 'group', 'aria-label': 'Note content' } },
       injectCSS: false,
       extensions: [
         ...extensions,
