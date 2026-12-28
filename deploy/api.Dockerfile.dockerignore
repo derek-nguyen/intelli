@@ -3,12 +3,16 @@
 !package-lock.json
 !scripts/goals.ts
 !src/ui/goals-entry.tsx
+!src/ui/knowledge-entry.tsx
 !src/ui/Goals.tsx
 !src/ui/Areas.tsx
 !src/ui/Reviewer.tsx
 !src/ui/Workspace.tsx
 !src/design-system.css
 !src/goals.css
+!src/knowledge.css
+!src/notes/*.ts
+!src/notes/*.tsx
 !ontology/*.ts
 !ontology/relationships.yaml
 !server/*.ts

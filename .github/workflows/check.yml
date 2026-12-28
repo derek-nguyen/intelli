@@ -24,6 +24,8 @@ jobs:
       - run: node tests/factory-scorecard.ts
       - run: npm run build
       - run: npm run test:api
+      - name: Build the private app and MCP image
+        run: docker build -f deploy/api.Dockerfile .
       - run: npm run knowledge:model
       - run: npm run test:knowledge
       - run: git diff --exit-code -- filing-desk.html today.html review.html doc/design/system.html
