@@ -34,6 +34,11 @@ function useRequest() {
   };
 }
 
+function PublishedAt({ value }: { value: string }) {
+  const date = new Date(value);
+  return <time dateTime={value}>{date.toLocaleDateString()} <span>{date.toLocaleTimeString()}</span></time>;
+}
+
 function History({
   client,
   note,
@@ -98,7 +103,8 @@ function History({
                   <>
                     <span>{v.publication.reason}</span>
                     <small>
-                      {v.publication.client} · {new Date(v.publication.verifiedAt).toLocaleString()}
+                      <span>{v.publication.client}</span>
+                      <PublishedAt value={v.publication.verifiedAt}/>
                     </small>
                   </>
                 ) : (
@@ -267,12 +273,13 @@ function Submit({
           </button>
         )}
         {submission && !receipt && (
-          <button disabled={busy} onClick={() => run(() => submit(submission.save))}>
+          <button className="primary" disabled={busy} onClick={() => run(() => submit(submission.save))}>
             Retry identical request
           </button>
         )}
         {submission && receipt && !finished && (
           <button
+            className="primary"
             disabled={busy}
             onClick={() =>
               run(async () => {
