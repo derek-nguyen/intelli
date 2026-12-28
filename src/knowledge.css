@@ -616,6 +616,15 @@ dialog.kb .history .rows button:first-child:disabled {
   background: var(--surface);
   color: var(--ink);
 }
+dialog.kb .history .rows small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  overflow-wrap: anywhere;
+}
+dialog.kb .history .rows time span {
+  white-space: nowrap;
+}
 dialog.kb .history > h2 {
   padding-block: 12px;
   border-block: 1px solid var(--line);
