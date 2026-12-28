@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import { capture } from './visual.ts';
 import type { Browser, Page } from 'playwright-core';
 import assert from 'node:assert/strict';
@@ -28,6 +29,32 @@ async function checkLayout(page: Page, stage: string) {
     };
   });
   assert.deepEqual(clipped, {overflow: 0, elements: []}, stage);
+}
+
+for (const embedded of [false, true]) {
+  test('phone filing controls align in ' + (embedded ? 'the widget' : 'the standalone page'), async t => {
+    const page = await browser.newPage({offline:true});
+    t.after(() => page.close());
+    if (embedded) {
+      const fragment = readFileSync(new URL('../dist/filing-workbench.html', import.meta.url), 'utf8');
+      await page.setContent('<!doctype html><body>' + fragment + '</body>');
+    } else await page.goto(entry);
+    for (const width of [320, 390, 640]) {
+      await page.setViewportSize({width, height:900});
+      const edges = (selector: string) => page.locator(selector).evaluate(el => {
+        const {left, right, height} = el.getBoundingClientRect();
+        return {left, right, height};
+      });
+      const scan = await edges('#fi-scan');
+      assert.ok(scan.height >= 44);
+      assert.deepEqual(await edges('#fi-picker'), scan);
+      const brief = await edges('#fi-brief');
+      assert.equal(brief.left, (await edges('.scan-select')).left);
+      assert.equal(brief.right, scan.right);
+      assert.ok(brief.height >= 44);
+      await checkLayout(page, 'filing controls at ' + width);
+    }
+  });
 }
 
 async function selectFinding(page: Page, id: string) {

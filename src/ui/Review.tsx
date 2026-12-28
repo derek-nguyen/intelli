@@ -32,7 +32,10 @@ function ReviewPanels({ snapshot }: { snapshot: ReviewSnapshot }) {
       <p>{`${money(income.withoutWages)} without outside wages, including investments.`}</p>
       {income.milestones.map(m => <Fragment key={m.id}>
         <h3>{`${m.label[0].toUpperCase() + m.label.slice(1)} · ${money(m.value)}`}</h3>
-        <p>{`Ownership ${delta(m.business)} · Total ${delta(m.total)}`}</p>
+        <p className="income-gaps">
+          <span>{`Ownership ${delta(m.business)}`}</span>
+          <span>{`Total ${delta(m.total)}`}</span>
+        </p>
       </Fragment>)}
     </Panel>
     <Panel title="Compare options">

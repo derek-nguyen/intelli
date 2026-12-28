@@ -82,7 +82,7 @@
   #filing-inbox .workspace .brand{padding:3px 0} #filing-inbox .nav-group{display:flex;flex-wrap:wrap;gap:8px;max-width:100%} #filing-inbox .nav-head,#filing-inbox .scan-group,#filing-inbox .workspace .sample{display:none}
   #filing-inbox .workspace .nav-group button{gap:4px;padding:5px} #filing-inbox .surface{display:block;border:0;border-radius:0;min-height:0;overflow:visible;box-shadow:none}
   #filing-inbox .queue{border-right:0;padding:8px var(--gutter);border-bottom:1px solid var(--line)}
-  #filing-inbox .queue .topline,#filing-inbox #fi-list{display:none} #filing-inbox .mobile-picker:not([hidden]){display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px;min-width:0;max-width:100%;flex:1 1 220px}
+  #filing-inbox .queue .topline,#filing-inbox #fi-list{display:none}
   #filing-inbox select{min-width:0;max-width:100%;background:var(--surface);border:1px solid var(--control);border-radius:5px;padding:5px}
   #filing-inbox .record{display:flex;flex-direction:column;padding:var(--gutter);gap:16px}
   #filing-inbox .topline,#filing-inbox #fi-sources{padding-inline:var(--gutter)}

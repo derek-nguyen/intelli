@@ -139,6 +139,18 @@ for (const width of [320, 390, 1280]) {
     for (const [index, expected] of [/No work sample/,/Delivered in 7 hours/,/Pause the service/].entries()) {
       await page.locator('select').selectOption({index});
       assert.match(await page.locator('#review').innerText(), expected);
+      const gaps = page.locator('.income-gaps span');
+      assert.ok(await gaps.count() > 0);
+      if (width <= 390) {
+        assert.ok(await page.locator('.income-gaps').evaluateAll(rows => rows.every(row =>
+          row.children[0].getBoundingClientRect().bottom <= row.children[1].getBoundingClientRect().top
+        )), 'Stack ownership above total consistently on phones');
+      }
+      assert.ok(await gaps.evaluateAll(nodes => nodes.every(node => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return range.getClientRects().length === 1;
+      })), 'Each income amount stays with its label and qualifier');
       await page.locator('summary').nth(1).click();
       assert.match(await page.locator('#review').innerText(), /70,000/);
       await layout();

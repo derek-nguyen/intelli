@@ -40,7 +40,10 @@
   #filing-inbox .properties .review-choice{order:2}
 }
 @media(max-width:640px){
-  #filing-inbox .scan-select{display:flex;align-items:center;gap:5px;max-width:100%} #filing-inbox .scan-select select{width:auto;max-width:100%}
+  #filing-inbox .scan-select,#filing-inbox .mobile-picker:not([hidden]){
+    display:grid;grid-template-columns:6.5em minmax(0,1fr);align-items:center;gap:8px;width:100%;min-width:0;padding:0;color:var(--muted);font-size:12px
+  }
+  #filing-inbox #fi-brief{width:100%;text-align:center}
   #filing-inbox .comparison dl{display:block} #filing-inbox .comparison dd{margin:1px 0 8px}
   #filing-inbox .queue{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   #filing-inbox #fi-compare{margin:0}

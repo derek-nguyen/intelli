@@ -212,6 +212,7 @@ summary { cursor: pointer; overflow-wrap: anywhere }
   list-style-position: outside;
 }
 .decision-panels summary span { white-space: nowrap }
+.income-gaps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13em), 1fr)); gap: var(--space-1) var(--space-4) }
 .group li.message { text-wrap: balance }
 .field { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; font-size: var(--detail); max-width: 100% }
 select {
