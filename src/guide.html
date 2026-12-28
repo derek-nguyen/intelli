@@ -26,7 +26,7 @@ section { scroll-margin-top: var(--space-8) }
 .guide-details[open] > summary { margin-bottom: var(--space-3) }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface); border-radius: var(--radius-group); padding: var(--space-4); font-size: var(--detail) }
 .ruler { grid-template-columns: 80px minmax(0, 1fr) auto }
-.ruler i:not([hidden]) { display: block; height: var(--space-3); background: var(--accent); border-radius: 2px }
+.ruler i:not([hidden]) { display: block; height: var(--space-3); background: var(--ink); border-radius: 2px }
 .ruler code { font-size: var(--detail) }
 #layout p + p, .example { margin-top: var(--space-4) }
 #agenda .field { font-size: var(--label); color: var(--muted) }
@@ -66,7 +66,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface)
 <main class="column">
   <header class="page-bar">
     <h1>Design system</h1>
-    <p class="subtitle">Intelli workspace</p>
+    <p class="subtitle">Neutral workspace</p>
   </header>
   <section id="color">
     <div class="heading"><h2>Color</h2><small>Core palette</small></div>
@@ -78,9 +78,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface)
   </section>
   <section id="type">
     <div class="heading"><h2>Typography</h2><small>System UI</small></div>
-    <div class="specimen"><span class="page-title">Today</span><span class="measure">Page title</span></div>
-    <div class="specimen"><span class="section-title">Top priorities</span><span class="measure">Section</span></div>
-    <div class="specimen"><span>Interview a potential buyer</span><span class="measure">Body</span></div>
+    <div class="specimen"><span class="page-title">Home</span><span class="measure">Page title</span></div>
+    <div class="specimen"><span class="section-title">Needs attention</span><span class="measure">Section</span></div>
+    <div class="specimen"><span>Prepare for the buyer interview</span><span class="measure">Body</span></div>
     <div class="specimen"><span class="message">No upcoming events today.</span><span class="measure">Supporting text</span></div>
     <div class="specimen"><span class="sample">Sample data</span><span class="measure">Detail</span></div>
     <div class="specimen"><span class="source" data-state="current">Calendar · Refreshed 9:00 AM</span><span class="measure">Source</span></div>
@@ -97,20 +97,26 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface)
         <select id="state"><option value="current">Current</option><option value="empty">Empty</option><option value="outdated">Outdated</option><option value="unavailable">Unavailable</option></select>
       </label>
     </div>
-    <p class="message">Keep time and rank visible. When a source fails, explain the gap in its own section.</p>
+    <p class="message">Lead with a priority and its evidence. Keep unavailable sources separate.</p>
+    <div class="example group" id="tasks">
+      <div class="heading"><h3 class="section-title">Needs attention <span class="count">2</span></h3><p class="source" data-state="current">Tasks · Refreshed 9:00 AM</p></div>
+      <ol class="priorities">
+        <li class="item lead"><span class="rank">1</span><div><b>Prepare for the buyer interview</b><small>Forecasting studio · 10:00 AM</small>
+          <div class="priority-note"><blockquote><p>Spreadsheet reconciliation takes two hours.</p><footer>Buyer interview notes · Jan 4</footer></blockquote>
+          <a class="detail-action" href="../../today.html">Open Home</a></div>
+        </div></li>
+      </ol>
+      <h3 class="other-work">Other work</h3>
+      <ol class="priorities" start="2">
+        <li class="item"><span class="rank">2</span><div><b>Prepare a demand forecast</b><small>Learning · Operations portfolio</small></div></li>
+      </ol>
+    </div>
     <div class="example group" id="calendar" aria-live="polite">
-      <div class="heading"><h3 class="section-title">Up next <span class="count">2</span></h3><p class="source" data-state="current">Calendar · Refreshed 9:00 AM</p></div>
+      <div class="heading"><h3 class="section-title">Upcoming <span class="count">2</span></h3><p class="source" data-state="current">Calendar · Refreshed 9:00 AM</p></div>
       <ul class="schedule">
         <li class="session"><time>10:00 AM</time><div><b>Buyer interview</b><small>30 min · Video call</small></div></li>
         <li class="session"><time>2:00 PM</time><div><b>Forecasting workshop</b><small>60 min · Online</small></div></li>
       </ul>
-    </div>
-    <div class="example group" id="tasks">
-      <div class="heading"><h3 class="section-title">Top priorities <span class="count">2</span></h3><p class="source" data-state="current">Tasks · Refreshed 9:00 AM</p></div>
-      <ol class="priorities">
-        <li class="item"><span class="rank">1</span><div><b>Interview a potential buyer</b><small>Business · Forecasting studio</small></div></li>
-        <li class="item"><span class="rank">2</span><div><b>Prepare a demand forecast</b><small>Learning · Operations portfolio</small></div></li>
-      </ol>
     </div>
     <details class="guide-details"><summary>Agenda HTML</summary><pre></pre></details>
   </section>

@@ -29,6 +29,11 @@ for (const width of [320, 1280]) {
       await page.locator(selector).first().waitFor();
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), id);
     }
+    async function checkGroupHeading() {
+      const heading = page.locator('.goals .group .heading h2').first();
+      const box = await heading.boundingBox();
+      assert.ok(box && box.height < 94, 'A wrapped heading must not reserve an entire column');
+    }
     await story('foundations--design-guide', 'iframe');
     const guide = page.frameLocator('iframe');
     await guide.locator('#core .swatch').first().waitFor();
@@ -46,14 +51,14 @@ for (const width of [320, 1280]) {
       unavailable:'[role=alert]', saved:'.measurement', pending:'.request'
     })) {
       await story('workspaces-goals--'+state, selector);
-      if (state === 'saved') await capture(page, 'goals');
+      if (state === 'saved') { await checkGroupHeading(); await capture(page, 'goals'); }
     }
     for (const [state, selector] of Object.entries({
       'sign-in':'input[type=password]', loading:'[role=status]', empty:'#projects', unassigned:'.assignments',
       unavailable:'[role=alert]', saved:'.due', conflict:'[role=alert]', week:'[data-due=overdue]', pending:'.request'
     })) {
       await story('workspaces-areas--'+state, selector);
-      if (state === 'saved') await capture(page, 'areas');
+      if (state === 'saved') { await checkGroupHeading(); await capture(page, 'areas'); }
     }
     await page.getByRole('button',{name:'Today',exact:true}).focus();
     await page.keyboard.press('Tab');
@@ -61,23 +66,34 @@ for (const width of [320, 1280]) {
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(()=>document.activeElement?.tagName), 'SELECT');
     assert.match(await page.locator('.compare').innerText(), /Business[\s\S]*Finance/);
-    assert.ok(await page.getByRole('button',{name:'View',exact:true}).evaluate(el => el.clientHeight < 44));
+    const view = await page.getByRole('button',{name:'View',exact:true}).boundingBox();
+    assert.ok(view && view.height >= (width === 320 ? 44 : 40));
     await story('workspaces--daily-briefing', '.session');
-    assert.deepEqual(await page.locator('.count').allTextContents(), ['2', '3']);
+    assert.deepEqual(await page.locator('.count').allTextContents(), ['3', '2']);
     await page.getByRole('link', {name:'Decision review'}).click();
     assert.match(page.url(), /workspaces--daily-briefing/);
+    await story('workspaces--priorities-unavailable', '#priorities .message');
+    assert.equal(await page.getByRole('button', {name:'Open interview notes'}).count(), 0);
+    assert.ok(await page.getByRole('button', {name:'View week'}).isVisible());
     await story('workspaces--calendar-unavailable', '#calendar .message');
     assert.match(await page.locator('#calendar').innerText(), /unavailable/);
-    assert.deepEqual(await page.locator('.count').allTextContents(), ['', '3']);
+    assert.deepEqual(await page.locator('.count').allTextContents(), ['3', '']);
     assert.equal(await page.locator('.item').count(), 3);
+    assert.equal(await page.getByRole('button', {name:'View week'}).count(), 0);
+    assert.ok(await page.getByRole('button', {name:'Open interview notes'}).isVisible());
     await story('workspaces--empty-calendar-and-outdated-tasks', '#priorities .message');
     assert.match(await page.locator('#calendar').innerText(), /No upcoming events today/);
     assert.match(await page.locator('#priorities .message').innerText(), /Outdated/);
     assert.match(await page.locator('#priorities .source').innerText(), /1\/4\/2026/);
     assert.equal(await page.locator('.item').count(), 0);
+    assert.equal(await page.getByText('Spreadsheet reconciliation takes two hours.').count(), 0);
+    assert.equal(await page.getByRole('button', {name:'Open interview notes'}).count(), 0);
+    await page.getByRole('button', {name:'View week'}).click();
+    assert.match(await page.getByRole('dialog').innerText(), /No events this week/);
+    await page.keyboard.press('Escape');
     assert.deepEqual(await page.locator('.count').allTextContents(), ['', '']);
     for (const [id, state, text] of [
-      ['schedule', 'current', 'Buyer interview'], ['priorities', 'current', 'Interview a potential buyer'],
+      ['schedule', 'current', 'Buyer interview'], ['priorities', 'current', 'Prepare for the buyer interview'],
       ['empty-priorities', 'empty', 'No priorities'], ['empty-schedule', 'empty', 'No upcoming events'],
       ['outdated', 'outdated', 'Outdated'], ['unavailable', 'unavailable', 'Calendar unavailable'],
       ['malformed', 'unavailable', 'Calendar unavailable'],

@@ -12,13 +12,13 @@ Sign in to the local reviewer and choose **Workspace**. It opens on **Today**. S
 
 Choose **Unassigned** to find projects without visible memberships. Under **Projects and areas**, create an area, pick an existing project and choose **Link project**. Repeat for a second area to share the same project. Matching area names show their IDs. The area filter changes the work list and project list. A project's other visible memberships stay listed.
 
-**Review suggestions** shows the assistant, reason, evidence references and proposed change. Enter a review reason and choose **Approve** or **Reject**. A conflict requires **Reload** before another decision. Use **Sign out** or refresh the browser to clear the in-memory token. The offline Today page and hosted sample have no reviewer access.
+**Review suggestions** shows the assistant, reason, evidence references and proposed change. Enter a review reason and choose **Approve** or **Reject**. A conflict requires **Reload** before another decision. Use **Sign out** or refresh the browser to clear the in-memory token. The offline Home page and hosted sample have no reviewer access.
 
 With Knowledge Base enabled, an assistant can [save and recall project notes](doc/knowledge-base.md#project-notes) through the same MCP connection. Use the project ID so one note can serve work in several areas.
 
 ## Offline sample
 
-Open [Today](today.html) in your browser for the offline Daily Briefing. It shows ranked sample priorities and upcoming events for your local day. The refresh times describe the sample generated when the page opened. No accounts are connected.
+Open [Home](today.html) in your browser for the offline Daily Briefing. Start with the top priority and open its sample interview notes. Below the other priorities, Upcoming shows the rest of the local day. Choose **View week** to see the supplied events from Monday through Sunday. The refresh times describe the sample generated when the page opened. No accounts are connected.
 
 Choose **Decision review** and switch between Jan 5, 7 and 9 to follow a fictional studio from idea to outcome. Expand each option to compare risk, time and missing evidence. See the [data model walkthrough](ontology/README.md) for source references, calculations and offline checks.
 

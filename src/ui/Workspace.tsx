@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 type Page = 'today' | 'review' | 'filing-desk';
 
 const links = {
-  today: { label: 'Today', detail: '', icon: <><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 2v6m10-6v6M3 11h18"/></> },
+  today: { label: 'Home', detail: '', icon: <path strokeLinejoin="round" d="M3 10 12 3l9 7v11h-6v-7H9v7H3z"/> },
   'filing-desk': { label: 'SEC Filing Analysis', detail: 'Business · Market research',
     icon: <path d="M14 2H5v20h14V7zM14 2v6h5M8 17v-3m4 3v-6m4 6v-4"/> },
   review: { label: 'Decision review', detail: 'Goals · Forecasting studio',
@@ -14,7 +14,7 @@ function WorkspaceLink({ page, active }: { page: Page; active: Page }) {
   const { label, detail, icon } = links[page];
   const current = page === active;
   return (
-    <a aria-current={current ? 'page' : undefined} href={current ? undefined : './' + page + '.html'} aria-label={label}>
+    <a aria-current={current ? 'page' : undefined} href={current ? undefined : './' + page + '.html'} aria-label={current ? label : undefined}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={detail ? 1.7 : 1.8} aria-hidden="true">{icon}</svg>
       {detail ? <span><b>{label}</b><small>{detail}</small></span> : label}
       {detail && <svg className="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
@@ -36,7 +36,7 @@ export function Workspace({ active = 'today', navigation, children, label = 'Sam
         </div>
         <nav className="workspace-nav" aria-label="Workspaces">
           {navigation ?? <>
-          <h2>Workspace</h2>
+          <h2 className="workspace-title">Workspace</h2>
           <WorkspaceLink page="today" active={active}/>
           <h3>Tools</h3>
           <WorkspaceLink page="filing-desk" active={active}/>

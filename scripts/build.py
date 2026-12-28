@@ -53,10 +53,10 @@ def build(hosted=False, version="development"):
     standalone = insert(source("standalone.html"), "/* STORAGE */", bundles["storage"])
     standalone = insert(standalone, "<!-- APP -->", fragment)
     snapshots = subprocess.check_output(["node", ROOT / "scripts/reviews.ts"], text=True).strip()
-    today = workspace("Today", bundles["today"])
+    today = workspace("Home", bundles["today"])
     review = workspace("Decision review", bundles["review"], snapshots)
     if hosted:
-        notice = ('<body><aside style="padding:10px;font-size:14px"><a href="./today.html">Today</a>'
+        notice = ('<body><aside style="padding:10px;font-size:14px"><a href="./today.html">Home</a>'
                   ' · Sample data · Saved research stays in this browser at this address. '
                   'It does not sync with other devices or offline files.</aside>')
         standalone = insert(standalone, "<body>", notice)

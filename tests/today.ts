@@ -43,6 +43,9 @@ for (const width of [320, 1280]) {
     assert.deepEqual(issues, []);
   });
 
+}
+
+for (const width of [320, 390, 1280]) {
   test('offline briefing and review at ' + width, async t => {
     const context = await browser.newContext({viewport:{width, height:900}, offline:true, timezoneId:'Pacific/Kiritimati'});
     t.after(() => context.close());
@@ -71,22 +74,66 @@ for (const width of [320, 1280]) {
     const calendar = await page.locator('#calendar').boundingBox();
     const priorities = await page.locator('#priorities').boundingBox();
     assert.ok(calendar && priorities && links && agenda);
-    assert.ok(calendar.y + calendar.height <= priorities.y);
+    assert.ok(priorities.y + priorities.height <= calendar.y);
     assert.equal(calendar.x, priorities.x);
-    if (width === 320) assert.ok(links.y >= agenda.y + agenda.height);
+    assert.ok(priorities.width <= 780);
+    assert.deepEqual(await page.locator('main > section.group').evaluateAll(nodes => nodes.map(node => node.id)), ['priorities', 'calendar']);
+    if (width <= 390) assert.ok(links.y >= agenda.y + agenda.height);
     else assert.ok(links.x + links.width <= agenda.x);
     assert.equal(await page.locator('#date').innerText(), 'Monday, January 5, 2026');
     assert.ok(await page.getByText('Sample data').isVisible());
-    assert.equal(await page.locator('[aria-current="page"]').getAttribute('aria-label'), 'Today');
-    assert.deepEqual(await page.locator('.count').allTextContents(), ['2', '3']);
+    assert.equal(await page.locator('[aria-current="page"]').getAttribute('aria-label'), 'Home');
+    assert.ok(await page.getByRole('heading', {level:1, name:'Home', exact:true}).isVisible());
+    assert.ok(await page.getByRole('region', {name:/Needs attention/}).isVisible());
+    assert.ok(await page.getByRole('region', {name:/Upcoming/}).isVisible());
+    assert.deepEqual(await page.locator('.count').allTextContents(), ['3', '2']);
+    assert.deepEqual(await page.locator('#priorities .rank').allTextContents(), ['1', '2', '3']);
+    assert.equal(await page.locator('#priorities ol:first-of-type .item b').innerText(), 'Prepare for the buyer interview');
+    assert.equal(await page.locator('#priorities h3').innerText(), 'Other work');
+    assert.equal(await page.locator('#priorities h3 + ol').getAttribute('start'), '2');
+    assert.equal(await page.locator('#priorities h3 + ol .item').count(), 2);
+    assert.equal(await page.locator('#calendar ul .session').count(), 2);
+    assert.match(await page.locator('#priorities .source').innerText(), /Tasks · Refreshed 9:00 AM/);
+    assert.deepEqual(await page.locator('main .group .source').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-state'))), ['current', 'current']);
+    assert.ok(await page.locator('.workspace-nav a[href]').evaluateAll(nodes => nodes.every(node => node.getBoundingClientRect().height >= 44)));
     assert.deepEqual(await page.locator('.session time').allTextContents(), ['10:00 AM', '2:00 PM']);
-    assert.deepEqual(await page.locator('.item b').allTextContents(), ['Interview a potential buyer',
+    assert.deepEqual(await page.locator('.item b').allTextContents(), ['Prepare for the buyer interview',
       'Review the ownership income gap','Prepare a demand forecast']);
     assert.match(await page.locator('#calendar .source').innerText(), /Calendar · Refreshed 9:00 AM/);
+    const notes = page.getByRole('button', {name: 'Open interview notes'});
+    const week = page.getByRole('button', {name: 'View week'});
+    const dialog = page.getByRole('dialog');
+    assert.ok(await page.getByText('Spreadsheet reconciliation takes two hours.', {exact:true}).first().isVisible());
+    await notes.press('Enter');
+    assert.equal(await dialog.isVisible(), true);
+    assert.match(await dialog.innerText(), /Buyer interview notes/);
+    await layout();
+    await page.keyboard.press('Escape');
+    assert.ok(await notes.evaluate(el => el === document.activeElement));
+    await week.click();
+    assert.deepEqual(await dialog.locator('strong').allTextContents(),
+      ['Morning planning', 'Buyer interview', 'Forecasting workshop', 'Portfolio review']);
+    await layout();
+    await dialog.getByRole('button', {name:'Close'}).click();
+    assert.ok(await week.evaluate(el => el === document.activeElement));
+    assert.deepEqual(await page.locator('.session time').allTextContents(), ['10:00 AM', '2:00 PM']);
+    // Local Sunday. The Monday event belongs to next week.
+    await page.clock.setFixedTime(new Date('2026-01-03T19:00:00Z'));
+    await page.reload();
+    await week.click();
+    assert.deepEqual(await dialog.locator('strong').allTextContents(),
+      ['Morning planning', 'Buyer interview', 'Forecasting workshop']);
+    await page.keyboard.press('Escape');
     await page.clock.setFixedTime(new Date('2026-01-05T03:00:00Z'));
     await page.reload();
     assert.match(await page.locator('#calendar .message').innerText(), /No upcoming events today/);
-    assert.deepEqual(await page.locator('.count').allTextContents(), ['', '3']);
+    assert.deepEqual(await page.locator('.count').allTextContents(), ['3', '']);
+    assert.equal(await page.locator('#calendar .source').getAttribute('data-state'), 'empty');
+    assert.equal(await page.locator('#priorities .source').getAttribute('data-state'), 'current');
+    assert.equal(await page.locator('#priorities .item').count(), 3);
+    assert.equal(await page.locator('#calendar .session').count(), 0);
+    await page.locator('.item b').first().evaluate(el => el.textContent = 'LongLabel'.repeat(20));
+    await layout();
     await page.getByRole('link',{name:'Decision review'}).click();
     assert.equal(await page.locator('[aria-current="page"]').getAttribute('aria-label'), 'Decision review');
     for (const [index, expected] of [/No work sample/,/Delivered in 7 hours/,/Pause the service/].entries()) {
@@ -95,12 +142,19 @@ for (const width of [320, 1280]) {
       await page.locator('summary').nth(1).click();
       assert.match(await page.locator('#review').innerText(), /70,000/);
       await layout();
-      if (index === 0) await capture(page, 'review');
+      if (index === 0) {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await capture(page, 'review');
+      }
     }
-    await page.getByRole('link',{name:/Today/}).click();
-    await page.getByRole('heading', {name:'Today', exact:true}).waitFor();
+    assert.equal(await page.locator('#review').getAttribute('aria-live'), 'polite');
+    assert.ok(await page.locator('#day, #review summary').evaluateAll(nodes => nodes.every(node => node.getBoundingClientRect().height >= 44)));
+    await page.getByRole('link',{name:'Home', exact:true}).click();
+    await page.waitForURL(url('today'));
+    await page.getByRole('heading', {name:'Home', exact:true}).waitFor();
     await page.keyboard.press('Tab');
-    assert.equal(await page.locator(':focus').getAttribute('aria-label'), 'SEC Filing Analysis');
+    assert.ok(await page.getByRole('link', {name:/SEC Filing Analysis.*Market research/})
+      .evaluate(link => link === document.activeElement));
     await page.keyboard.press('Enter');
     await page.waitForURL(url('filing-desk'));
     assert.equal(await page.locator('#fi-count').innerText(), '1');

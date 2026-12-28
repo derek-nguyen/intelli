@@ -36,7 +36,7 @@ try {
     assert.ok(await page.getByText('Sample data').isVisible());
     await page.getByRole('link',{name:'Decision review'}).click();
     assert.match(await page.locator('#review').innerText(), /78,000/);
-    await page.getByRole('link',{name:/Today/}).click();
+    await page.getByRole('link',{name:"Home"}).click();
     await page.getByRole('link',{name:'SEC Filing Analysis'}).click();
     assert.match(await page.locator('aside').first().innerText(), /Sample data.*this browser/);
     assert.equal(await page.locator('#fi-count').innerText(),'0');

@@ -69,7 +69,7 @@ export function DecisionReview({ reviews }: { reviews: ReviewSnapshot[] }) {
           </select>
         </label>
       </header>
-      <div id="review" className="grid" aria-live="polite">
+      <div id="review" className="grid decision-panels" aria-live="polite">
         <ReviewPanels key={day} snapshot={reviews[day]}/>
       </div>
     </Workspace>

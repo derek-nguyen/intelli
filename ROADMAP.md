@@ -1,7 +1,7 @@
 ---
 title: Intelli roadmap
 description: Current work and priorities for Knowledge Base, Workspace, Goals and Opportunities.
-last_updated: "2026-12-26"
+last_updated: "2026-12-28"
 ---
 
 # Intelli roadmap
@@ -21,7 +21,7 @@ Intelli helps you decide what deserves attention, remember why you chose it and 
 | Priority | Feature | Outcome | First milestone with personal records |
 | --- | --- | --- | --- |
 | 1 | **[Knowledge Base](openspec/changes/add-knowledge-base/proposal.md)** | Ask assistants to maintain one searchable collection and illustrate notes with diagrams. Read and edit in Tiptap while retaining history and portable Markdown. | Save a note with its source through an assistant. Find and correct it in another session, inspect its history and export it as Markdown with links intact. |
-| 2 | **Workspace** | Create areas such as Business, Finance, Career and Learning. Use **Today** as the home screen and review the same commitments by week or area. | Create an area, link an existing project and see a shared task once in Today even when it serves two areas. |
+| 2 | **Workspace** | Create areas such as Business, Finance, Career and Learning. Open **Home** for the top priority, its supporting note and upcoming events. Review commitments by week or area. | Create an area, link an existing project and see a shared task once in Today even when it serves two areas. |
 | 3 | **Goals** | Track milestones across areas using dated evidence of income, skills and other progress. | Compare verified income from business ownership with a milestone, trace the gap to its sources and review an assistant’s proposed change. |
 | 4 | **Opportunities** | Discover, compare and test ideas against goals. Keep each idea, its sources and its decision history together. | Link a filing to an existing idea, choose a buyer test and revisit the result without counting research as proof of demand. |
 
@@ -38,14 +38,14 @@ Before importing personal records, define who can access them, how to revoke acc
 | Feature | Proposal | Scope under review |
 | --- | --- | --- |
 | Workspace | Monarch Money | Inspect balances and transactions in a temporary, read-only Finance session. |
-| Opportunities | [News feed](https://github.com/derek-nguyen/intelli/pull/10) | See headlines relevant to goals and watched companies in Today and Composio. |
+| Opportunities | [News feed](https://github.com/derek-nguyen/intelli/pull/10) | See headlines relevant to goals and watched companies in Home and Composio. |
 
 ## Available today
 
 The hosted studio uses synthetic records. One Composio connection supports six [assistant views](doc/ontology-api.md#assistant-walkthrough) and, with permission, progress reports and change proposals. See the [single-project deployment guide](deploy/studio.md) for the three-container setup.
 
 - **Knowledge Base** — [Capture, find, correct and export notes](doc/knowledge-base.md#search-and-inspect) with synthetic data. Verify current grants before using the time-limited Composio pilot.
-- **Workspace** — Open [Today](today.html) offline for sample priorities and events. In the [local synthetic pilot](README.md#private-workspace), group projects by area, review Today or Week and decide [assistant suggestions](doc/ontology-api.md#workspace-through-one-connection). The isolated hosted pilot uses synthetic data.
+- **Workspace** — Open [Home](today.html) offline for sample priorities and events. In the [local synthetic pilot](README.md#private-workspace), group projects by area, review Today or Week and decide [assistant suggestions](doc/ontology-api.md#workspace-through-one-connection). The isolated hosted pilot uses synthetic data.
 - **Goals** — Use [local Goals](doc/ontology-api.md#start) to track milestones, record progress and review proposed changes.
 - **Opportunities** — Compare findings in [SEC Filing Analysis](README.md#sec-filing-analysis) and revisit a sample choice in [Decision review](review.html).
 
