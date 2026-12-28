@@ -131,12 +131,19 @@ export function Diagram({ data, edit }: { data: DiagramData; edit?: (next: Diagr
             {draft.labels.map((s, i) => (
               <label key={i}>
                 {label(draft.kind, i)}
-                <input
+                <textarea
+                  aria-label={label(draft.kind, i)}
+                  rows={2}
                   required
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+                    e.preventDefault();
+                    e.currentTarget.form?.requestSubmit();
+                  }}
                   maxLength={60}
                   value={s}
                   onChange={(e) =>
-                    setDraft({ ...draft, labels: draft.labels.map((v, j) => (j === i ? e.target.value : v)) })
+                    setDraft({ ...draft, labels: draft.labels.map((v, j) => (j === i ? e.target.value.replace(/[\r\n]/g, '') : v)) })
                   }
                 />
               </label>

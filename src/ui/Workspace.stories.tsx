@@ -47,6 +47,9 @@ export const DailyBriefing: StoryObj<Controls> = {
     priorities: source(briefing.priorities, priorities),
   }}/>,
 };
+export const PrioritiesUnavailable: StoryObj<Controls> = {
+  ...DailyBriefing, args: { calendar: 'current', priorities: 'unavailable' },
+};
 export const CalendarUnavailable: StoryObj<Controls> = {
   ...DailyBriefing, args: { calendar: 'unavailable', priorities: 'current' },
 };
