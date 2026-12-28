@@ -267,12 +267,13 @@ function Submit({
           </button>
         )}
         {submission && !receipt && (
-          <button disabled={busy} onClick={() => run(() => submit(submission.save))}>
+          <button className="primary" disabled={busy} onClick={() => run(() => submit(submission.save))}>
             Retry identical request
           </button>
         )}
         {submission && receipt && !finished && (
           <button
+            className="primary"
             disabled={busy}
             onClick={() =>
               run(async () => {
