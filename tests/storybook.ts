@@ -62,6 +62,11 @@ for (const width of [320, 1280]) {
     })) {
       await story('workspaces-areas--'+state, selector);
       if (state === 'saved') { await checkGroupHeading(); await capture(page, 'areas'); }
+      if (state === 'week') {
+        const dates = page.locator('#work h2 time');
+        assert.deepEqual(await dates.allTextContents(), ['2026-01-05', '2026-01-11']);
+        assert.ok(await dates.evaluateAll(nodes => nodes.every(node => node.getClientRects().length === 1)));
+      }
     }
     await page.getByRole('button',{name:'Today',exact:true}).focus();
     await page.keyboard.press('Tab');

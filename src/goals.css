@@ -112,6 +112,10 @@
 .goals .heading h2 {
   flex: 1 1 200px;
 }
+.goals .heading time { white-space: nowrap }
+@media (max-width: 480px) {
+  .goals #work .heading h2 { flex-basis: 100%; text-wrap: balance }
+}
 .goals :is(input, button, select) {
   box-sizing: border-box;
   min-width: 0;

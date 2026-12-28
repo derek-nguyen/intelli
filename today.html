@@ -211,7 +211,14 @@ summary { cursor: pointer; overflow-wrap: anywhere }
 .decision-panels .panel, .decision-panels .panel > h2 { border-radius: 0 }
 .decision-panels .panel { background: var(--canvas) }
 .decision-panels details { border-top: 1px solid var(--line) }
-.decision-panels summary { min-height: 44px; padding-block: var(--space-3) }
+.decision-panels summary {
+  min-height: 44px;
+  padding-block: var(--space-3);
+  margin-inline-start: var(--space-4);
+  list-style-position: outside;
+}
+.decision-panels summary span { white-space: nowrap }
+.group li.message { text-wrap: balance }
 .field { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; font-size: var(--detail); max-width: 100% }
 select {
   min-width: 0;

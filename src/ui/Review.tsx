@@ -38,7 +38,7 @@ function ReviewPanels({ snapshot }: { snapshot: ReviewSnapshot }) {
     <Panel title="Compare options">
       <p>12 months · USD · One operator</p>
       {scenarios.map(option => <details key={option.id}>
-        <summary>{`${option.label} · ${money(option.capital)} at risk`}</summary>
+        <summary>{option.label} · <span>{money(option.capital)} at risk</span></summary>
         <p>{`${option.hoursPerWeek} hours per week · ${option.coverage}. Projected owner income · ${money(option.ownerIncome)}`}</p>
         {!!option.testCost && <p>{`Test with one buyer for ${money(option.testCost)}.`}</p>}
         {!!option.largestGroupLoss && <p>{`Losing the largest customer group costs ${money(option.largestGroupLoss)} in revenue, leaving ${money(option.cashAfterLoss)} after debt with costs fixed.`}</p>}

@@ -42,7 +42,7 @@ function week(day: string) {
   d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
   const monday = d.toISOString().slice(0, 10);
   d.setUTCDate(d.getUTCDate() + 6);
-  return monday + ' – ' + d.toISOString().slice(0, 10);
+  return <>{'Week of '}<time>{monday}</time> – <time>{d.toISOString().slice(0, 10)}</time></>;
 }
 const statuses = { overdue: 'Overdue', today: 'Due today', upcoming: 'Upcoming' };
 
@@ -173,7 +173,7 @@ function Contents({ data, filter, currentDay, browse, busy, save, error }: Props
       )}
       <section className="group" id="work">
         <div className="heading">
-          <h2>{period === 'today' ? 'Due through ' + day : 'Week of ' + week(day)}</h2>
+          <h2>{period === 'today' ? 'Due through ' + day : week(day)}</h2>
           <small>{data.work.length} open · UTC</small>
         </div>
         {data.work.length ? (
