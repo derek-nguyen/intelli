@@ -267,7 +267,21 @@ function openFinding(id?: string) {
   update('Selected '+f.name);
 }
 function showResults() {
-  const panel=get('results');
+  const panel=get('results'), message=get('url-error');
+  const url=get('intake').querySelector<HTMLInputElement>('[data-intake-form] input[name="url"]')!;
+  if (intakeResult?.error !== undefined && intakeResult.field==='url') {
+    panel.removeAttribute('role');
+    panel.textContent='';
+    url.setAttribute('aria-invalid','true');
+    url.setAttribute('aria-describedby',message.id);
+    message.hidden=false;
+    message.textContent='SEC filing URL error: '+intakeResult.error;
+    return;
+  }
+  url.removeAttribute('aria-invalid');
+  url.removeAttribute('aria-describedby');
+  message.hidden=true;
+  message.textContent='';
   if (intakeResult?.error) { panel.textContent=intakeResult.error;panel.setAttribute('role','alert');return; }
   panel.removeAttribute('role');
   panel.innerHTML=intakeResult?intakeResultsHTML(intakeResult,state.clips):'';
@@ -390,7 +404,16 @@ function runPastedScan(form: HTMLFormElement) {
   if(!form.reportValidity())return;
   intakeResult=intakeSubmit(form,state.clips);
   get('intake-feedback').textContent='';showResults();
-  get('status').textContent=intakeResult.error ?? (intakeResult.candidates.length+' candidate passages found.');
+  if (intakeResult.error !== undefined) {
+    get('status').textContent='';
+    if (intakeResult.field==='url') {
+      const url=form.querySelector<HTMLInputElement>('input[name="url"]')!;
+      url.focus({preventScroll:true});
+      url.scrollIntoView({block:'center',inline:'nearest'});
+    }
+    return;
+  }
+  get('status').textContent=intakeResult.candidates.length+' candidate passages found.';
 }
 root.addEventListener('submit',event=>{
   if(!(event.target instanceof HTMLFormElement) || !event.target.matches('[data-intake-form]'))return;

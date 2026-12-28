@@ -19,6 +19,7 @@
 .fd-intake blockquote{margin:8px 0;padding:1px 0 1px 9px;border-left:2px solid var(--line);white-space:pre-wrap;font-size:13px}
 .fd-intake .intake-candidate button{margin-top:4px}
 .intake-error{font-size:13px;color:light-dark(#982b24,#ffb4ab);font-weight:600}
+.fd-intake #fi-url-error{margin:-5px 0 0;padding:4px 8px;border-inline-start:3px solid currentColor;line-height:1.5;overflow-wrap:anywhere}
 .fd-intake [aria-invalid=true]{border-color:light-dark(#982b24,#ffb4ab);border-width:2px}
 @media(max-width:640px),(pointer:coarse){.fd-intake input,.fd-intake textarea{font-size:16px}.fd-intake button,.fd-intake input{min-height:44px}}
 @media(max-width:360px){.fd-intake .intake-fields{grid-template-columns:minmax(0,1fr)}.fd-intake button:not(.intake-inline){width:100%;text-align:center}}
