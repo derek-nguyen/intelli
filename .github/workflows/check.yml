@@ -22,6 +22,7 @@ jobs:
       - run: npx --no-install playwright-core install --with-deps chromium --only-shell
       - run: npx --no-install openspec validate --all --strict --no-interactive
       - run: node tests/factory-scorecard.ts
+      - run: node --test tests/factory-regression-runner.ts
       - run: npm run build
       - run: npm run test:api
       - name: Build the private app and MCP image
@@ -39,3 +40,63 @@ jobs:
           path: dist/visual/${{ github.sha }}/report/
           if-no-files-found: error
           retention-days: 7
+
+  factory-regression:
+    name: Factory regression ${{ matrix.phase }} ${{ github.event.pull_request.base.sha }}
+    if: >-
+      github.event_name == 'pull_request' && github.base_ref == 'main' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.head_ref, 'hermes/') &&
+      contains(github.event.pull_request.body, '<!-- factory-regression -->')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        phase: [red, green]
+    env:
+      BASE: ${{ github.event.pull_request.base.sha }}
+      HEAD: ${{ github.event.pull_request.head.sha }}
+      HUSKY: "0"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: fixture
+        name: Find the regression test
+        shell: bash
+        run: |
+          git merge-base --is-ancestor "$BASE" "$HEAD"
+          git diff --name-only --no-renames --diff-filter=A -z "$BASE" "$HEAD" -- ':(glob)tests/regression/*.ts' > "$RUNNER_TEMP/regression-paths"
+          mapfile -d '' -t paths < "$RUNNER_TEMP/regression-paths"
+          test "${#paths[@]}" -eq 1
+          fixture=${paths[0]}
+          [[ "$fixture" =~ ^tests/regression/[a-z0-9][a-z0-9-]{0,63}\.ts$ ]]
+          [[ "$(git ls-tree "$HEAD" -- "$fixture")" == '100644 blob '* ]]
+          printf 'path=%s\n' "$fixture" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - name: Prepare the test revision
+        env:
+          FIXTURE: ${{ steps.fixture.outputs.path }}
+          PHASE: ${{ matrix.phase }}
+        run: |
+          baseline="$RUNNER_TEMP/intelli-regression-base"
+          git worktree add --detach "$baseline" "$BASE"
+          if [ "$PHASE" = red ]; then
+            git show "$HEAD:$FIXTURE" > "$baseline/$FIXTURE"
+            cd "$baseline"
+          fi
+          npm ci --ignore-scripts
+      - name: Verify the regression test
+        env:
+          FIXTURE: ${{ steps.fixture.outputs.path }}
+          PHASE: ${{ matrix.phase }}
+        run: |
+          baseline="$RUNNER_TEMP/intelli-regression-base"
+          if [ "$PHASE" = red ]; then cd "$baseline"; fi
+          env -i PATH="$PATH" HOME="$RUNNER_TEMP" node "$baseline/scripts/factory-regression.ts" "$PHASE" "$FIXTURE"
