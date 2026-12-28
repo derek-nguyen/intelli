@@ -657,6 +657,17 @@ dialog.kb:has(.history) {
   margin: 0 0 0 auto;
   border-radius: 0;
 }
+/* The diagram dialog is nested inside the reader. Keep its title out of article typography. */
+dialog.kb[open] > header > h2 {
+  margin: 0;
+}
+dialog.kb > header > button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+}
 dialog.kb header {
   position: sticky;
   top: 0;
