@@ -8,8 +8,9 @@ RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 FROM base AS goals
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY scripts/goals.ts scripts/
-COPY src/ui/Goals.tsx src/ui/Areas.tsx src/ui/Reviewer.tsx src/ui/Workspace.tsx src/ui/goals-entry.tsx src/ui/
-COPY src/design-system.css src/goals.css src/
+COPY src/ui/Goals.tsx src/ui/Areas.tsx src/ui/Reviewer.tsx src/ui/Workspace.tsx src/ui/goals-entry.tsx src/ui/knowledge-entry.tsx src/ui/
+COPY src/notes/*.ts src/notes/*.tsx src/notes/
+COPY src/design-system.css src/goals.css src/knowledge.css src/
 RUN --network=none npm run build:goals
 
 FROM base
