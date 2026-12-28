@@ -1,14 +1,15 @@
 #filing-inbox .scan-select,#filing-inbox .review-choice label{display:grid;gap:5px;min-width:0;color:var(--muted);font-size:11px}
 #filing-inbox .scan-select{padding:0 6px}
-#filing-inbox :is(.scan-select,.review-choice) select{border:1px solid var(--line);border-radius:5px;min-width:0;width:100%;color:var(--ink);background:var(--surface);padding:5px 2px;font-size:12px}
+#filing-inbox :is(.scan-select,.review-choice) select{border:1px solid var(--control);border-radius:5px;min-width:0;width:100%;color:var(--ink);background:var(--surface);padding:6px 4px;font-size:13px}
 #filing-inbox .reader,#filing-inbox .record,#filing-inbox .body{overflow-wrap:anywhere}
-#filing-inbox .reading{margin-top:15px;padding-top:12px}
+#filing-inbox .reading{margin-top:24px;padding-top:16px}
 #filing-inbox #fi-brief,#filing-inbox #fi-compare,#filing-inbox .brief-actions button,#filing-inbox .import-action{
-  border:1px solid var(--line);border-radius:5px;padding:4px 8px;font-size:12px;color:var(--ink);background:var(--surface)
+  border:1px solid var(--control);border-radius:5px;padding:6px 10px;font-size:13px;font-weight:550;color:var(--ink);background:var(--surface)
 }
+#filing-inbox :is(#fi-brief,#fi-compare,.brief-actions button,.import-action):enabled:hover{background:var(--active)}
 #filing-inbox #fi-brief{margin-left:auto}
 #filing-inbox #fi-compare{margin:5px 10px 10px}
-#filing-inbox .comparison-page,#filing-inbox .brief-panel,#fi-intake{padding:15px;min-width:0}
+#filing-inbox .comparison-page,#filing-inbox .brief-panel,#filing-inbox #fi-intake{padding:var(--gutter,16px);min-width:0;max-width:812px}
 #filing-inbox .comparison-page>p,#filing-inbox .brief-panel>p{margin:8px 0 12px;color:var(--muted)}
 #filing-inbox .comparison{padding:12px 0;border-top:1px solid var(--line)}
 #filing-inbox .comparison button{padding:0;color:var(--link);text-decoration:underline;font-size:14px;font-weight:600}
@@ -39,11 +40,19 @@
   #filing-inbox .properties .review-choice{order:2}
 }
 @media(max-width:640px){
-  #filing-inbox .scan-select{display:flex;align-items:center;gap:5px;max-width:100%} #filing-inbox .scan-select select{width:auto;max-width:100%}
+  #filing-inbox .scan-select,#filing-inbox .mobile-picker:not([hidden]){
+    display:grid;grid-template-columns:6.5em minmax(0,1fr);align-items:center;gap:8px;width:100%;min-width:0;padding:0;color:var(--muted);font-size:12px
+  }
+  #filing-inbox #fi-brief{width:100%;text-align:center}
   #filing-inbox .comparison dl{display:block} #filing-inbox .comparison dd{margin:1px 0 8px}
   #filing-inbox .queue{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   #filing-inbox #fi-compare{margin:0}
 }
-@media(pointer:coarse){
+@media(max-width:640px),(pointer:coarse){
   #filing-inbox #fi-brief,#filing-inbox #fi-compare,#filing-inbox .brief-actions button,#filing-inbox .import-action{min-height:44px}
+  #filing-inbox :is(.scan-select,.review-choice) select,#filing-inbox .brief-panel textarea,#filing-inbox .import-box input{font-size:16px}
+  #filing-inbox .brief-actions,#filing-inbox .import-item{gap:8px;flex-wrap:wrap}
+}
+@media(max-width:360px){
+  #filing-inbox .brief-actions button,#filing-inbox #fi-compare{width:100%;text-align:center}
 }

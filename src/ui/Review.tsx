@@ -32,13 +32,16 @@ function ReviewPanels({ snapshot }: { snapshot: ReviewSnapshot }) {
       <p>{`${money(income.withoutWages)} without outside wages, including investments.`}</p>
       {income.milestones.map(m => <Fragment key={m.id}>
         <h3>{`${m.label[0].toUpperCase() + m.label.slice(1)} · ${money(m.value)}`}</h3>
-        <p>{`Ownership ${delta(m.business)} · Total ${delta(m.total)}`}</p>
+        <p className="income-gaps">
+          <span>{`Ownership ${delta(m.business)}`}</span>
+          <span>{`Total ${delta(m.total)}`}</span>
+        </p>
       </Fragment>)}
     </Panel>
     <Panel title="Compare options">
       <p>12 months · USD · One operator</p>
       {scenarios.map(option => <details key={option.id}>
-        <summary>{`${option.label} · ${money(option.capital)} at risk`}</summary>
+        <summary>{option.label} · <span>{money(option.capital)} at risk</span></summary>
         <p>{`${option.hoursPerWeek} hours per week · ${option.coverage}. Projected owner income · ${money(option.ownerIncome)}`}</p>
         {!!option.testCost && <p>{`Test with one buyer for ${money(option.testCost)}.`}</p>}
         {!!option.largestGroupLoss && <p>{`Losing the largest customer group costs ${money(option.largestGroupLoss)} in revenue, leaving ${money(option.cashAfterLoss)} after debt with costs fixed.`}</p>}
@@ -69,7 +72,7 @@ export function DecisionReview({ reviews }: { reviews: ReviewSnapshot[] }) {
           </select>
         </label>
       </header>
-      <div id="review" className="grid" aria-live="polite">
+      <div id="review" className="grid decision-panels" aria-live="polite">
         <ReviewPanels key={day} snapshot={reviews[day]}/>
       </div>
     </Workspace>

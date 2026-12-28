@@ -1,12 +1,11 @@
 const root = getComputedStyle(document.documentElement);
 const token = (name: string) => root.getPropertyValue('--' + name).trim();
 const colors = {
-  ink: 'Primary text', muted: 'Supporting text', accent: 'Links, ranks and workspace mark',
+  ink: 'Primary text', muted: 'Supporting text', accent: 'Primary enabled action',
   selected: 'Active navigation', frame: 'Workspace frame', canvas: 'Page and panel backgrounds',
   surface: 'List and panel headings',
-  line: 'Dividers', 'control-border': 'Select outline', 'rank-fill': 'Rank background',
+  line: 'Dividers', 'control-border': 'Select outline', 'rank-fill': 'Secondary emphasis',
   fresh: 'Current or empty source', warning: 'Outdated or unavailable source', sample: 'Sample data',
-  'event-a': 'First event stripe', 'event-b': 'Alternating event stripe',
   'logo-light': 'Wordmark detail', focus: 'Keyboard focus'
 };
 function add(parent: Element, tag: string, text: string, className?: string) {

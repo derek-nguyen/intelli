@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import { capture } from './visual.ts';
 import type { Browser, Page } from 'playwright-core';
 import assert from 'node:assert/strict';
@@ -28,6 +29,32 @@ async function checkLayout(page: Page, stage: string) {
     };
   });
   assert.deepEqual(clipped, {overflow: 0, elements: []}, stage);
+}
+
+for (const embedded of [false, true]) {
+  test('phone filing controls align in ' + (embedded ? 'the widget' : 'the standalone page'), async t => {
+    const page = await browser.newPage({offline:true});
+    t.after(() => page.close());
+    if (embedded) {
+      const fragment = readFileSync(new URL('../dist/filing-workbench.html', import.meta.url), 'utf8');
+      await page.setContent('<!doctype html><body>' + fragment + '</body>');
+    } else await page.goto(entry);
+    for (const width of [320, 390, 640]) {
+      await page.setViewportSize({width, height:900});
+      const edges = (selector: string) => page.locator(selector).evaluate(el => {
+        const {left, right, height} = el.getBoundingClientRect();
+        return {left, right, height};
+      });
+      const scan = await edges('#fi-scan');
+      assert.ok(scan.height >= 44);
+      assert.deepEqual(await edges('#fi-picker'), scan);
+      const brief = await edges('#fi-brief');
+      assert.equal(brief.left, (await edges('.scan-select')).left);
+      assert.equal(brief.right, scan.right);
+      assert.ok(brief.height >= 44);
+      await checkLayout(page, 'filing controls at ' + width);
+    }
+  });
 }
 
 async function selectFinding(page: Page, id: string) {
@@ -158,8 +185,48 @@ async function checkIntake(page: Page) {
   await field('url').fill('https://example.com/filing');
   await field('text').fill(quote);
   await submit.click();
-  assert.match(await page.locator('#fi-results').innerText(), /HTTPS sec.gov/);
-  await field('url').fill(annualURL);
+  const url = field('url');
+  const urlError = intake.locator('#fi-url-error');
+  const results = intake.locator('#fi-results');
+  const checkURLClear = async () => {
+    assert.equal(await url.getAttribute('aria-invalid'), null);
+    assert.equal(await url.getAttribute('aria-describedby'), null);
+    assert.equal(await urlError.isVisible(), false);
+    assert.equal(await urlError.textContent(), '');
+  };
+  assert.equal(await intake.getByRole('alert').count(), 1);
+  assert.equal(await urlError.isVisible(), true);
+  assert.match(await urlError.innerText(), /SEC filing URL error:.*HTTPS sec\.gov/);
+  assert.equal(await url.getAttribute('aria-invalid'), 'true');
+  assert.equal(await url.getAttribute('aria-describedby'), 'fi-url-error');
+  assert.ok(await url.evaluate(el => el.closest('label')?.nextElementSibling?.id === 'fi-url-error'));
+  assert.ok(await url.evaluate(el => el === document.activeElement));
+  assert.equal(await url.inputValue(), 'https://example.com/filing');
+  assert.equal(await field('text').inputValue(), quote);
+  assert.equal(await results.textContent(), '');
+  assert.equal(await results.getAttribute('role'), null);
+  assert.equal(await page.locator('#fi-status').textContent(), '');
+  await checkLayout(page, 'inline SEC filing URL error');
+  const correctedURL = 'https://www.sec.gov/Archives/edgar/data/123456/000012345625000001/fixture.htm';
+  await url.fill(correctedURL);
+  await checkURLClear();
+  await url.press('Enter');
+  assert.equal(await results.locator('.intake-candidate blockquote').innerText(), quote);
+  assert.equal(await url.inputValue(), correctedURL);
+  assert.equal(await intake.getByRole('alert').count(), 0);
+  await field('period').fill('invalid');
+  assert.equal(await results.textContent(), '');
+  await submit.click();
+  assert.equal(await results.getAttribute('role'), 'alert');
+  assert.match(await results.innerText(), /reporting period/i);
+  assert.equal(await intake.getByRole('alert').count(), 1);
+  await checkURLClear();
+  await field('period').fill('FY 2025');
+  await field('text').fill('Too short');
+  await submit.click();
+  assert.match(await results.innerText(), /characters of public filing text/);
+  await checkURLClear();
+  await url.fill(annualURL);
   await field('text').fill('The company may face higher freight costs if shipping rates rise in future periods.');
   await submit.click();
   assert.match(await page.locator('#fi-results').innerText(), /0 candidates/);

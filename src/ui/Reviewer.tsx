@@ -92,7 +92,7 @@ export function Reviewer({
         {!signedIn && !busy && (
           <Panel title="Sign in to your workspace">
             <p>Use your local reviewer token. It clears when you reload the page.</p>
-            <form onSubmit={submit((get) => login(get('token')))}>
+            <form className="sign-in" onSubmit={submit((get) => login(get('token')))}>
               <label>
                 Reviewer token
                 <input name="token" type="password" autoComplete="off" required />

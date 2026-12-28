@@ -19,7 +19,7 @@ export type ScanResult = {
   overlong: number;
   skippedBlocks: number;
   error?: never;
-} | { error: string; candidates?: never };
+} | { error: string; field?: 'url'; candidates?: never };
 
 // Local triage of user-supplied public filing text. No network calls.
 const intakeLimits = { text: 24000, documentText: 200000, passage: 650, preview: 5, documentPreview: 20, records: 6, bytes: 6500 };
@@ -213,6 +213,7 @@ export function intakeFormHTML(draft: Fields = {}) {
     field('ticker','Ticker','COCO',12,true)+field('period','Reporting period','2025-12-31 or Q4 2025',24,true)+
     field('company','Issuer name (optional)','Company name',90)+field('section','Filing section (optional)','Note 2, accrued expenses',120)+'</div>'+
     field('url','SEC filing URL','https://www.sec.gov/Archives/edgar/data/…',600,true,'url')+
+    '<p id="fi-url-error" class="intake-error" role="alert" hidden></p>'+
     '<label>Exact public filing text<textarea name="text" rows="6" maxlength="'+intakeLimits.text+'" required placeholder="Paste the paragraph containing the operating issue.">'+intakeEscape(draft.text)+'</textarea></label>'+
     '<p class="intake-note">Up to 24,000 characters per review. Keep up to six short excerpts.</p><button class="intake-primary" type="submit">Find operating passages</button></form>'+
     '<div data-intake-output></div></div>';
@@ -241,7 +242,7 @@ function intakeAnalyze(fields: Fields, maxCharacters: number, previewCount: numb
   const period = intakePeriod(value('period'));
   if (!period) return {error:'Enter a reporting period, such as 2025-12-31, FY 2025 or Q4 2025.'};
   const doc = intakeSECLink(value('url'));
-  if (!doc) return {error:'Use an HTTPS sec.gov EDGAR filing document link. An EDGAR inline viewer link also works.'};
+  if (!doc) return {error:'Use an HTTPS sec.gov EDGAR filing document link. An EDGAR inline viewer link also works.',...(bundle ? {} : {field:'url' as const})};
   const text = value('text');
   // JS strings use UTF-16 code units. Count code points only when a bound could be crossed.
   let tooLong = text.length>2*maxCharacters;
