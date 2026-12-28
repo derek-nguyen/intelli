@@ -41,7 +41,10 @@ for (const width of [320, 1280]) {
     await guide.locator('#goal-state').selectOption('pending');
     assert.ok(await guide.locator('#goal-compare').isVisible());
     await guide.getByRole('button', { name: /^Decision Edit/ }).click();
-    await guide.getByLabel('Yes', { exact: true }).fill('Review');
+    const branch = guide.getByLabel('Yes', { exact: true });
+    await branch.fill('Fix and retest including regression checks');
+    assert.ok(await branch.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1));
+    await branch.fill('Review');
     await guide.getByRole('button', { name: 'Apply to draft' }).click();
     await guide.getByRole('button', { name: 'Undo' }).click();
     for (const shape of ['flow', 'decision', 'hierarchy'])

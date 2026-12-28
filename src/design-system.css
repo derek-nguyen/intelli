@@ -6,7 +6,7 @@
   --ink: #191919;
   --muted: #595959;
   --line: #ececec;
-  --control-border: #b8b8b8;
+  --control-border: #858585;
   --accent: #01639a;
   --selected: #f1f1f1;
   --rank-fill: #f9f9f9;
@@ -255,6 +255,23 @@ select {
   .page-bar, .group .heading { align-items: flex-start; flex-direction: column }
 }
 
+/* Diagram labels stay single-line in Markdown and wrap visually while editing. */
+dialog.kb .builder textarea {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  field-sizing: content;
+  resize: vertical;
+  color: var(--ink);
+  background: var(--canvas);
+  font: 400 16px/1.4 var(--font);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  padding: 9px 10px;
+  overflow-wrap: anywhere;
+}
+
 /* Read-only supporting context on Home. */
 .priority-note { width: 100%; margin-top: var(--space-4) }
 .priority-note blockquote {
@@ -262,7 +279,7 @@ select {
   text-wrap: balance;
   padding: 14px 18px;
   border: 1px solid var(--line);
-  border-left: 3px solid var(--control-border);
+  border-left: 3px solid var(--logo-light);
   border-radius: 3px var(--radius-group) var(--radius-group) 3px;
   font-size: 17px;
   line-height: 1.4;

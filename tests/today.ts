@@ -82,7 +82,7 @@ for (const width of [320, 390, 1280]) {
     else assert.ok(links.x + links.width <= agenda.x);
     assert.equal(await page.locator('#date').innerText(), 'Monday, January 5, 2026');
     assert.ok(await page.getByText('Sample data').isVisible());
-    assert.equal(await page.locator('[aria-current="page"]').getAttribute('aria-label'), 'Home');
+    assert.equal((await page.locator('[aria-current="page"]').textContent())?.trim(), 'Home');
     assert.ok(await page.getByRole('heading', {level:1, name:'Home', exact:true}).isVisible());
     assert.ok(await page.getByRole('region', {name:/Needs attention/}).isVisible());
     assert.ok(await page.getByRole('region', {name:/Upcoming/}).isVisible());
@@ -135,7 +135,7 @@ for (const width of [320, 390, 1280]) {
     await page.locator('.item b').first().evaluate(el => el.textContent = 'LongLabel'.repeat(20));
     await layout();
     await page.getByRole('link',{name:'Decision review'}).click();
-    assert.equal(await page.locator('[aria-current="page"]').getAttribute('aria-label'), 'Decision review');
+    assert.equal(await page.locator('[aria-current="page"] b').textContent(), 'Decision review');
     for (const [index, expected] of [/No work sample/,/Delivered in 7 hours/,/Pause the service/].entries()) {
       await page.locator('select').selectOption({index});
       assert.match(await page.locator('#review').innerText(), expected);

@@ -14,7 +14,7 @@ function WorkspaceLink({ page, active }: { page: Page; active: Page }) {
   const { label, detail, icon } = links[page];
   const current = page === active;
   return (
-    <a aria-current={current ? 'page' : undefined} href={current ? undefined : './' + page + '.html'} aria-label={current ? label : undefined}>
+    <a aria-current={current ? 'page' : undefined} href={current ? undefined : './' + page + '.html'}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={detail ? 1.7 : 1.8} aria-hidden="true">{icon}</svg>
       {detail ? <span><b>{label}</b><small>{detail}</small></span> : label}
       {detail && <svg className="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
