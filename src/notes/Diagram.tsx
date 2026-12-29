@@ -1,4 +1,4 @@
-import { useId, useRef, useState, useEffect, type ReactNode } from 'react';
+import { useId, useRef, useState, useLayoutEffect, type ReactNode } from 'react';
 import { ArrowDown, ArrowRight, GitFork, Workflow, Network, Pencil, X } from 'lucide-react';
 import { type Kind, type DiagramData, valid, presets, mermaid } from './codec.ts';
 
@@ -12,9 +12,10 @@ export function Dialog({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
+    // Close while still connected so the browser restores focus to the opener.
     return () => dialog.close();
   }, []);
   return (
@@ -78,6 +79,10 @@ function Drawing({ data: { kind, labels } }: { data: DiagramData }) {
 
 export function Diagram({ data, edit }: { data: DiagramData; edit?: (next: DiagramData) => void }) {
   const [draft, setDraft] = useState<DiagramData>();
+  const canApply =
+    draft !== undefined &&
+    valid(draft) &&
+    draft.labels.some((value, i) => value !== data.labels[i]);
   const descriptionId = useId();
   const Icon = icons[data.kind];
   const description = data.labels.map((s, i) => label(data.kind, i) + ' ' + s).join(', ');
@@ -119,7 +124,7 @@ export function Diagram({ data, edit }: { data: DiagramData; edit?: (next: Diagr
             className="builder"
             onSubmit={(e) => {
               e.preventDefault();
-              if (valid(draft)) {
+              if (canApply) {
                 edit(draft);
                 setDraft(undefined);
               }
@@ -152,7 +157,7 @@ export function Diagram({ data, edit }: { data: DiagramData; edit?: (next: Diagr
               <button type="button" onClick={() => setDraft(undefined)}>
                 Cancel
               </button>
-              <button className="primary" disabled={!valid(draft)}>
+              <button className="primary" disabled={!canApply}>
                 Apply to draft
               </button>
             </footer>

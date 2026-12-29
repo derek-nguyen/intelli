@@ -196,6 +196,46 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
         );
         assert.match(description ?? '', /Question Did QA pass.*Yes Code review, No Fix and retest/);
         await capture(page, 'note');
+        const hierarchy = button(/^Hierarchy Edit Project/);
+        const dialog = page.getByRole('dialog', { name: 'Edit diagram' });
+        for (const [index, dismissal] of ['Cancel', 'Close', 'Escape'].entries()) {
+          await hierarchy.focus();
+          await page.keyboard.press('Enter');
+          await dialog.waitFor();
+          const boxes = dialog.locator('.branch .box');
+          assert.deepEqual(await boxes.allTextContents(), presets.Hierarchy.slice(1));
+          const branch = dialog.getByLabel('Branch ' + (index + 1), { exact: true });
+          if (index !== 1) {
+            await dialog.getByLabel('Branch 2', { exact: true }).fill(presets.Hierarchy[index + 1]);
+            await branch.fill('Engineering');
+          }
+          const layout = await boxes.evaluateAll(async (elements) => {
+            await document.fonts.ready;
+            return elements.map((element) => {
+              const range = document.createRange();
+              range.selectNodeContents(element);
+              const { left, right } = element.getBoundingClientRect();
+              return { lines: range.getClientRects().length, left, right, fits: element.scrollWidth <= element.clientWidth };
+            });
+          });
+          for (const [i, box] of layout.entries()) {
+            assert.equal(box.lines, 1, `Hierarchy branch ${i + 1} wraps at ${width}px`);
+            assert.ok(box.fits && box.left >= 0 && box.right <= width);
+            if (i) assert.ok(box.left > layout[i - 1].right, 'Hierarchy boxes need a gap');
+          }
+          await branch.fill('W'.repeat(60));
+          assert.ok(await boxes.nth(index).evaluate((element) => {
+            const range = document.createRange();
+            range.selectNodeContents(element);
+            return range.getClientRects().length > 1 && element.scrollWidth <= element.clientWidth;
+          }), 'Long hierarchy labels must wrap without overflow');
+          if (dismissal === 'Escape') await page.keyboard.press('Escape');
+          else await dialog.getByRole('button', { name: dismissal, exact: true }).press('Enter');
+          await dialog.waitFor({ state: 'detached' });
+          assert.ok(await hierarchy.evaluate((element) => document.activeElement === element),
+            `${dismissal} must restore keyboard focus to the diagram`);
+          assert.equal(await button('Undo').count(), 0);
+        }
         if (width === 320) await edit.tap();
         else {
           await edit.focus();
