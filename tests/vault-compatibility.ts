@@ -64,6 +64,41 @@ import { fixture } from './vault.ts';
     resolved, resolved, unresolved, unresolved, unresolved, unresolved, resolved, resolved, resolved,
   ]);
   assertSourcePreserved();
+
+  // Forward references use their original positions, not the definition positions.
+  const uses = ['[Evidence][pilot]', '![Chart][chart]', '[Missing][missing]'];
+  const referenceBody = [
+    '# Evidence 🚢', '', ...uses, '',
+    '[pilot]: Pilot.md#Schedule',
+    '[chart]: assets/chart.png',
+    '[missing]: Missing.md',
+    '[PILOT]: Wrong.md',
+    '[unused]: Unused.md',
+  ].join('\r\n');
+  const referenceRaw = '---\ntitle: Example\n---\n' + referenceBody;
+  const home = note('Home.md', referenceBody);
+  const destination = note('Pilot.md', '# Schedule');
+  destination.id = 'synthetic-reference-pilot';
+  destination.revision = 'reference-pilot-revision';
+  const referenceOffsets = uses.map((use) => referenceRaw.indexOf(use));
+  const assertReferencesPreserved = () => {
+    assert.deepEqual(Buffer.from(home.document.raw), Buffer.from(referenceRaw));
+    assert.equal(home.document.links.length, 3);
+    assert.deepEqual(home.document.links.map((link) => link.start), referenceOffsets);
+    assert.deepEqual(home.document.links.map((link) => [link.target, link.anchor, link.embed]), [
+      ['Pilot.md', 'Schedule', false],
+      ['assets/chart.png', undefined, true],
+      ['Missing.md', undefined, false],
+    ]);
+  };
+  assertReferencesPreserved();
+  resolveLinks([home, destination], new Set([home.path, destination.path, 'assets/chart.png']));
+  assert.deepEqual(home.document.links.map((link) => [link.id, link.revision, link.asset]), [
+    [destination.id, destination.revision, undefined],
+    [undefined, undefined, 'assets/chart.png'],
+    [undefined, undefined, undefined],
+  ]);
+  assertReferencesPreserved();
 }
 
 const vault = fixture();
