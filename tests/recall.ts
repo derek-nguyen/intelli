@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { markdown, type Note } from '../server/markdown.ts';
+import { markdown, resolveLinks, type Note } from '../server/markdown.ts';
 import { hybrid, searchInput } from '../server/retrieval.ts';
 import { positions } from '../scripts/recall-run.ts';
 import { compare, evaluate, grade, type Question } from '../scripts/recall-score.ts';
@@ -87,4 +87,54 @@ for (const change of [
 }
 assert.throws(() => positions(notes, { ...result, status: 'degraded' }, 'wiki'));
 assert.throws(() => positions(notes, result, 'sources'));
+
+const compiled: Note = {
+  id: 'Dispatch',
+  path: 'wiki/Dispatch.md',
+  revision: '2'.repeat(40),
+  version: 1,
+  recorded: '2026-01-01',
+  document: markdown('wiki/Dispatch.md', 'Shipment schedule: [Manifest](../sources/Manifest.md).'),
+};
+const source: Note = {
+  id: 'Manifest',
+  path: 'sources/Manifest.md',
+  revision: '3'.repeat(40),
+  version: 1,
+  recorded: '2026-01-01',
+  document: markdown('sources/Manifest.md', 'Shipment departs on Friday.'),
+};
+const linkedNotes = [compiled, source];
+const linkedVectors = new Map<string, number[]>();
+for (const n of linkedNotes) for (const p of n.document.passages) linkedVectors.set(p.fingerprint, [1]);
+const linkedQuery = searchInput.parse({ query: 'shipment', scope: 'compiled', context: 'nearby' });
+const retrieveLinked = () => hybrid(linkedNotes, linkedQuery, model, linkedVectors);
+
+resolveLinks(linkedNotes);
+const original = await retrieveLinked();
+const originalHit = original.items.find((h) => h.id === compiled.id);
+assert(originalHit);
+assert.equal(originalHit.citations.length, 1);
+assert.equal(originalHit.citations[0]!.id, source.id);
+assert.equal(originalHit.citations[0]!.revision, source.revision);
+const accepted = positions(linkedNotes, original, 'compiled');
+assert.equal(accepted.length, 1);
+
+// Keep the hit and stored link in agreement while only the target revision changes.
+const originalLinks = structuredClone(compiled.document.links);
+const originalCitations = structuredClone(originalHit.citations);
+source.revision = '4'.repeat(40);
+assert.deepEqual(compiled.document.links, originalLinks);
+assert.deepEqual(originalHit.citations, originalCitations);
+assert.notEqual(originalHit.citations[0]!.revision, source.revision);
+assert.throws(() => positions(linkedNotes, original, 'compiled'));
+
+resolveLinks(linkedNotes);
+const refreshed = await retrieveLinked();
+const refreshedHit = refreshed.items.find((h) => h.id === compiled.id);
+assert(refreshedHit);
+assert.equal(refreshedHit.citations.length, 1);
+assert.equal(refreshedHit.citations[0]!.id, source.id);
+assert.equal(refreshedHit.citations[0]!.revision, source.revision);
+assert.deepEqual(positions(linkedNotes, refreshed, 'compiled'), accepted);
 console.log('Retrieval scoring, regressions, evidence, scope and citation checks passed.');
