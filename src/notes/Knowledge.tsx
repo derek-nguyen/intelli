@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Save } from '../../server/knowledge.ts';
-import { notes, Rejected, type Client, type Note, type Version, type Receipt } from './client.ts';
+import { notes, Rejected, type Client, type Note, type Version, type Receipt, type RecentNotes } from './client.ts';
 import { Dialog } from './Diagram.tsx';
 import { NoteEditor } from './NoteEditor.tsx';
 import { replace, restoration, type Change } from './document.ts';
@@ -298,6 +298,259 @@ function Submit({
   );
 }
 
+type ReturnPoint = { query: string; id: string; top: number };
+type BrowseRow = { id: string; title: string; path: string; recorded?: string };
+
+type RecentMode = 'browse' | 'published' | 'reader' | 'locked';
+
+function useRecent(client: Client, mode: RecentMode) {
+  const enabled = mode === 'browse' || mode === 'published';
+  const [data, setData] = useState<RecentNotes>();
+  const [checkedAt, setCheckedAt] = useState<string | null>(null);
+  const [failed, fail] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  function cancel() {
+    pending.current?.abort();
+    pending.current = null;
+  }
+  function load() {
+    if (!enabled || pending.current) return;
+    const request = new AbortController();
+    pending.current = request;
+    fail(false);
+    setData(undefined);
+    void client.recent(request.signal).then(
+      (next) => {
+        if (request.signal.aborted) return;
+        pending.current = null;
+        setCheckedAt(next.checkedAt);
+        // Publication refreshes must not supply rows for a subsequent browse entry.
+        if (mode === 'browse') setData(next);
+      },
+      () => {
+        if (request.signal.aborted) return;
+        pending.current = null;
+        if (mode === 'browse') fail(true);
+      }
+    );
+  }
+  useLayoutEffect(() => {
+    // Entering browse is a new read even when publication just refreshed metadata.
+    if (enabled) load();
+    else {
+      setData(undefined);
+      fail(false);
+    }
+    if (mode === 'locked') setCheckedAt(null);
+    return cancel;
+  }, [client, mode]);
+  return { data, checkedAt, failed, load, cancel };
+}
+
+function Landing({ client, recent, back, open }: {
+  client: Client;
+  recent: ReturnType<typeof useRecent>;
+  back: ReturnPoint | undefined;
+  open: (note: Note, point: ReturnPoint) => void;
+}) {
+  const [query, setQuery] = useState(back?.query ?? '');
+  const [result, setResult] = useState<Results>();
+  const [failed, fail] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const restore = useRef(back);
+  const focused = useRef<string | undefined>(undefined);
+  const composing = useRef(false);
+  const timer = useRef<number | undefined>(undefined);
+  const pending = useRef<AbortController | null>(null);
+  const reading = useRef<AbortController | null>(null);
+  const term = query.trim();
+  const { data } = recent;
+  const fresh = data && !data.stale ? data.items.slice(0, 20) : [];
+  const needle = term.toLowerCase();
+  const rows: BrowseRow[] = !term ? fresh : result
+    ? result.stale ? [] : result.items.map(({ id, title, path }) => ({ id, title, path }))
+    : fresh.filter(({ title, path }) =>
+        title.toLowerCase().includes(needle) || path.toLowerCase().includes(needle));
+
+  function cancelSearch() {
+    window.clearTimeout(timer.current);
+    pending.current?.abort();
+    pending.current = null;
+  }
+  function search(value: string) {
+    window.clearTimeout(timer.current);
+    const q = value.trim();
+    if (!q || composing.current || pending.current || reading.current) return;
+    const request = new AbortController();
+    pending.current = request;
+    fail(false);
+    setResult(undefined);
+    void client.browse(q, request.signal).then(
+      (next) => {
+        if (request.signal.aborted) return;
+        pending.current = null;
+        const active = document.activeElement;
+        if (active instanceof HTMLElement && list.current?.contains(active))
+          focused.current = active.dataset.noteId;
+        setResult(next);
+      },
+      () => {
+        if (request.signal.aborted) return;
+        pending.current = null;
+        fail(true);
+      }
+    );
+  }
+  function change(value: string) {
+    cancelSearch();
+    restore.current = undefined;
+    focused.current = undefined;
+    setQuery(value);
+    setResult(undefined);
+    fail(false);
+    setUnavailable(false);
+    if (value.trim() && !composing.current)
+      timer.current = window.setTimeout(() => search(value), 300);
+  }
+  useLayoutEffect(() => {
+    if (back?.query.trim()) search(back.query);
+    return () => {
+      cancelSearch();
+      reading.current?.abort();
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const point = restore.current;
+    // A failed search falls back to recent matches, which may still be loading.
+    const waiting = term && !failed ? !result : !data && !recent.failed;
+    if (point && waiting) return;
+    const id = point?.id ?? focused.current;
+    if (!id) return;
+    restore.current = undefined;
+    focused.current = undefined;
+    const row = Array.from(list.current?.querySelectorAll('button') ?? [])
+      .find((button) => button.dataset.noteId === id);
+    if (!row) {
+      (point ? heading.current : input.current)?.focus();
+      return;
+    }
+    // React can retain DOM focus as higher-ranked rows move this button offscreen.
+    row.focus({ preventScroll: true });
+    if (point) window.scrollBy({ top: row.getBoundingClientRect().top - point.top, behavior: 'instant' });
+    // The saved position may be outside a shorter viewport after rotation.
+    row.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }, [data, recent.failed, result, failed, term]);
+
+  async function read(id: string, button: HTMLButtonElement) {
+    if (reading.current) return;
+    const point = { id, query, top: button.getBoundingClientRect().top };
+    cancelSearch();
+    recent.cancel();
+    const request = new AbortController();
+    reading.current = request;
+    setOpening(true);
+    setUnavailable(false);
+    try {
+      const note = await client.read(id, undefined, request.signal);
+      if (request.signal.aborted) return;
+      if (note.id !== id) throw Error('Note unavailable.');
+      open(note, point);
+    } catch {
+      if (request.signal.aborted) return;
+      reading.current = null;
+      setOpening(false);
+      setUnavailable(true);
+      if (!data && !recent.failed) recent.load();
+      if (term && !result && !failed) search(query);
+    }
+  }
+  const warning = term
+    ? failed ? 'Couldn’t search all notes.'
+      : result?.stale ? 'Search results are out of date.'
+      : result?.status === 'degraded' ? 'Search is incomplete.' : ''
+    : recent.failed ? 'Couldn’t load recent notes.'
+      : data?.stale ? 'Recent notes are out of date.' : '';
+  const status = opening ? 'Loading note…' : term
+    ? !result ? failed ? '' : 'Searching all notes…'
+      : result.stale ? '' : rows.length ? `${rows.length} ${rows.length === 1 ? 'note' : 'notes'} found.`
+      : warning || result.nextCursor ? '' : 'No notes found. Try another term or clear your search.'
+    : warning ? '' : !data ? 'Loading recent notes…' : rows.length ? ''
+      : 'No recent notes yet. Notes will appear here when they change. Search above to find other notes.';
+  return (
+    <section
+      className="landing"
+      aria-labelledby="browse-heading"
+      onFocusCapture={() => {
+        // A fresh keyboard choice takes precedence over the saved return point.
+        restore.current = undefined;
+      }}
+    >
+      <label htmlFor="note-query">Find notes</label>
+      <form className="search" onSubmit={(event) => {
+        event.preventDefault();
+        search(query);
+      }}>
+        <div className="query-field">
+          <input id="note-query" ref={input} aria-label="Search notes" name="q" maxLength={512}
+            placeholder="Find notes" autoComplete="off" value={query} disabled={opening}
+            onChange={(event) => change(event.currentTarget.value)}
+            onCompositionStart={() => {
+              composing.current = true;
+              cancelSearch();
+            }}
+            onCompositionEnd={(event) => {
+              composing.current = false;
+              change(event.currentTarget.value);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && (composing.current || event.nativeEvent.isComposing))
+                event.preventDefault();
+            }} />
+          {query && <button type="button" aria-label="Clear search" disabled={opening} onClick={() => {
+            composing.current = false;
+            change('');
+            input.current?.focus();
+          }}>×</button>}
+        </div>
+        <button className="primary" disabled={opening}>Search</button>
+      </form>
+      <h2 id="browse-heading" tabIndex={-1} ref={heading}>
+        {!term ? 'Recent notes' : result ? 'Search results' : 'Recent matches'}
+      </h2>
+      <p role="status">{status}</p>
+      {unavailable && <p role="alert">This note is unavailable. Try opening it again.</p>}
+      {warning && <div className="browse-warning">
+        <p role="alert">
+          {warning}
+          {!term && recent.checkedAt && <> Last checked <PublishedAt value={recent.checkedAt} />.</>}
+        </p>
+        <button disabled={opening} onClick={() => {
+          if (term) search(query);
+          else recent.load();
+        }}>Retry</button>
+      </div>}
+      <ul className="rows" ref={list}>
+        {rows.map(({ id, title, path, recorded }) => (
+          <li key={id}>
+            <button data-note-id={id} disabled={opening} onClick={(event) => void read(id, event.currentTarget)}>
+              <strong>{title}</strong>
+              <small>{path}</small>
+              {recorded && <time dateTime={recorded} aria-label={new Date(recorded).toLocaleString()}>
+                {new Date(recorded).toLocaleDateString()}
+              </time>}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {term && result && !result.stale && result.nextCursor && <p>More matches available. Narrow your search.</p>}
+    </section>
+  );
+}
+
 export function Knowledge({ token, logout }: { token: string; logout: () => void }) {
   const [locked, lock] = useState(false);
   const [client] = useState(() => notes(token, () => lock(true)));
@@ -309,8 +562,12 @@ export function Knowledge({ token, logout }: { token: string; logout: () => void
     setDraft(next);
   }
   const [history, show] = useState(false);
-  const [results, found] = useState<Results>();
+  const [back, setBack] = useState<ReturnPoint>();
   const [message, announce] = useState('');
+  const recent = useRecent(client, locked ? 'locked' : !note ? 'browse' : message ? 'published' : 'reader');
+  useLayoutEffect(() => {
+    if (locked) setBack(undefined);
+  }, [locked]);
   const { busy, run, notice } = useRequest();
   useEffect(() => {
     if (!draft) return;
@@ -349,7 +606,6 @@ export function Knowledge({ token, logout }: { token: string; logout: () => void
                   original.markdown !== note.markdown
                 )
                   throw Error('The original note is unavailable.');
-                found(undefined);
                 show(false);
                 lock(false);
               });
@@ -455,6 +711,7 @@ export function Knowledge({ token, logout }: { token: string; logout: () => void
               restore={
                 eligible && !draft
                   ? (d) => {
+                      announce('');
                       edit(d);
                       show(false);
                     }
@@ -464,41 +721,10 @@ export function Knowledge({ token, logout }: { token: string; logout: () => void
           )}
         </>
       ) : (
-        <>
-          <form
-            className="search"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const q = String(new FormData(e.currentTarget).get('q'));
-              found(undefined);
-              void run(async () => found(await client.search(q)));
-            }}
-          >
-            <input aria-label="Search notes" name="q" required maxLength={512} placeholder="Find notes" />
-            <button className="primary" disabled={busy}>
-              Search
-            </button>
-          </form>
-          {results && (
-            <div className="rows">
-              {(results.stale || results.status === 'degraded') && (
-                <p role="alert">Search is incomplete or out of date.</p>
-              )}
-              {!results.items.length && <p>No matching notes.</p>}
-              {results.items.map((v) => (
-                <button
-                  key={v.id}
-                  disabled={busy}
-                  onClick={() => run(async () => open(await client.read(v.id)))}
-                >
-                  <strong>{v.title}</strong>
-                  <small>{v.path}</small>
-                </button>
-              ))}
-              {results.nextCursor && <p>More matches available. Narrow your search.</p>}
-            </div>
-          )}
-        </>
+        <Landing client={client} recent={recent} back={back} open={(current, point) => {
+          setBack(point);
+          open(current);
+        }} />
       )}
     </>
   );
