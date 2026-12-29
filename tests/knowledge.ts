@@ -194,6 +194,9 @@ try {
             params: name ? { name, arguments: args } : undefined,
           }),
         });
+        if (name === 'list_recent_notes') {
+          assert.match(response.headers.get('cache-control') ?? '', /\bno-store\b/i);
+        }
         const json = await response.json();
         assert.ok(json.result, JSON.stringify(json.error));
         return json.result;
@@ -255,6 +258,12 @@ try {
         assert.equal(readTools.length, 10);
         assert.ok(readTools.includes(recentTool));
         assert.ok(!readTools.includes('save_notes'));
+        const recentDiscovery = (await request()).tools.find(
+          (tool: { name: string }) => tool.name === recentTool
+        );
+        assert.ok(recentDiscovery);
+        assert.equal(recentDiscovery.annotations?.readOnlyHint, true);
+        console.log('Recent notes: missing snapshot, denied access and read-only discovery passed');
         assert.equal((await call(undefined, undefined, hiddenToken)).length, 6);
         assert.deepEqual(await call(recentTool, {}, hiddenToken), { code: 'forbidden' });
         assert.equal((await http('recent-notes', undefined, reviewer.token)).status, 403);
@@ -280,6 +289,20 @@ try {
         assert.equal(initialRecent.stale, false);
         assert.ok(initialRecent.checkedAt);
         assert.deepEqual(initialRecent.items, expectedRecent(all));
+        const dispatch = initialRecent.items.find(
+          (item) => item.title === 'Dispatch' && item.path === 'wiki/a/Pilot.md'
+        );
+        assert.ok(dispatch);
+        assert.equal(dispatch.id, pilot.id);
+        const openedDispatch = await call('get_note', { id: dispatch.id, view: 'markdown' });
+        assert.equal(openedDispatch.id, dispatch.id);
+        assert.equal(openedDispatch.path, dispatch.path);
+        assert.equal(openedDispatch.title, dispatch.title);
+        assert.equal(openedDispatch.snapshot, initialRecent.snapshot);
+        assert.equal(openedDispatch.markdown, pilot.document.raw);
+        const dispatchResponse = await http('notes/' + dispatch.id + '?view=markdown');
+        assert.equal(dispatchResponse.status, 200);
+        assert.deepEqual(await dispatchResponse.json(), openedDispatch);
         assert.deepEqual(await recentBoth(), initialRecent);
         assert.deepEqual(await knowledge(reader, null, current, recentTool, {}, offline), initialRecent);
         const recentMessage = await request(recentTool, {});
@@ -295,6 +318,8 @@ try {
         // Capture the actual selection for a projection check, then replace the
         // still-active grant after the snapshot transaction, before delivery.
         const recentSelections: string[] = [];
+        const recentColumns: string[][] = [];
+        const recentQueries: string[] = [];
         let replacedRead = false;
         const rotatingReader = new Proxy(reader, {
           get(target, property) {
@@ -304,7 +329,11 @@ try {
                 get(db, member) {
                   if (member === 'query') return async (sql: string, values?: unknown[]) => {
                     const result = await db.query(sql, values);
-                    if (/\bkb_current\b/i.test(sql)) recentSelections.push(sql);
+                    recentQueries.push(sql);
+                    if (/\bkb_current\b/i.test(sql)) {
+                      recentSelections.push(sql);
+                      recentColumns.push(result.fields.map((field) => field.name));
+                    }
                     if (sql.trim().toUpperCase() === 'COMMIT') {
                       await pool.query("DELETE FROM kb_grants WHERE owner=$1 AND collection=$2 AND client=$3 AND capability='read'", [...scope, client.id]);
                       await pool.query(grantSQL, ['read']);
@@ -324,8 +353,10 @@ try {
         await assert.rejects(knowledge(rotatingReader, null, current, recentTool, {}), { code: 'forbidden' });
         assert.ok(replacedRead);
         assert.equal(recentSelections.length, 1);
-        // Inspect PostgreSQL's expanded expressions, not just the response keys:
-        // currentSQL would rebuild every candidate document with resolved links.
+        assert.deepEqual(recentColumns, [['id', 'title', 'path', 'recorded']]);
+        assert.doesNotMatch(recentQueries.join('\n'), /jsonb_build_object|\b(?:\w+\.)?links\b|\bkb_vectors\b/i);
+        // Inspect the executed SQL, wire columns and expanded expressions. A scan
+        // node may list physical table columns that the root never returns.
         const explained = await reader.query<{ 'QUERY PLAN': string }>(
           'EXPLAIN (VERBOSE, COSTS OFF) ' + recentSelections[0], scope
         );
@@ -335,8 +366,13 @@ try {
         for (const field of ['title', 'scope', 'noteType']) {
           assert.ok(recentPlan.includes("'" + field + "'"), field);
         }
-        assert.doesNotMatch(recentPlan, /jsonb_build_object|\bc\.links\b|\bkb_vectors\b/i);
+        assert.doesNotMatch(recentPlan, /jsonb_build_object|\bkb_vectors\b/i);
+        const rootOutput = explained.rows.find((row) => /^\s*Output:/.test(row['QUERY PLAN']));
+        assert.ok(rootOutput, 'Expected a verbose output projection for recent notes');
+        assert.match(rootOutput['QUERY PLAN'], /'title'/);
+        assert.doesNotMatch(rootOutput['QUERY PLAN'], /\b(?:\w+\.)?links\b|\braw\b|\bpassages\b/i);
         assert.deepEqual(await recentBoth(), initialRecent);
+        console.log('Recent notes: transport parity, exact read, projection and changed grant passed');
         assert.equal((await call('get_note', { id: pilot.id }, hiddenToken)).code, 'forbidden');
         const hits = await call('search_notes', query);
         assert.equal(hits.status, 'complete', JSON.stringify(hits).slice(0, 200));
@@ -562,6 +598,8 @@ try {
         const rebuiltRecent = await recentBoth();
         assert.equal(rebuiltRecent.stale, false);
         assert.deepEqual(rebuiltRecent.items, initialRecent.items);
+        assert.equal(rebuiltRecent.snapshot, initialRecent.snapshot);
+        console.log('Recent notes: stale suppression and unchanged rebuild passed');
         assert.equal(
           (await call('search_notes', { ...query, limit: 1, cursor: first.nextCursor })).code,
           'invalid_input'
@@ -1929,38 +1967,64 @@ try {
         await update();
         const recentRows = await notes(pool);
         assert.ok(recentRows.filter((n) => recentPaths.includes(n.path)).length > 20);
-        // Set explicit clocks in the disposable index, then restore the original
-        // timestamps before the existing recovery comparison.
+        const deletedResearch = find('Research');
+        assert.ok(!recentRows.some((row) => row.id === deletedResearch.id));
+        // Give deleted and superseded revisions the two newest clocks. Neither
+        // may consume a slot, even before the housekeeping exclusion and tie.
+        // Restore original timestamps before the existing recovery comparison.
         const clocks = (await pool.query<{ id: string; revision: string; recorded: string }>(
           `SELECT id, revision, recorded::text AS recorded FROM kb_revisions
            WHERE owner=$1 AND collection=$2`, scope
         )).rows;
+        assert.ok(clocks.some((row) => row.id === deletedResearch.id && row.revision === deletedResearch.revision));
+        assert.ok(clocks.some((row) => row.id === harbor.id && row.revision === harborFirst));
         try {
-          await pool.query(
+          const changedClocks = await pool.query<{ id: string; revision: string; recorded: Date }>(
             `UPDATE kb_revisions SET recorded = CASE
+               WHEN id=$8 AND revision=$9 THEN timestamptz '2100-01-05 00:00:00+00'
                WHEN id=$3 AND revision=$4 THEN timestamptz '2100-01-04 00:00:00+00'
                WHEN path=$5 THEN timestamptz '2100-01-03 00:00:00+00'
                WHEN path=$6 THEN timestamptz '2100-01-02 00:00:00+00'
                ELSE timestamptz '2100-01-01 00:00:00+00' END
              WHERE owner=$1 AND collection=$2 AND
-               ((id=$3 AND revision=$4) OR path=$5 OR path=ANY($7::text[]))`,
-            [...scope, harbor.id, harborFirst, reportPath, recentPaths[0], recentPaths]
+               ((id=$3 AND revision=$4) OR path=$5 OR path=ANY($7::text[]) OR (id=$8 AND revision=$9))
+             RETURNING id, revision, recorded`,
+            [...scope, harbor.id, harborFirst, reportPath, recentPaths[0], recentPaths,
+              deletedResearch.id, deletedResearch.revision]
           );
+          const changedClock = (id: string, revision: string) => changedClocks.rows.find(
+            (row) => row.id === id && row.revision === revision
+          )?.recorded.toISOString();
+          assert.equal(changedClock(deletedResearch.id, deletedResearch.revision), '2100-01-05T00:00:00.000Z');
+          assert.equal(changedClock(harbor.id, harborFirst), '2100-01-04T00:00:00.000Z');
           const timed = await notes(pool);
           const page = await recentBoth();
           assert.equal(page.items.length, 20);
           assert.deepEqual(page.items, expectedRecent(timed));
           assert.equal(page.items[0].path, recentPaths[0]);
+          assert.equal(page.items[0].recorded, '2100-01-02T00:00:00.000Z');
+          assert.ok(!page.items.some((item) => item.id === deletedResearch.id || item.id === harbor.id));
+          assert.ok(!page.items.some((item) => item.id === report.id));
+          const tiedIds = timed.filter((row) => recentPaths.slice(1).includes(row.path))
+            .map((row) => row.id).sort();
+          assert.equal(tiedIds.length, 22);
+          assert.deepEqual(page.items.slice(1).map((item) => item.id), tiedIds.slice(0, 19));
           assert.equal(new Set(page.items.map((item) => item.id)).size, 20);
           assert.ok(page.items.every((item) => item.title === 'Shared heading'));
           assert.ok(page.items.every((item) => recentPaths.includes(item.path)));
           assert.deepEqual(await recentBoth(), page);
-          const freshReader = connectAs('kb_read', password);
+          const freshReaders = [connectAs('kb_read', password), connectAs('kb_read', password)];
           try {
-            assert.deepEqual(await knowledge(freshReader, null, current, recentTool, {}, offline), page);
+            const [firstRead, secondRead] = await Promise.all(freshReaders.map((db) =>
+              knowledge(db, null, current, recentTool, {}, offline)
+            ));
+            assert.deepEqual(firstRead, page);
+            assert.deepEqual(secondRead, page);
+            assert.deepEqual(firstRead, secondRead);
           } finally {
-            await freshReader.end();
+            await Promise.all(freshReaders.map((db) => db.end()));
           }
+          console.log('Recent notes: deleted and superseded clocks, tied cutoff and fresh readers passed');
         } finally {
           await pool.query(
             `UPDATE kb_revisions AS r SET recorded=c.recorded::timestamptz
