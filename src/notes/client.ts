@@ -7,18 +7,26 @@ type Result = Output<'get_note'>;
 export type Note = Extract<Result, { markdown: string }>;
 export type Version = Extract<Result, { items: { version: number }[]; version: number }>['items'][number];
 export type Receipt = Output<'get_note_change'>;
+export type RecentNotes = {
+  items: { id: string; title: string; path: string; recorded: string }[];
+  snapshot: string;
+  checkedAt: string | null;
+  stale: boolean;
+};
 export type Revision = Extract<Save['edits'][number], { op: 'revise' }>;
 
 // A definitive rejection can be corrected. An interrupted write must retain its exact request ID.
 export class Rejected extends Error {}
 export function notes(token: string, lock: () => void) {
-  async function request<T>(path: string, data?: Save): Promise<T> {
+  async function request<T>(path: string, data?: Save, signal?: AbortSignal): Promise<T> {
     const response = await fetch('/api/' + path, {
+      ...(signal && { signal }),
       headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
       cache: 'no-store',
       redirect: 'error',
       ...(data && { method: 'POST', body: JSON.stringify(data) }),
     });
+    signal?.throwIfAborted();
     if (response.status === 401 || (response.status === 403 && !data)) lock();
     if (!response.ok) {
       const Failure = [400, 401, 403, 404, 409, 413].includes(response.status) ? Rejected : Error;
@@ -34,10 +42,10 @@ export function notes(token: string, lock: () => void) {
     }
     return response.json();
   }
-  async function read(id: string, revision?: string) {
+  async function read(id: string, revision?: string, signal?: AbortSignal) {
     const q = new URLSearchParams({ view: 'markdown' });
     if (revision) q.set('revision', revision);
-    const next = () => request<Note>('notes/' + id + '?' + q);
+    const next = () => request<Note>('notes/' + id + '?' + q, undefined, signal);
     const note = await next();
     while (note.nextCursor) {
       q.set('cursor', note.nextCursor);
@@ -48,12 +56,28 @@ export function notes(token: string, lock: () => void) {
     }
     return note;
   }
+  function searchAll(query: string, signal?: AbortSignal) {
+    return request<Output<'search_notes'>>(
+      'notes?' + new URLSearchParams({ query, scope: 'all', limit: '100' }),
+      undefined,
+      signal
+    );
+  }
   return {
     read,
+    recent: (signal: AbortSignal) => request<RecentNotes>('recent-notes', undefined, signal),
+    async browse(query: string, signal: AbortSignal) {
+      const result = await searchAll(query, signal);
+      const seen = new Set<string>();
+      const items = result.items.filter(({ id }) => {
+        if (seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      });
+      return { ...result, items };
+    },
     async search(query: string) {
-      const result = await request<Output<'search_notes'>>(
-        'notes?' + new URLSearchParams({ query, scope: 'all', limit: '100' })
-      );
+      const result = await searchAll(query);
       return { ...result, items: [...new Map(result.items.map((item) => [item.id, item])).values()] };
     },
     async history(id: string) {
