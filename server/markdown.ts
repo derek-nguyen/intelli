@@ -192,6 +192,17 @@ export function captureRecords<T extends Pick<Note, 'path' | 'document'>>(notes:
   return records;
 }
 
+function matchesAnchor(anchors: string[], anchor: string | undefined, wiki: boolean): boolean {
+  if (!anchor || anchors.includes(anchor)) return true;
+  if (wiki || !anchor.includes('%')) return false;
+  try {
+    return anchors.includes(decodeURIComponent(anchor));
+  } catch {
+    // Malformed fragments can only match their original literal text.
+    return false;
+  }
+}
+
 // Wikilinks prefer an exact vault path. Basename and alias fallbacks must be unique.
 export function resolveLinks(notes: Note[], files: Set<string>) {
   const paths = new Map<string, Note>();
@@ -215,9 +226,10 @@ export function resolveLinks(notes: Note[], files: Set<string>) {
       const candidates = !link.target
         ? new Set([note])
         : ((qualified ? keys.get(relative.replace(/\.md$/i, '')) : undefined) ?? keys.get(key));
-      const exact = wiki.has(link.start) && link.target ? paths.get(key) : undefined;
+      const isWiki = wiki.has(link.start);
+      const exact = isWiki && link.target ? paths.get(key) : undefined;
       const target = exact ?? (candidates?.size === 1 ? [...candidates][0] : undefined);
-      if (target && (!link.anchor || target.document.anchors.includes(link.anchor))) {
+      if (target && matchesAnchor(target.document.anchors, link.anchor, isWiki)) {
         link.id = target.id;
         link.revision = target.revision;
       } else if (!candidates) {

@@ -27,6 +27,43 @@ import { fixture } from './vault.ts';
     'Index.md', 'Index.md', undefined, 'area/Index.md', 'area/Index.md', 'area/Index.md',
     undefined, undefined,
   ]);
+
+  // Decode Markdown fragments once without rewriting the source or wikilinks.
+  const references = [
+    '[Timing](Pilot.md#Lead%20Time)',
+    '[Coffee](Pilot.md#Caf%C3%A9)',
+    '[Missing](Pilot.md#Missing%20Heading)',
+    '[Malformed](Pilot.md#Caf%C3%ZZ)',
+    '[Double](Pilot.md#Lead%2520Time)',
+    '[[Pilot#Lead%20Time]]',
+    '[[Pilot#Lead Time]]',
+    '[Literal](Pilot.md#Rate%20Limit)',
+    '[Literal malformed](Pilot.md#Rate%ZZ)',
+  ];
+  const body = ['# References 🚢', '', ...references].join('\r\n');
+  const raw = '---\ntitle: Example\n---\n' + body;
+  const linked = note('area/References.md', body);
+  const pilot = note('area/Pilot.md', '# Lead Time\n\n# Café\n\n# Rate%20Limit\n\n# Rate%ZZ');
+  pilot.id = 'synthetic-pilot';
+  pilot.revision = 'pilot-revision';
+  const offsets = references.map((reference) => raw.indexOf(reference));
+  const anchors = [
+    'Lead%20Time', 'Caf%C3%A9', 'Missing%20Heading', 'Caf%C3%ZZ', 'Lead%2520Time',
+    'Lead%20Time', 'Lead Time', 'Rate%20Limit', 'Rate%ZZ',
+  ];
+  const assertSourcePreserved = () => {
+    assert.deepEqual(Buffer.from(linked.document.raw), Buffer.from(raw));
+    assert.deepEqual(linked.document.links.map((link) => link.start), offsets);
+    assert.deepEqual(linked.document.links.map((link) => link.anchor), anchors);
+  };
+  assertSourcePreserved();
+  assert.doesNotThrow(() => resolveLinks([linked, pilot], new Set([linked.path, pilot.path])));
+  const resolved = [pilot.id, pilot.revision];
+  const unresolved = [undefined, undefined];
+  assert.deepEqual(linked.document.links.map((link) => [link.id, link.revision]), [
+    resolved, resolved, unresolved, unresolved, unresolved, unresolved, resolved, resolved, resolved,
+  ]);
+  assertSourcePreserved();
 }
 
 const vault = fixture();
