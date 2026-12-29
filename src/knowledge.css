@@ -598,9 +598,9 @@
     position: relative;
     min-width: 0;
   }
-  & .query-field input {
+  & form.search .query-field input {
     font-size: 16px;
-    padding-right: 46px;
+    padding-inline-end: 46px;
   }
   & .query-field button {
     position: absolute;

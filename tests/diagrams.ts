@@ -174,6 +174,8 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
         recorded,
       }));
       let recentReads = 0;
+      let recentItems = items;
+      let landingStep = 'entry';
       await page.route('**/api/recent-notes', (route) => {
         recentReads++;
         const landing = journey === 'landing';
@@ -181,7 +183,8 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
         if (landing && recentReads === 2)
           return route.fulfill({ status: 200, contentType: 'application/json', body: '{' });
         return route.fulfill({
-          json: { items, snapshot: 'synthetic', checkedAt: recorded, stale: landing && recentReads === 1 },
+          json: { items: recentItems, snapshot: `synthetic-${recentReads}`, checkedAt: recorded,
+            stale: landing && recentReads === 1 },
         });
       });
       async function checkLanding() {
@@ -196,6 +199,7 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
         assert.ok(lastCheck.trim().length > 0);
         assert.ok(await field.isEnabled());
         assert.ok(await field.evaluate((element) => element !== document.activeElement));
+        landingStep = 'stale metadata retry';
         await button('Retry').click();
         await page.getByText(/Couldn’t load recent notes/).waitFor();
         assert.equal(recentReads, 2);
@@ -203,6 +207,7 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
         assert.equal(await warning.locator('time').getAttribute('datetime'), recorded);
         assert.equal(await warning.locator('time').innerText(), lastCheck);
         assert.ok(await field.isEnabled());
+        landingStep = 'failed metadata retry';
         await button('Retry').click();
         await archive.waitFor();
         assert.equal(recentReads, 3);
@@ -214,6 +219,7 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
           json: { ...items[19], markdown: 'Archived plan body', version: 1, revision: 'synthetic',
             stale: false, conflicting: false, nextCursor: null },
         }), { times: 1 });
+        landingStep = 'recent note open and return';
         await archive.scrollIntoViewIfNeeded();
         const top = await archive.evaluate((element) => element.getBoundingClientRect().top);
         await archive.getByText('Archive/Plan.md').click();
@@ -250,6 +256,7 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
             if (query === 'Delayed') finished();
           }
         });
+        landingStep = 'immediate matches and debounce';
         const now = await page.evaluate(() => Date.now());
         await page.clock.pauseAt(new Date(now + 10000));
         await field.fill('Arc');
@@ -264,11 +271,13 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
         await button(/Verified plan/).waitFor();
         assert.equal(await button(/Duplicate/).count(), 0);
         assert.deepEqual(requests, ['aRchive']);
+        landingStep = 'explicit Enter submission';
         await field.fill('Enter');
         await field.press('Enter');
         await button(/Verified plan/).waitFor();
         await page.clock.runFor(350);
         assert.deepEqual(requests, ['aRchive', 'Enter']);
+        landingStep = 'explicit Search submission and delayed clear';
         await field.fill('Delayed');
         const delayedRequest = page.waitForRequest(pattern);
         await button('Search').click();
@@ -489,8 +498,12 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
           });
           await publish();
           assert.equal(await announcement.textContent(), '');
+          const readsBeforePublication = recentReads;
+          const publicationRefresh = page.waitForResponse('**/api/recent-notes');
           await button('Check publication').click();
           await page.getByText('Verified version 4').waitFor();
+          await (await publicationRefresh).finished();
+          assert.equal(recentReads, readsBeforePublication + 1, 'Verified publication refreshes recents once');
           assert.equal(await announcement.and(page.getByRole('status')).count(), 1);
           assert.equal(await announcement.textContent(), 'Verified version 4');
           assert.deepEqual(
@@ -505,6 +518,22 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
           await page.getByText('Version 4 · Current').waitFor();
           await button(/Version 3/).waitFor();
           await button('Close').click();
+
+          // A completed publication refresh cannot stand in for a new browse entry.
+          recentItems = items.map((item, index) => index === 0
+            ? { ...item, title: 'Changed after publication', path: 'Drafts/Changed.md' }
+            : item);
+          const readsBeforeReturn = recentReads;
+          await button('All notes').click();
+          await page.getByRole('heading', { name: 'Recent notes' }).waitFor();
+          await button(/Changed after publication.*Drafts\/Changed.md/).waitFor();
+          assert.equal(recentReads, readsBeforeReturn + 1, 'All notes must revalidate after publication');
+          assert.equal(await button(/Plan.*Drafts\/Plan.md/).count(), 0);
+          recentItems = items;
+          await page.getByLabel('Search notes', { exact: true }).fill('Software Factory');
+          await button('Search').click();
+          await button(/Software Factory.*Factory.md/).click();
+          await edit.waitFor();
 
           // Hold a readback across navigation. Even reopening the same note must invalidate the old callback.
           await edit.click();
@@ -556,6 +585,7 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
         assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
         assert.deepEqual(errors, []);
       } catch (e) {
+        if (journey === 'landing') console.error('Landing check:', landingStep, 'metadata reads:', recentReads);
         console.error(errors, (await page.locator('body').innerText()).slice(0, 550));
         throw e;
       } finally {

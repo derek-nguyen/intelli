@@ -301,7 +301,10 @@ function Submit({
 type ReturnPoint = { query: string; id: string; top: number };
 type BrowseRow = { id: string; title: string; path: string; recorded?: string };
 
-function useRecent(client: Client, enabled: boolean, locked: boolean) {
+type RecentMode = 'browse' | 'published' | 'reader' | 'locked';
+
+function useRecent(client: Client, mode: RecentMode) {
+  const enabled = mode === 'browse' || mode === 'published';
   const [data, setData] = useState<RecentNotes>();
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
   const [failed, fail] = useState(false);
@@ -321,27 +324,26 @@ function useRecent(client: Client, enabled: boolean, locked: boolean) {
         if (request.signal.aborted) return;
         pending.current = null;
         setCheckedAt(next.checkedAt);
-        setData(next);
+        // Publication refreshes must not supply rows for a subsequent browse entry.
+        if (mode === 'browse') setData(next);
       },
       () => {
         if (request.signal.aborted) return;
         pending.current = null;
-        fail(true);
+        if (mode === 'browse') fail(true);
       }
     );
   }
   useLayoutEffect(() => {
+    // Entering browse is a new read even when publication just refreshed metadata.
     if (enabled) load();
     else {
       setData(undefined);
       fail(false);
     }
+    if (mode === 'locked') setCheckedAt(null);
     return cancel;
-  }, [client, enabled]);
-  // A retry replaces the rows, not the last known check time for this session.
-  useLayoutEffect(() => {
-    if (locked) setCheckedAt(null);
-  }, [locked]);
+  }, [client, mode]);
   return { data, checkedAt, failed, load, cancel };
 }
 
@@ -553,7 +555,7 @@ export function Knowledge({ token, logout }: { token: string; logout: () => void
   const [history, show] = useState(false);
   const [back, setBack] = useState<ReturnPoint>();
   const [message, announce] = useState('');
-  const recent = useRecent(client, !locked && (!note || !!message), locked);
+  const recent = useRecent(client, locked ? 'locked' : !note ? 'browse' : message ? 'published' : 'reader');
   useLayoutEffect(() => {
     if (locked) setBack(undefined);
   }, [locked]);
