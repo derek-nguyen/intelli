@@ -185,6 +185,10 @@
     }
   }
   @container (max-width:345px) {
+    .branches:has(> :nth-child(3)) .branch {
+      flex: auto;
+      min-width: 26%;
+    }
     .flow {
       flex-direction: column;
     }
