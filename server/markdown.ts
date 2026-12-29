@@ -116,6 +116,8 @@ export function markdown(path: string, raw: string): Document {
     } else if (node.type === 'linkReference' || node.type === 'imageReference') {
       const url = definitions.get(node.identifier);
       if (url !== undefined) link(url, node.type === 'imageReference', start);
+      // A reference link's label can contain inline or reference-style images.
+      if (node.type === 'linkReference') node.children.forEach(visit);
     } else if (node.type === 'text') {
       const text = body.slice(start, end);
       for (const match of text.matchAll(/(!?)\[\[([^\]\n|]+)(?:\|([^\]\n]*))?\]\]/g)) {

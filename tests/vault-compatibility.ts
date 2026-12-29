@@ -99,6 +99,34 @@ import { fixture } from './vault.ts';
     [undefined, undefined, undefined],
   ]);
   assertReferencesPreserved();
+
+  // A linked image contributes both the outer citation and the nested attachment.
+  for (const image of ['![Chart](assets/chart.png)', '![Chart][chart]']) {
+    const citation = `[${image}][pilot]`;
+    const nestedBody = [
+      '# Evidence 🚢', '', citation, '',
+      '[pilot]: Pilot.md#Schedule',
+      '[chart]: assets/chart.png',
+    ].join('\r\n');
+    const nestedRaw = '---\ntitle: Example\n---\n' + nestedBody;
+    const nested = note('Home.md', nestedBody);
+    const assertNestedPreserved = () => {
+      assert.deepEqual(Buffer.from(nested.document.raw), Buffer.from(nestedRaw));
+      assert.deepEqual(nested.document.links.map((link) => [
+        link.target, link.anchor, link.embed, link.start,
+      ]), [
+        ['Pilot.md', 'Schedule', false, nestedRaw.indexOf(citation)],
+        ['assets/chart.png', undefined, true, nestedRaw.indexOf(image)],
+      ]);
+    };
+    assertNestedPreserved();
+    resolveLinks([nested, destination], new Set([nested.path, destination.path, 'assets/chart.png']));
+    assert.deepEqual(nested.document.links.map((link) => [link.id, link.revision, link.asset]), [
+      [destination.id, destination.revision, undefined],
+      [undefined, undefined, 'assets/chart.png'],
+    ]);
+    assertNestedPreserved();
+  }
 }
 
 const vault = fixture();
