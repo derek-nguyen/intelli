@@ -78,6 +78,10 @@ function Drawing({ data: { kind, labels } }: { data: DiagramData }) {
 
 export function Diagram({ data, edit }: { data: DiagramData; edit?: (next: DiagramData) => void }) {
   const [draft, setDraft] = useState<DiagramData>();
+  const canApply =
+    draft !== undefined &&
+    valid(draft) &&
+    draft.labels.some((value, i) => value !== data.labels[i]);
   const descriptionId = useId();
   const Icon = icons[data.kind];
   const description = data.labels.map((s, i) => label(data.kind, i) + ' ' + s).join(', ');
@@ -119,7 +123,7 @@ export function Diagram({ data, edit }: { data: DiagramData; edit?: (next: Diagr
             className="builder"
             onSubmit={(e) => {
               e.preventDefault();
-              if (valid(draft)) {
+              if (canApply) {
                 edit(draft);
                 setDraft(undefined);
               }
@@ -152,7 +156,7 @@ export function Diagram({ data, edit }: { data: DiagramData; edit?: (next: Diagr
               <button type="button" onClick={() => setDraft(undefined)}>
                 Cancel
               </button>
-              <button className="primary" disabled={!valid(draft)}>
+              <button className="primary" disabled={!canApply}>
                 Apply to draft
               </button>
             </footer>
