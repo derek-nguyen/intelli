@@ -44,7 +44,7 @@ export function diagramChange(before: string, data: DiagramData): Change {
   ) {
     // Keep the original fences, indentation, trailing spaces and individual line endings.
     const changed = new Map<string, string>();
-    for (const match of serialized.matchAll(/^[ \t]*N(\d+)[^"\r\n]*"([^"\r\n]*)"/gm)) {
+    for (const match of serialized.matchAll(/^[^\S\r\n]*N(\d+)[^"\r\n]*"([^"\r\n]*)"/gm)) {
       const id = match[1]!;
       const index = Number(id);
       if (original.data.labels[index] !== data.labels[index]) changed.set(id, match[2]!);
@@ -52,7 +52,7 @@ export function diagramChange(before: string, data: DiagramData): Change {
     const expected = data.labels.filter((label, index) => label !== original.data.labels[index]).length;
     if (changed.size === expected) {
       const after = before.replace(
-        /^([ \t]*N(\d+)[^"\r\n]*")([^"\r\n]*)"/gm,
+        /^([^\S\r\n]*N(\d+)[^"\r\n]*")([^"\r\n]*)"/gm,
         (declaration: string, prefix: string, id: string) => {
           const payload = changed.get(id);
           if (payload === undefined) return declaration;
@@ -60,7 +60,18 @@ export function diagramChange(before: string, data: DiagramData): Change {
           return `${prefix}${payload}"`;
         },
       );
-      if (!changed.size) return { before, after };
+      if (!changed.size) {
+        // Retained whitespace can push a longer label past the decoder's size limit.
+        const candidate = blocks(after)[0]?.attrs;
+        if (
+          candidate?.source === after &&
+          candidate.data.kind === data.kind &&
+          candidate.data.labels.length === data.labels.length &&
+          candidate.data.labels.every((label, index) => label === data.labels[index])
+        ) {
+          return { before, after };
+        }
+      }
     }
   }
   return { before, after: serialized.replaceAll('\n', before.match(/\r\n?|\n/)?.[0] ?? '\n') };
