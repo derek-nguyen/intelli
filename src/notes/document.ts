@@ -35,7 +35,35 @@ export function replace(raw: string, { before, after }: Change) {
   return raw.slice(0, raw.length - text.length) + text.replace(before, () => after);
 }
 export function diagramChange(before: string, data: DiagramData): Change {
-  return { before, after: mermaid(data).replaceAll('\n', before.match(/\r\n?|\n/)?.[0] ?? '\n') };
+  const serialized = mermaid(data);
+  const original = blocks(before)[0]?.attrs;
+  if (
+    original?.source === before &&
+    original.data.kind === data.kind &&
+    original.data.labels.length === data.labels.length
+  ) {
+    // Keep the original fences, indentation, trailing spaces and individual line endings.
+    const changed = new Map<string, string>();
+    for (const match of serialized.matchAll(/^[ \t]*N(\d+)[^"\r\n]*"([^"\r\n]*)"/gm)) {
+      const id = match[1]!;
+      const index = Number(id);
+      if (original.data.labels[index] !== data.labels[index]) changed.set(id, match[2]!);
+    }
+    const expected = data.labels.filter((label, index) => label !== original.data.labels[index]).length;
+    if (changed.size === expected) {
+      const after = before.replace(
+        /^([ \t]*N(\d+)[^"\r\n]*")([^"\r\n]*)"/gm,
+        (declaration: string, prefix: string, id: string) => {
+          const payload = changed.get(id);
+          if (payload === undefined) return declaration;
+          changed.delete(id);
+          return `${prefix}${payload}"`;
+        },
+      );
+      if (!changed.size) return { before, after };
+    }
+  }
+  return { before, after: serialized.replaceAll('\n', before.match(/\r\n?|\n/)?.[0] ?? '\n') };
 }
 
 // No HTML, link, embed or script renderer. Keep source offsets instead of reserializing the document.
