@@ -425,7 +425,9 @@ function Landing({ client, recent, back, open }: {
   }, []);
   useLayoutEffect(() => {
     const point = restore.current;
-    if (point && (term ? !result && !failed : !data && !recent.failed)) return;
+    // A failed search falls back to recent matches, which may still be loading.
+    const waiting = term && !failed ? !result : !data && !recent.failed;
+    if (point && waiting) return;
     const id = point?.id ?? focused.current;
     if (!id) return;
     restore.current = undefined;
@@ -438,8 +440,9 @@ function Landing({ client, recent, back, open }: {
     }
     // React can retain DOM focus as higher-ranked rows move this button offscreen.
     row.focus({ preventScroll: true });
-    row.scrollIntoView({ block: 'nearest', behavior: 'instant' });
     if (point) window.scrollBy({ top: row.getBoundingClientRect().top - point.top, behavior: 'instant' });
+    // The saved position may be outside a shorter viewport after rotation.
+    row.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   }, [data, recent.failed, result, failed, term]);
 
   async function read(id: string, button: HTMLButtonElement) {

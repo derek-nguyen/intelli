@@ -230,6 +230,25 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
         assert.ok(await archive.evaluate((element) => element === document.activeElement));
         assert.ok(Math.abs(await archive.evaluate((element) => element.getBoundingClientRect().top) - top) < 3);
 
+        landingStep = 'return after the viewport shrinks';
+        const middle = button(/Example 8.*Example-8.md/);
+        await page.route('**/api/notes/recent-8?view=markdown', (route) => route.fulfill({
+          json: { ...items[8], markdown: 'Middle note', version: 1, revision: 'synthetic',
+            stale: false, conflicting: false, nextCursor: null },
+        }), { times: 1 });
+        await middle.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+        assert.ok(await middle.evaluate((el) => el.getBoundingClientRect().top > 420));
+        await middle.press('Enter');
+        await button('All notes').waitFor();
+        await page.setViewportSize({ width, height: 420 });
+        await button('All notes').press('Enter');
+        await middle.waitFor();
+        assert.ok(await middle.evaluate((el) => {
+          const bounds = el.getBoundingClientRect();
+          return el === document.activeElement && bounds.top >= 0 && bounds.bottom <= innerHeight + 1;
+        }), 'The original note must be visible in the shorter viewport');
+        await page.setViewportSize({ width, height: 840 });
+
         const requests: string[] = [];
         const pattern = /\/api\/notes\?query=/;
         let release!: () => void;
@@ -365,6 +384,25 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
               return bounds.top >= 0 && bounds.bottom <= innerHeight + 1;
             }), 'A focused match must stay visible after reordering');
           }
+        }
+        landingStep = 'search fails before recent matches arrive';
+        for (const includeOrigin of [true, false]) {
+          await archive.press('Enter');
+          let releaseRecent!: () => void;
+          const waiting = new Promise<void>((resolve) => { releaseRecent = resolve; });
+          await page.route('**/api/recent-notes', async (route) => {
+            await waiting;
+            await route.fulfill({ json: { items: includeOrigin ? items : [items[0]], stale: false } });
+          }, { times: 1 });
+          await page.route(pattern, (route) => route.fulfill({
+            status: 200, contentType: 'application/json', body: '{',
+          }), { times: 1 });
+          await button('All notes').press('Enter');
+          await button('Retry').waitFor();
+          releaseRecent();
+          await drafts.waitFor();
+          const expected = includeOrigin ? archive : page.getByRole('heading', { name: 'Recent matches' });
+          assert.ok(await expected.evaluate((el) => el === document.activeElement));
         }
         await page.unroute(pattern);
       }
