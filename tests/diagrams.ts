@@ -164,11 +164,103 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
         await button('Resume draft').click();
         await page.locator('article').waitFor();
       }
+      const recorded = '2025-01-02T03:04:05Z';
+      const items = Array.from({ length: 20 }, (_, index) => ({
+        id: `recent-${index}`,
+        title: index === 0 || index === 19 ? 'Plan' : `Example ${index}`,
+        path: index === 0 ? 'Drafts/Plan.md' : index === 19 ? 'Archive/Plan.md' : `Drafts/Example-${index}.md`,
+        recorded,
+      }));
+      await page.route('**/api/recent-notes', (route) => route.fulfill({
+        json: { items, snapshot: 'synthetic', checkedAt: recorded, stale: false },
+      }));
+      async function checkLanding() {
+        const field = page.getByLabel('Search notes', { exact: true });
+        const archive = button(/Plan.*Archive\/Plan.md/);
+        await archive.waitFor();
+        assert.equal(await page.locator('.landing li').count(), 20);
+        assert.ok(await field.evaluate((element) => element !== document.activeElement));
+        assert.equal(await archive.locator('time').getAttribute('datetime'), recorded);
+        await page.route('**/api/notes/recent-19?view=markdown', (route) => route.fulfill({
+          json: { ...items[19], markdown: 'Archived plan body', version: 1, revision: 'synthetic',
+            stale: false, conflicting: false, nextCursor: null },
+        }), { times: 1 });
+        await archive.scrollIntoViewIfNeeded();
+        const top = await archive.evaluate((element) => element.getBoundingClientRect().top);
+        await archive.getByText('Archive/Plan.md').click();
+        await page.getByText('Archived plan body').waitFor();
+        await button('All notes').click();
+        await archive.waitFor();
+        assert.ok(await archive.evaluate((element) => element === document.activeElement));
+        assert.ok(Math.abs(await archive.evaluate((element) => element.getBoundingClientRect().top) - top) < 3);
+
+        const requests: string[] = [];
+        const pattern = /\/api\/notes\?query=/;
+        let release!: () => void;
+        const held = new Promise<void>((resolve) => { release = resolve; });
+        let finished!: () => void;
+        const delivered = new Promise<void>((resolve) => { finished = resolve; });
+        await page.route(pattern, async (route) => {
+          const params = new URL(route.request().url()).searchParams;
+          const query = params.get('query') ?? '';
+          requests.push(query);
+          assert.equal(params.get('scope'), 'all');
+          if (query === 'Delayed') await held;
+          try {
+            await route.fulfill({ json: {
+              items: [{ ...items[19], title: 'Verified plan' }, { ...items[19], title: 'Duplicate' }],
+              stale: false, status: 'ok', nextCursor: null,
+            } });
+          } finally {
+            if (query === 'Delayed') finished();
+          }
+        });
+        const start = new Date('2025-02-01T12:00:00Z');
+        await page.clock.install({ time: start });
+        await page.clock.pauseAt(new Date(start.getTime() + 10000));
+        await field.fill('Arc');
+        await field.fill('aRchive');
+        await page.getByRole('heading', { name: 'Recent matches' }).waitFor();
+        await page.getByText('Searching all notes…').waitFor();
+        assert.equal(await page.locator('.landing li').count(), 1);
+        assert.ok(await archive.isVisible());
+        await page.clock.runFor(299);
+        assert.deepEqual(requests, []);
+        await page.clock.runFor(1);
+        await button(/Verified plan/).waitFor();
+        assert.equal(await button(/Duplicate/).count(), 0);
+        assert.deepEqual(requests, ['aRchive']);
+        await field.fill('Enter');
+        await field.press('Enter');
+        await button(/Verified plan/).waitFor();
+        await page.clock.runFor(350);
+        assert.deepEqual(requests, ['aRchive', 'Enter']);
+        await field.fill('Delayed');
+        const started = page.waitForRequest(pattern);
+        await button('Search').click();
+        await started;
+        await field.press('Enter');
+        await page.clock.runFor(350);
+        assert.deepEqual(requests, ['aRchive', 'Enter', 'Delayed']);
+        await button('Clear search').click();
+        assert.equal(await field.inputValue(), '');
+        assert.ok(await field.evaluate((element) => element === document.activeElement));
+        release();
+        await delivered;
+        await page.clock.runFor(350);
+        await page.clock.resume();
+        await page.getByRole('heading', { name: 'Recent notes' }).waitFor();
+        assert.equal(await page.locator('.landing li').count(), 20);
+        assert.equal(await button(/Verified plan/).count(), 0);
+        assert.deepEqual(requests, ['aRchive', 'Enter', 'Delayed']);
+        await page.unroute(pattern);
+      }
       try {
         await page.goto(url + '/knowledge');
         await page.getByLabel('Knowledge Base token').fill(token);
         await button('Continue').click();
         if (width === 320) {
+          await checkLanding();
           for (const phoneWidth of [320, 390]) {
             await page.setViewportSize({ width: phoneWidth, height: 840 });
             await checkSearch('Search notes', 'Search');
