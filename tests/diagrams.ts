@@ -223,7 +223,7 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
         await archive.scrollIntoViewIfNeeded();
         const top = await archive.evaluate((element) => element.getBoundingClientRect().top);
         await archive.getByText('Archive/Plan.md').click();
-        await page.getByText('Archived plan body').waitFor();
+        await page.getByRole('group', { name: 'Note content' }).getByText('Archived plan body').waitFor();
         await button('All notes').click();
         await archive.waitFor();
         assert.equal(recentReads, 4);
@@ -256,9 +256,44 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
             if (query === 'Delayed') finished();
           }
         });
-        landingStep = 'immediate matches and debounce';
+        landingStep = 'phone search layout';
         const now = await page.evaluate(() => Date.now());
         await page.clock.pauseAt(new Date(now + 10000));
+        for (const phoneWidth of [320, 390]) {
+          await page.setViewportSize({ width: phoneWidth, height: 840 });
+          await checkSearch('Search notes', 'Search');
+          for (const value of ['', 'Archive']) {
+            await field.fill(value);
+            const [inputBox, searchBox] = await Promise.all([
+              field.boundingBox(), button('Search').boundingBox(),
+            ]);
+            assert.ok(inputBox && searchBox, `${phoneWidth}px: missing search controls`);
+            assert.ok(Math.abs(inputBox.y - searchBox.y) <= 1, `${phoneWidth}px: Search must remain inline`);
+            assert.ok(inputBox.x + inputBox.width <= searchBox.x, `${phoneWidth}px: overlapping search controls`);
+            for (const box of [inputBox, searchBox]) {
+              assert.ok(box.width >= 44 && box.height >= 44, `${phoneWidth}px: search target below 44px`);
+              assert.ok(box.x >= 0 && box.x + box.width <= phoneWidth, `${phoneWidth}px: search control overflow`);
+            }
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+            const clear = button('Clear search');
+            if (!value) {
+              assert.equal(await clear.count(), 0);
+              continue;
+            }
+            const clearBox = await clear.boundingBox();
+            assert.ok(clearBox && clearBox.width >= 44 && clearBox.height >= 44, `${phoneWidth}px: Clear target below 44px`);
+            assert.ok(clearBox.x >= inputBox.x && clearBox.x + clearBox.width <= inputBox.x + inputBox.width);
+            assert.ok(clearBox.y >= inputBox.y && clearBox.y + clearBox.height <= inputBox.y + inputBox.height + 1);
+            const reserved = await field.evaluate((element) => parseFloat(getComputedStyle(element).paddingRight));
+            assert.ok(reserved >= clearBox.width, `${phoneWidth}px: Clear overlaps the query text area`);
+            await clear.click();
+            assert.equal(await field.inputValue(), '');
+            assert.ok(await field.evaluate((element) => element === document.activeElement));
+          }
+        }
+        await page.setViewportSize({ width, height: 840 });
+        assert.deepEqual(requests, []);
+        landingStep = 'immediate matches and debounce';
         await field.fill('Arc');
         await field.fill('aRchive');
         await page.getByRole('heading', { name: 'Recent matches' }).waitFor();

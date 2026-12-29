@@ -665,11 +665,6 @@
       grid-area: auto;
     }
   }
-  @media (max-width: 350px) {
-    & form.search {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
 }
 .kb.reading > header {
   margin-block: 0 8px;
