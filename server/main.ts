@@ -84,6 +84,11 @@ export function app(pool: pg.Pool, load: () => Access = configuration) {
       }
       const [, api, resource, name, ...rest] = path.split('/');
       if (api !== 'api' || rest.length) throw new Problem('not_found');
+      if (req.method === 'GET' && path === '/api/recent-notes') {
+        if (url.searchParams.size) throw new Problem('invalid_input');
+        send(200, await knowledge(pool, null, current, 'list_recent_notes', {}));
+        return;
+      }
       const notes = resource === 'notes' || (resource === 'note-changes' && name);
       if (req.method === 'GET' && (notes || (!name && Object.hasOwn(queries, resource)))) {
         const input: Record<string, unknown> = Object.create(null);

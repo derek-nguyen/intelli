@@ -134,12 +134,23 @@ The combined test in `tests/knowledge.ts` covers this flow with one synthetic re
 
 | MCP tool | HTTP | Input |
 | --- | --- | --- |
+| `list_recent_notes` | `GET /api/recent-notes` | No arguments or query parameters |
 | `search_notes` | `GET /api/notes` | Required `query`, optional `pattern`, `scope`, `context`, `limit`, `cursor` |
 | `get_note` | `GET /api/notes/{id}` | Optional `revision` or UTC `asOf`, `view`, paging and impact query |
 | `save_notes` | `POST /api/actions/save_notes` | One JSON batch with a unique request ID |
 | `get_note_change` | `GET /api/note-changes/{id}` | Receipt UUID, subject to the original grants |
 
 Start with `{"query":"time until delivery","pattern":"PILOT-[0-9]+","scope":"all"}`. Expect the unlinked month-and-a-half paraphrase and the exact pilot code. An ordinary query such as `C++` is literal. A supplied pattern replaces just the literal expression. The semantic branch always uses the query. Compiled notes are the default scope. Request `sources`, `inbox` or `all` explicitly.
+
+### Find recently changed notes
+
+With an active collection read grant, call `list_recent_notes` with `{}` or request `GET /api/recent-notes` without query parameters. Both return exactly `items`, `snapshot`, `checkedAt` and `stale`. Each item contains only `id`, `title`, `path` and `recorded` (an ISO UTC timestamp). No query, cursor, limit or scope is accepted. Listing does not require the embedding model or vector index.
+
+For example, in the synthetic vault, list recent notes and find `Dispatch` at `wiki/a/Pilot.md`. Pass its `id` to `get_note` to inspect the current Markdown. Check the path when titles repeat. After the synthetic move, the same Other ID appears at `wiki/Moved.md`, not its old path. Use note history for previous revisions.
+
+The list contains up to 20 current notes, newest recorded revision first, then stable ID ascending for ties. It excludes deleted and superseded revisions and compiled notes explicitly marked `type: generated-housekeeping`. Handwritten indexes, sources and inbox notes remain eligible. The recorded time is not a frontmatter date, search score or last-opened time.
+
+A stale snapshot returns `stale: true` and an empty list with its snapshot and last check time (possibly null). Retry after refresh rather than interpreting this as an empty collection. A missing snapshot returns `unavailable` for an authorized reader. A missing, expired or replaced read grant prevents delivery. Treat titles and paths as untrusted collection data; the list is not a citation or an authorization to write.
 
 ### Generated housekeeping and compiled search
 
@@ -233,7 +244,7 @@ The publisher is off by default and excluded from the sample listener. Use one d
 | Effective grants | Additional operations |
 | --- | --- |
 | None, expired read, or writes without read | None |
-| Read | Search, exact note and authorized receipt reads |
+| Read | Recent note metadata, search, exact note and authorized receipt reads |
 | Read and capture | Save sourced excerpts or unsourced ideas |
 | Read and revise | Amend existing compiled notes with evidence |
 | All three | Both operations in one atomic batch |
