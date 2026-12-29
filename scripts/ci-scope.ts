@@ -24,7 +24,15 @@ export function scope(event: string, ref: string, before: string, git: (...args:
       ? git('merge-base', 'origin/main', 'HEAD').trim() : before;
     if (!/^[a-f0-9]{40}$/.test(base) || /^0+$/.test(base)) return;
     git('merge-base', '--is-ancestor', base, 'HEAD');
-    if (docsOnly(git('diff', '--no-renames', '--raw', '-z', base, 'HEAD'))) return base;
+    const qualifies = (sha: string) => docsOnly(git('diff', '--no-renames', '--raw', '-z', sha, 'HEAD'));
+    if (!qualifies(base)) return;
+    if (event === 'push' && ref !== 'refs/heads/main' && before !== base && !/^0{40}$/.test(before)) {
+      // Reverting runtime changes can leave a docs-only cumulative diff.
+      if (!/^[a-f0-9]{40}$/.test(before)) return;
+      git('merge-base', '--is-ancestor', before, 'HEAD');
+      if (!qualifies(before)) return;
+    }
+    return base;
   } catch {
     // A missing base or oversized diff must never skip verification.
   }

@@ -23,3 +23,14 @@ test('checks the whole branch and fails closed for unknown or unavailable bases'
   assert.equal(scope('merge_group','',base,()=>{throw Error('shallow')}),undefined);
   assert.equal(scope('workflow_dispatch','',base,git),undefined);
 });
+test('a runtime revert on a docs branch still gets the full pipeline', () => {
+  const previous = 'b'.repeat(40);
+  const git = (...args:string[]) => {
+    if (args[0] !== 'diff') return base;
+    return args.includes(previous) ? row('src/main.ts') : row('ROADMAP.md');
+  };
+  assert.equal(scope('push','refs/heads/topic',previous,git),undefined);
+  assert.equal(scope('push','refs/heads/topic','invalid',git),undefined);
+  assert.equal(scope('push','refs/heads/topic','0'.repeat(40),git),base);
+  assert.equal(scope('push','refs/heads/topic',previous,(...args)=>args[0]==='diff'?row('README.md'):base),base);
+});
