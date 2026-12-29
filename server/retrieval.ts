@@ -321,7 +321,7 @@ export async function hybrid(
       end: passage.end,
       text: passage.text,
       citations: note.document.links.filter((l) => l.id),
-      metadataOnly: matchedBy.length === 1 && !!field && field !== 'body',
+      metadataOnly: passage.text === '' || (matchedBy.length === 1 && !!field && field !== 'body'),
     }));
   return {
     items,
