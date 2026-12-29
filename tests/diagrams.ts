@@ -312,6 +312,34 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
         }
         await page.setViewportSize({ width, height: 840 });
         assert.deepEqual(requests, []);
+        landingStep = 'suppress search during text composition';
+        const composedQuery = '計画';
+        await field.focus();
+        await field.evaluate((element) => {
+          element.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+        });
+        await field.fill('けいかく');
+        await field.press('Enter');
+        await page.clock.runFor(500);
+        assert.deepEqual(requests, [], 'Unfinished composition must not submit a search');
+
+        landingStep = 'debounce search from composition end';
+        await field.fill(composedQuery);
+        await field.evaluate((element, data) => {
+          element.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data }));
+        }, composedQuery);
+        await page.clock.runFor(299);
+        assert.deepEqual(requests, [], 'Composition end must start a full 300 ms debounce');
+        await page.clock.runFor(1);
+        await button(/Verified plan/).waitFor();
+        assert.deepEqual(requests, [composedQuery], 'Only the committed text should be submitted');
+        await page.clock.runFor(500);
+        assert.deepEqual(requests, [composedQuery], 'Composition must not schedule a duplicate search');
+        await button('Clear search').click();
+        assert.equal(await field.inputValue(), '');
+        await page.getByRole('heading', { name: 'Recent notes' }).waitFor();
+        requests.length = 0;
+
         landingStep = 'immediate matches and debounce';
         await field.fill('Arc');
         await field.fill('aRchive');
