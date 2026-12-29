@@ -64,6 +64,78 @@ import { fixture } from './vault.ts';
     resolved, resolved, unresolved, unresolved, unresolved, unresolved, resolved, resolved, resolved,
   ]);
   assertSourcePreserved();
+
+  // Forward references use their original positions, not the definition positions.
+  const uses = ['[Evidence][pilot]', '![Chart][chart]', '[Missing][missing]'];
+  const referenceBody = [
+    '# Evidence 🚢', '', ...uses, '',
+    '[pilot]: Pilot.md#Schedule',
+    '[chart]: assets/chart.png',
+    '[missing]: Missing.md',
+    '[PILOT]: Wrong.md',
+    '[unused]: Unused.md',
+  ].join('\r\n');
+  const referenceRaw = '---\ntitle: Example\n---\n' + referenceBody;
+  const home = note('Home.md', referenceBody);
+  const destination = note('Pilot.md', '# Schedule');
+  destination.id = 'synthetic-reference-pilot';
+  destination.revision = 'reference-pilot-revision';
+  const referenceOffsets = uses.map((use) => referenceRaw.indexOf(use));
+  const assertReferencesPreserved = () => {
+    assert.deepEqual(Buffer.from(home.document.raw), Buffer.from(referenceRaw));
+    assert.equal(home.document.links.length, 3);
+    assert.deepEqual(home.document.links.map((link) => link.start), referenceOffsets);
+    assert.deepEqual(home.document.links.map((link) => [link.target, link.anchor, link.embed]), [
+      ['Pilot.md', 'Schedule', false],
+      ['assets/chart.png', undefined, true],
+      ['Missing.md', undefined, false],
+    ]);
+  };
+  assertReferencesPreserved();
+  resolveLinks([home, destination], new Set([home.path, destination.path, 'assets/chart.png']));
+  assert.deepEqual(home.document.links.map((link) => [link.id, link.revision, link.asset]), [
+    [destination.id, destination.revision, undefined],
+    [undefined, undefined, 'assets/chart.png'],
+    [undefined, undefined, undefined],
+  ]);
+  assertReferencesPreserved();
+
+  // A linked image contributes both the outer citation and the nested attachment.
+  const inlineImage = '![Chart](assets/chart.png)';
+  const referenceImage = '![Chart][chart]';
+  for (const [citation, image] of [
+    [`[${inlineImage}][pilot]`, inlineImage],
+    [`[${referenceImage}][pilot]`, referenceImage],
+    [`[${referenceImage}](Pilot.md#Schedule)`, referenceImage],
+    [`[${inlineImage}](Pilot.md#Schedule)`, inlineImage],
+    [`[See [[Label]] **${referenceImage}**](Pilot.md#Schedule)`, referenceImage],
+    [`[See [[Label]] **${referenceImage}**][pilot]`, referenceImage],
+  ] as const) {
+    const nestedBody = [
+      '# Evidence 🚢', '', citation, '',
+      '[pilot]: Pilot.md#Schedule',
+      '[chart]: assets/chart.png',
+    ].join('\r\n');
+    const nestedRaw = '---\ntitle: Example\n---\n' + nestedBody;
+    const nested = note('Home.md', nestedBody);
+    const assertNestedPreserved = () => {
+      assert.deepEqual(Buffer.from(nested.document.raw), Buffer.from(nestedRaw));
+      assert.deepEqual(nested.document.wikiStarts, []);
+      assert.deepEqual(nested.document.links.map((link) => [
+        link.target, link.anchor, link.embed, link.start,
+      ]), [
+        ['Pilot.md', 'Schedule', false, nestedRaw.indexOf(citation)],
+        ['assets/chart.png', undefined, true, nestedRaw.indexOf(image)],
+      ]);
+    };
+    assertNestedPreserved();
+    resolveLinks([nested, destination], new Set([nested.path, destination.path, 'assets/chart.png']));
+    assert.deepEqual(nested.document.links.map((link) => [link.id, link.revision, link.asset]), [
+      [destination.id, destination.revision, undefined],
+      [undefined, undefined, 'assets/chart.png'],
+    ]);
+    assertNestedPreserved();
+  }
 }
 
 const vault = fixture();
