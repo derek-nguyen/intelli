@@ -432,15 +432,14 @@ function Landing({ client, recent, back, open }: {
     focused.current = undefined;
     const row = Array.from(list.current?.querySelectorAll('button') ?? [])
       .find((button) => button.dataset.noteId === id);
-    if (point) {
-      if (!row) {
-        heading.current?.focus();
-        return;
-      }
-      row.focus({ preventScroll: true });
-      row.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-      window.scrollBy({ top: row.getBoundingClientRect().top - point.top, behavior: 'instant' });
-    } else (row ?? input.current)?.focus();
+    if (!row) {
+      (point ? heading.current : input.current)?.focus();
+      return;
+    }
+    // React can retain DOM focus as higher-ranked rows move this button offscreen.
+    row.focus({ preventScroll: true });
+    row.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    if (point) window.scrollBy({ top: row.getBoundingClientRect().top - point.top, behavior: 'instant' });
   }, [data, recent.failed, result, failed, term]);
 
   async function read(id: string, button: HTMLButtonElement) {

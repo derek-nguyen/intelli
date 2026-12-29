@@ -348,7 +348,7 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
           const paused = new Promise<void>((resolve) => { resume = resolve; });
           await page.route(pattern, async (route) => {
             await paused;
-            const matches = focus === 'removed' ? [items[19]] : [items[19], items[0]];
+            const matches = focus === 'removed' ? [items[19]] : [...items.slice(1, 19), items[19], items[0]];
             await route.fulfill({ json: { items: matches } });
           }, { times: 1 });
           await button('All notes').click();
@@ -359,6 +359,12 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
           await results.waitFor();
           const expected = focus === 'row' ? drafts : focus === 'untouched' ? archive : field;
           assert.ok(await expected.evaluate((el) => el === document.activeElement), focus);
+          if (focus === 'row') {
+            assert.ok(await expected.evaluate((el) => {
+              const bounds = el.getBoundingClientRect();
+              return bounds.top >= 0 && bounds.bottom <= innerHeight + 1;
+            }), 'A focused match must stay visible after reordering');
+          }
         }
         await page.unroute(pattern);
       }
