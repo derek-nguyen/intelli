@@ -69,6 +69,22 @@ assert.throws(() => evaluate(notes, suite, base, { nearby: [hit] }));
 const model = { dimensions: 1, version: 'fixture', encode: async () => [1] };
 const vectors = new Map<string, number[]>();
 for (const n of notes) for (const p of n.document.passages) vectors.set(p.fingerprint, [1]);
+// An empty note can match by title, even when the query only matches semantically.
+const titleOnly = { ...notes[0], document: markdown(notes[0].path, '') };
+const body = { ...notes[1], document: markdown(notes[1].path, 'Harbor inspections open on Monday.') };
+const pair = [titleOnly, body];
+const pairVectors = new Map<string, number[]>();
+for (const n of pair) for (const p of n.document.passages) pairVectors.set(p.fingerprint, [1]);
+for (const query of ['Harbor', 'sheltered port']) {
+  const matches = await hybrid(pair, searchInput.parse({ query, context: 'nearby' }), model, pairVectors);
+  assert.equal(matches.status, 'complete');
+  assert.equal(matches.items.length, 2);
+  assert.equal(matches.items.find(h => h.id === titleOnly.id)?.metadataOnly, true);
+  assert.equal(matches.items.find(h => h.id === body.id)?.metadataOnly, false);
+  for (const item of matches.items)
+    assert.deepEqual(item.matchedBy, query === 'Harbor' ? ['semantic', 'regex'] : ['semantic']);
+}
+
 const result = await hybrid(notes, searchInput.parse({ query: 'shipment', context: 'nearby' }), model, vectors);
 assert.equal(positions(notes, result, 'wiki').length, 4);
 for (const change of [

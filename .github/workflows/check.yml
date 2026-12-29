@@ -60,8 +60,12 @@ jobs:
         run: docker build -f deploy/api.Dockerfile .
       - if: steps.scope.outputs.lane != 'docs'
         run: npm run knowledge:model
-      - if: steps.scope.outputs.lane != 'docs'
+      - name: Verify retrieval and Knowledge Base browser journeys
+        if: steps.scope.outputs.lane != 'docs'
         run: npm run test:knowledge
+      - name: Verify Markdown vault compatibility
+        if: steps.scope.outputs.lane != 'docs'
+        run: node tests/vault-compatibility.ts
       - if: steps.scope.outputs.lane != 'docs'
         run: git diff --exit-code -- filing-desk.html today.html review.html doc/design/system.html
       - if: steps.scope.outputs.lane != 'docs'
