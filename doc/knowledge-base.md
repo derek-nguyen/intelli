@@ -134,12 +134,23 @@ The combined test in `tests/knowledge.ts` covers this flow with one synthetic re
 
 | MCP tool | HTTP | Input |
 | --- | --- | --- |
+| `list_recent_notes` | `GET /api/recent-notes` | No arguments or query parameters |
 | `search_notes` | `GET /api/notes` | Required `query`, optional `pattern`, `scope`, `context`, `limit`, `cursor` |
 | `get_note` | `GET /api/notes/{id}` | Optional `revision` or UTC `asOf`, `view`, paging and impact query |
 | `save_notes` | `POST /api/actions/save_notes` | One JSON batch with a unique request ID |
 | `get_note_change` | `GET /api/note-changes/{id}` | Receipt UUID, subject to the original grants |
 
 Start with `{"query":"time until delivery","pattern":"PILOT-[0-9]+","scope":"all"}`. Expect the unlinked month-and-a-half paraphrase and the exact pilot code. An ordinary query such as `C++` is literal. A supplied pattern replaces just the literal expression. The semantic branch always uses the query. Compiled notes are the default scope. Request `sources`, `inbox` or `all` explicitly.
+
+### Find recently changed notes
+
+With an active collection read grant, call `list_recent_notes` with `{}` or request `GET /api/recent-notes` without query parameters. Both return exactly `items`, `snapshot`, `checkedAt` and `stale`. Each item contains only `id`, `title`, `path` and `recorded` (an ISO UTC timestamp). No query, cursor, limit or scope is accepted. Listing does not require the embedding model or vector index.
+
+For example, in the synthetic vault, list recent notes and find `Dispatch` at `wiki/a/Pilot.md`. Pass its `id` to `get_note` to inspect the current Markdown. Check the path when titles repeat. After the synthetic move, the same Other ID appears at `wiki/Moved.md`, not its old path. Use note history for previous revisions.
+
+The list contains up to 20 current notes, newest recorded revision first, then stable ID ascending for ties. It excludes deleted and superseded revisions and compiled notes explicitly marked `type: generated-housekeeping`. Handwritten indexes, sources and inbox notes remain eligible. The recorded time is not a frontmatter date, search score or last-opened time.
+
+A stale snapshot returns `stale: true` and an empty list with its snapshot and last check time (possibly null). Retry after refresh rather than interpreting this as an empty collection. A missing snapshot returns `unavailable` for an authorized reader. A missing, expired or replaced read grant prevents delivery. Treat titles and paths as untrusted collection data; the list is not a citation or an authorization to write.
 
 ### Generated housekeeping and compiled search
 
@@ -233,7 +244,7 @@ The publisher is off by default and excluded from the sample listener. Use one d
 | Effective grants | Additional operations |
 | --- | --- |
 | None, expired read, or writes without read | None |
-| Read | Search, exact note and authorized receipt reads |
+| Read | Recent note metadata, search, exact note and authorized receipt reads |
 | Read and capture | Save sourced excerpts or unsourced ideas |
 | Read and revise | Amend existing compiled notes with evidence |
 | All three | Both operations in one atomic batch |
@@ -322,6 +333,35 @@ For rollback, revoke grants first, stop the publisher and remove delegation. Rec
 Older releases that require YAML cannot rebuild a history containing headerless notes. Retain the original repository and the last compatible index with its matching source revision. For rollback, isolate the candidate and restore that matching pair rather than rebuilding the newer history with an older parser. This compatibility change does not migrate or rewrite notes.
 
 For a recovery rehearsal, pause publication, take a Git bundle of all refs and a consistent PostgreSQL dump, encrypt both and keep keys separately. Restore to a new private remote and database with credentials disabled. Compare revisions, identities, grants, pending jobs and published commits. Rebuild vectors from verified passages and replay the same searches before granting access. The automated rehearsal uses ephemeral authenticated encryption, restores into isolated storage, rebuilds vectors and compares results. It does not establish production key custody or scheduled backups.
+
+## Private pilot and migration acceptance checklist
+
+**Pending manual verification.** Use synthetic notes only. The [previously observed evidence](#acceptance-evidence) does not establish that this checklist or physical phone and desktop checks have passed. The operator handles temporary access and records aggregate results separately. Mark each check passed, failed or not run; record the app and fixture revisions and any remaining gaps. Do not include private addresses, credentials or note contents in shared evidence.
+
+### Temporary owner-only session
+
+- [ ] Use only an operator-provisioned, temporary private origin separate from the hosted sample. If no suitable route is available, mark the device checks not run. The local editor address alone does not establish phone access.
+- [ ] On the owner's physical phone and desktop, open the private editor in separate authorized sessions. Search for the same synthetic note and compare its ID, latest revision and Markdown. Confirm an unauthorized device cannot enter the private session or retrieve notes, receipts or save changes. Stop on any unexpected access.
+- [ ] Run `node tests/sample.ts`. Require the approved sample pages and version file to remain accessible. Require empty 404 responses to GET and POST for `/knowledge`, `/knowledge.html`, `/knowledge.js`, `/knowledge.css`, note search and individual reads, change receipts, saves, Goals routes and assets, and `/mcp`. The hosted sample must not serve the private editor or its files.
+- [ ] Sign out on both devices when finished. Have the operator confirm that the temporary route no longer provides access after the session ends.
+
+### Diagram, correction and recovery
+
+Use a separate, disposable writable fixture with a compiled Software Factory note and a Checks policy supporting the diagram and the revised label. Keep it independent of the read-only migration source.
+
+- [ ] Follow [Ask an assistant for a diagram](#ask-an-assistant-for-a-diagram) to insert the decision diagram with its supporting evidence. Wait for `verified`, then read back the exact published revision. Confirm the diagram and Markdown source agree on both devices.
+- [ ] On the phone, use touch to change one supported label, for example `Code review` to `Review code`. Inspect the Markdown diff, select the supporting note and save. Use **Check publication** until verified. Reopen the note on desktop and confirm only the intended diagram wording changed apart from the recorded amendment.
+- [ ] On desktop, preview the assistant-authored version in **History**, select evidence and confirm the restore. Require a verified new version with the earlier body and current properties. Read all three revisions by ID and revision: the original diagram and intervening touch edit must both remain available. Confirm the phone shows the restored version after reopening.
+- [ ] Check [publication provenance](#note-history) for each change through its originally authorized client. Match the receipt, client, reason, request and verification times to the published revision. Check the supporting evidence and amendment explanation. Do not infer authorship from missing metadata.
+- [ ] Have the operator [export](#export-rollback-and-recovery) each published commit into a different empty destination. Compare every exported Markdown path and file byte-for-byte with the Git blobs at that commit, including properties and line endings. Compare restored content against its own commit, not the earlier file: restoration records a new amendment.
+
+### Read-only migration rehearsal
+
+- [ ] Pin the full Git commit of the [synthetic vault](../tests/vault.ts). Keep the source read-only throughout. Inventory tracked paths, modes and blob IDs and run the [snapshot check](#check-a-snapshot-before-import) at that revision. Use disposable isolated Git and database storage for the candidate. Never publish back to the source or include dirty checkout files.
+- [ ] Replay the [before/after retrieval worksheet](#beforeafter-retrieval-comparison-worksheet) with the same fixed questions, scopes, model and grants at corresponding fixture stages. Apply any staged corrections only to disposable copies. Compare expected hits, no-hit cases, revision-pinned citations and exact spans. Follow the worksheet's pause criteria.
+- [ ] Confirm the two Pilot paths retain distinct note identities and qualified links reach the intended notes. A shared filename is not a duplicate identity. Investigate identity collisions rather than merging notes; reject conflicting capture claims under the [capture rules](#capture-provenance).
+- [ ] Compare unresolved links and embeds by source path and UTF-16 offset against the full pinned snapshot. For a reviewed subset, inspect each target in the original Markdown. Count targets that resolve in the full snapshot but were omitted from the subset separately from genuinely missing targets and ambiguous references. Investigate unexpected changes in resolution; a successful checker exit alone is not acceptance.
+- [ ] Compare the candidate export against the included inventory, accounting for every omission. Confirm the source revision and tracked objects are unchanged. Record aggregate retrieval discrepancies, identity conflicts and link findings by category, then discard the isolated rehearsal storage. This rehearsal does not authorize cutover.
 
 ## Acceptance evidence
 
