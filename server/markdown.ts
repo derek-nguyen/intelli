@@ -108,16 +108,21 @@ export function markdown(path: string, raw: string): Document {
     } else if ('children' in node) node.children.forEach(indexDefinitions);
   }
   tree.children.forEach(indexDefinitions);
+  // Link labels may contain formatted images, but their text is not a separate backlink.
+  function visitLabelImages(node: RootContent) {
+    if (node.type === 'image' || node.type === 'imageReference') visit(node);
+    else if ('children' in node) node.children.forEach(visitLabelImages);
+  }
   function visit(node: RootContent) {
     const start = bom + node.position!.start.offset!,
       end = bom + node.position!.end.offset!;
     if (node.type === 'link' || node.type === 'image') {
       link(node.url, node.type === 'image', start);
+      if (node.type === 'link') node.children.forEach(visitLabelImages);
     } else if (node.type === 'linkReference' || node.type === 'imageReference') {
       const url = definitions.get(node.identifier);
       if (url !== undefined) link(url, node.type === 'imageReference', start);
-      // A reference link's label can contain inline or reference-style images.
-      if (node.type === 'linkReference') node.children.forEach(visit);
+      if (node.type === 'linkReference') node.children.forEach(visitLabelImages);
     } else if (node.type === 'text') {
       const text = body.slice(start, end);
       for (const match of text.matchAll(/(!?)\[\[([^\]\n|]+)(?:\|([^\]\n]*))?\]\]/g)) {

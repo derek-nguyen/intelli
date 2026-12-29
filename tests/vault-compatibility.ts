@@ -101,8 +101,16 @@ import { fixture } from './vault.ts';
   assertReferencesPreserved();
 
   // A linked image contributes both the outer citation and the nested attachment.
-  for (const image of ['![Chart](assets/chart.png)', '![Chart][chart]']) {
-    const citation = `[${image}][pilot]`;
+  const inlineImage = '![Chart](assets/chart.png)';
+  const referenceImage = '![Chart][chart]';
+  for (const [citation, image] of [
+    [`[${inlineImage}][pilot]`, inlineImage],
+    [`[${referenceImage}][pilot]`, referenceImage],
+    [`[${referenceImage}](Pilot.md#Schedule)`, referenceImage],
+    [`[${inlineImage}](Pilot.md#Schedule)`, inlineImage],
+    [`[See [[Label]] **${referenceImage}**](Pilot.md#Schedule)`, referenceImage],
+    [`[See [[Label]] **${referenceImage}**][pilot]`, referenceImage],
+  ] as const) {
     const nestedBody = [
       '# Evidence 🚢', '', citation, '',
       '[pilot]: Pilot.md#Schedule',
@@ -112,6 +120,7 @@ import { fixture } from './vault.ts';
     const nested = note('Home.md', nestedBody);
     const assertNestedPreserved = () => {
       assert.deepEqual(Buffer.from(nested.document.raw), Buffer.from(nestedRaw));
+      assert.deepEqual(nested.document.wikiStarts, []);
       assert.deepEqual(nested.document.links.map((link) => [
         link.target, link.anchor, link.embed, link.start,
       ]), [
