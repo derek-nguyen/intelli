@@ -218,7 +218,7 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
         await page.route('**/api/notes/recent-19?view=markdown', (route) => route.fulfill({
           json: { ...items[19], markdown: 'Archived plan body', version: 1, revision: 'synthetic',
             stale: false, conflicting: false, nextCursor: null },
-        }), { times: 1 });
+        }));
         landingStep = 'recent note open and return';
         await archive.scrollIntoViewIfNeeded();
         const top = await archive.evaluate((element) => element.getBoundingClientRect().top);
@@ -333,6 +333,33 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
         assert.equal(await page.locator('.landing li').count(), 20);
         assert.equal(await button(/Verified plan/).count(), 0);
         assert.deepEqual(requests, ['aRchive', 'Enter', 'Delayed']);
+        await page.unroute(pattern);
+
+        landingStep = 'keyboard choice while returning results are pending';
+        const drafts = button(/Plan.*Drafts\/Plan.md/);
+        const results = page.getByRole('heading', { name: 'Search results' });
+        await field.fill('Plan');
+        await page.route(pattern, (route) => route.fulfill({ json: { items: [items[19], items[0]] } }));
+        await field.press('Enter');
+        await results.waitFor();
+        for (const focus of ['row', 'field', 'removed', 'untouched']) {
+          await archive.click();
+          let resume!: () => void;
+          const paused = new Promise<void>((resolve) => { resume = resolve; });
+          await page.route(pattern, async (route) => {
+            await paused;
+            const matches = focus === 'removed' ? [items[19]] : [items[19], items[0]];
+            await route.fulfill({ json: { items: matches } });
+          }, { times: 1 });
+          await button('All notes').click();
+          await drafts.waitFor();
+          if (focus === 'field') await field.focus();
+          if (focus === 'row' || focus === 'removed') await drafts.focus();
+          resume();
+          await results.waitFor();
+          const expected = focus === 'row' ? drafts : focus === 'untouched' ? archive : field;
+          assert.ok(await expected.evaluate((el) => el === document.activeElement), focus);
+        }
         await page.unroute(pattern);
       }
       try {
@@ -551,8 +578,35 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
           await updates.dispose();
           await button('History').click();
           await page.getByText('Version 4 · Current').waitFor();
-          await button(/Version 3/).waitFor();
-          await button('Close').click();
+          // Exercise a second publication without advancing the shared Git fixture again.
+          await button(/Version 3/).click();
+          await button('Restore this version').click();
+          assert.equal(await announcement.textContent(), '');
+          await page.getByLabel('Find supporting evidence').fill('regression checks');
+          await button('Find evidence').click();
+          await button(/sources\/Checks.md/).click();
+          const draft = await source.textContent();
+          assert.ok(draft);
+          const beforeSecond = recentReads;
+          await page.route('**/api/actions/save_notes', async (route) => {
+            const { requestId, reason, edits } = route.request().postDataJSON();
+            const id = edits[0].id;
+            const revision = 'a'.repeat(40);
+            await page.route('**/api/note-changes/second', (r) => r.fulfill({ json: {
+              id: 'second', requestId, status: 'verified', history: [{ revision, ids: [id] }],
+            } }), { times: 1 });
+            await page.route('**/api/notes/' + id + '?view=markdown', (r) => r.fulfill({ json: {
+              id, revision, version: 5, path: 'wiki/Factory.md', title: 'Software Factory',
+              markdown: draft + '\n\nAmended 2026-12-29 — ' + reason + ' ([[sources/Checks]])\n',
+            } }), { times: 1 });
+            await route.fulfill({ json: { id: 'second', requestId, status: 'queued' } });
+          }, { times: 1 });
+          await button('Confirm restore').click();
+          const secondRefresh = page.waitForResponse('**/api/recent-notes');
+          await button('Check publication').click();
+          await page.getByText('Verified version 5').waitFor();
+          await (await secondRefresh).finished();
+          assert.equal(recentReads, beforeSecond + 1, 'Each verified restore refreshes recents once');
 
           // A completed publication refresh cannot stand in for a new browse entry.
           recentItems = items.map((item, index) => index === 0

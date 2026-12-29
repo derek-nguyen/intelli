@@ -479,7 +479,14 @@ function Landing({ client, recent, back, open }: {
     : warning ? '' : !data ? 'Loading recent notes…' : rows.length ? ''
       : 'No recent notes yet. Notes will appear here when they change. Search above to find other notes.';
   return (
-    <section className="landing" aria-labelledby="browse-heading">
+    <section
+      className="landing"
+      aria-labelledby="browse-heading"
+      onFocusCapture={() => {
+        // A fresh keyboard choice takes precedence over the saved return point.
+        restore.current = undefined;
+      }}
+    >
       <label htmlFor="note-query">Find notes</label>
       <form className="search" onSubmit={(event) => {
         event.preventDefault();
@@ -702,6 +709,7 @@ export function Knowledge({ token, logout }: { token: string; logout: () => void
               restore={
                 eligible && !draft
                   ? (d) => {
+                      announce('');
                       edit(d);
                       show(false);
                     }
