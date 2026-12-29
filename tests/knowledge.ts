@@ -292,7 +292,9 @@ try {
           if (++principalReads === 1) return current();
           return { owner: v.owner, client: { ...client, id: 'different-reader' } };
         }, recentTool, {}), { code: 'forbidden' });
-        // Replace a still-active grant after the snapshot transaction, before delivery.
+        // Capture the actual selection for a projection check, then replace the
+        // still-active grant after the snapshot transaction, before delivery.
+        const recentSelections: string[] = [];
         let replacedRead = false;
         const rotatingReader = new Proxy(reader, {
           get(target, property) {
@@ -302,6 +304,7 @@ try {
                 get(db, member) {
                   if (member === 'query') return async (sql: string, values?: unknown[]) => {
                     const result = await db.query(sql, values);
+                    if (/\bkb_current\b/i.test(sql)) recentSelections.push(sql);
                     if (sql.trim().toUpperCase() === 'COMMIT') {
                       await pool.query("DELETE FROM kb_grants WHERE owner=$1 AND collection=$2 AND client=$3 AND capability='read'", [...scope, client.id]);
                       await pool.query(grantSQL, ['read']);
@@ -320,6 +323,19 @@ try {
         });
         await assert.rejects(knowledge(rotatingReader, null, current, recentTool, {}), { code: 'forbidden' });
         assert.ok(replacedRead);
+        assert.equal(recentSelections.length, 1);
+        // Inspect PostgreSQL's expanded expressions, not just the response keys:
+        // currentSQL would rebuild every candidate document with resolved links.
+        const explained = await reader.query<{ 'QUERY PLAN': string }>(
+          'EXPLAIN (VERBOSE, COSTS OFF) ' + recentSelections[0], scope
+        );
+        const recentPlan = explained.rows.map((row) => row['QUERY PLAN']).join('\n');
+        assert.match(recentPlan, /\bkb_current\b/i);
+        assert.match(recentPlan, /\bkb_revisions\b/i);
+        for (const field of ['title', 'scope', 'noteType']) {
+          assert.ok(recentPlan.includes("'" + field + "'"), field);
+        }
+        assert.doesNotMatch(recentPlan, /jsonb_build_object|\bc\.links\b|\bkb_vectors\b/i);
         assert.deepEqual(await recentBoth(), initialRecent);
         assert.equal((await call('get_note', { id: pilot.id }, hiddenToken)).code, 'forbidden');
         const hits = await call('search_notes', query);

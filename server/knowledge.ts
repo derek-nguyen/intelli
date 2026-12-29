@@ -152,11 +152,14 @@ const link = z.strictObject({
 const recentInput = z.strictObject({});
 const recentItem = identitySchema.pick({ id: true, title: true, path: true, recorded: true });
 const recentResult = z.strictObject({ ...snapshot, items: z.array(recentItem).max(20) });
+// Match currentSQL's revision identity without rebuilding documents with resolved links.
 const recentSQL = `
   SELECT r.id, r.document->>'title' AS title, r.path, r.recorded
-  FROM (${currentSQL}) AS r
-  WHERE (r.document->>'scope' = 'compiled'
-    AND r.document->>'noteType' = 'generated-housekeeping') IS NOT TRUE
+  FROM kb_current AS c
+  JOIN kb_revisions AS r USING (owner, collection, id, version)
+  WHERE c.owner=$1 AND c.collection=$2
+    AND (r.document->>'scope' = 'compiled'
+      AND r.document->>'noteType' = 'generated-housekeeping') IS NOT TRUE
   ORDER BY r.recorded DESC, r.id ASC
   LIMIT 20`;
 const nextCursor = z.string().nullable();
