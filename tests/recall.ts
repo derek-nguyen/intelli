@@ -105,12 +105,13 @@ const source: Note = {
   document: markdown('sources/Manifest.md', 'Shipment departs on Friday.'),
 };
 const linkedNotes = [compiled, source];
+const linkedFiles = new Set(linkedNotes.map((n) => n.path));
 const linkedVectors = new Map<string, number[]>();
 for (const n of linkedNotes) for (const p of n.document.passages) linkedVectors.set(p.fingerprint, [1]);
 const linkedQuery = searchInput.parse({ query: 'shipment', scope: 'compiled', context: 'nearby' });
 const retrieveLinked = () => hybrid(linkedNotes, linkedQuery, model, linkedVectors);
 
-resolveLinks(linkedNotes);
+resolveLinks(linkedNotes, linkedFiles);
 const original = await retrieveLinked();
 const originalHit = original.items.find((h) => h.id === compiled.id);
 assert(originalHit);
@@ -129,7 +130,7 @@ assert.deepEqual(originalHit.citations, originalCitations);
 assert.notEqual(originalHit.citations[0]!.revision, source.revision);
 assert.throws(() => positions(linkedNotes, original, 'compiled'));
 
-resolveLinks(linkedNotes);
+resolveLinks(linkedNotes, linkedFiles);
 const refreshed = await retrieveLinked();
 const refreshedHit = refreshed.items.find((h) => h.id === compiled.id);
 assert(refreshedHit);
