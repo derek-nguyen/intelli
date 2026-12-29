@@ -85,6 +85,49 @@ for (const query of ['Harbor', 'sheltered port']) {
     assert.deepEqual(item.matchedBy, query === 'Harbor' ? ['semantic', 'regex'] : ['semantic']);
 }
 
+// Exercise each match method independently and together without relying on ranking order.
+const methodCases = [
+  { text: 'Beacon lights mark the coast.', vector: [0], methods: ['regex'] },
+  { text: 'A signal guides arriving ships.', vector: [1], methods: ['semantic'] },
+  { text: 'Beacon signals guide ships.', vector: [1], methods: ['regex', 'semantic'] },
+];
+const methodNotes: Note[] = methodCases.map(({ text }, i) => ({
+  ...notes[i],
+  document: markdown(notes[i].path, text),
+}));
+const methodVectors = new Map<string, number[]>();
+for (const [i, note] of methodNotes.entries()) {
+  assert.equal(note.document.passages.length, 1);
+  methodVectors.set(note.document.passages[0].fingerprint, methodCases[i].vector);
+}
+const methodResult = await hybrid(
+  methodNotes,
+  searchInput.parse({ query: 'beacon', context: 'nearby' }),
+  model,
+  methodVectors
+);
+assert.equal(methodResult.items.length, 3);
+for (const [i, note] of methodNotes.entries()) {
+  const matches = methodResult.items.filter((item) => item.id === note.id);
+  assert.equal(matches.length, 1);
+  assert.deepEqual([...matches[0].matchedBy].sort(), methodCases[i].methods);
+}
+const expectedPositions = methodResult.items.map((item) => [
+  methodNotes.findIndex((note) => note.id === item.id),
+  0,
+]);
+assert.deepEqual(positions(methodNotes, methodResult, 'wiki'), expectedPositions);
+
+for (const labels of [undefined, [], ['regex', 'regex'], ['semantic', 'unknown']]) {
+  const broken = structuredClone(methodResult);
+  const combined = broken.items.find((item) => item.id === methodNotes[2].id);
+  assert(combined);
+  if (labels === undefined) Reflect.deleteProperty(combined, 'matchedBy');
+  else Object.assign(combined, { matchedBy: labels });
+  assert.throws(() => positions(methodNotes, broken, 'wiki'));
+}
+assert.deepEqual(positions(methodNotes, methodResult, 'wiki'), expectedPositions);
+
 const result = await hybrid(notes, searchInput.parse({ query: 'shipment', context: 'nearby' }), model, vectors);
 assert.equal(positions(notes, result, 'wiki').length, 4);
 for (const change of [

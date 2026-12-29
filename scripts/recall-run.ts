@@ -13,6 +13,10 @@ export function positions(notes: Note[], result: Result, scope: string) {
   const indices = new Map(notes.map((n, i) => [n.id, i]));
   const seen = new Set<string>();
   return result.items.map((hit) => {
+    const { matchedBy } = hit;
+    assert(Array.isArray(matchedBy) && matchedBy.length > 0);
+    assert.equal(new Set(matchedBy).size, matchedBy.length);
+    for (const method of matchedBy) assert(method === 'regex' || method === 'semantic');
     const index = indices.get(hit.id);
     assert(index !== undefined);
     const { document: doc, path, revision } = notes[index];
