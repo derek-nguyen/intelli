@@ -301,8 +301,9 @@ function Submit({
 type ReturnPoint = { query: string; id: string; top: number };
 type BrowseRow = { id: string; title: string; path: string; recorded?: string };
 
-function useRecent(client: Client, enabled: boolean) {
+function useRecent(client: Client, enabled: boolean, locked: boolean) {
   const [data, setData] = useState<RecentNotes>();
+  const [checkedAt, setCheckedAt] = useState<string | null>(null);
   const [failed, fail] = useState(false);
   const pending = useRef<AbortController | null>(null);
   function cancel() {
@@ -319,6 +320,7 @@ function useRecent(client: Client, enabled: boolean) {
       (next) => {
         if (request.signal.aborted) return;
         pending.current = null;
+        setCheckedAt(next.checkedAt);
         setData(next);
       },
       () => {
@@ -336,7 +338,11 @@ function useRecent(client: Client, enabled: boolean) {
     }
     return cancel;
   }, [client, enabled]);
-  return { data, failed, load, cancel };
+  // A retry replaces the rows, not the last known check time for this session.
+  useLayoutEffect(() => {
+    if (locked) setCheckedAt(null);
+  }, [locked]);
+  return { data, checkedAt, failed, load, cancel };
 }
 
 function Landing({ client, recent, back, open }: {
@@ -507,7 +513,10 @@ function Landing({ client, recent, back, open }: {
       <p role="status">{status}</p>
       {unavailable && <p role="alert">This note is unavailable. Try opening it again.</p>}
       {warning && <div className="browse-warning">
-        <p role="alert">{warning}{!term && data?.checkedAt && <> Last checked <PublishedAt value={data.checkedAt} />.</>}</p>
+        <p role="alert">
+          {warning}
+          {!term && recent.checkedAt && <> Last checked <PublishedAt value={recent.checkedAt} />.</>}
+        </p>
         <button disabled={opening} onClick={() => {
           if (term) search(query);
           else recent.load();
@@ -544,7 +553,7 @@ export function Knowledge({ token, logout }: { token: string; logout: () => void
   const [history, show] = useState(false);
   const [back, setBack] = useState<ReturnPoint>();
   const [message, announce] = useState('');
-  const recent = useRecent(client, !locked && (!note || !!message));
+  const recent = useRecent(client, !locked && (!note || !!message), locked);
   useLayoutEffect(() => {
     if (locked) setBack(undefined);
   }, [locked]);

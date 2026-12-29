@@ -35,7 +35,9 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
     ? await webkit.launch({ executablePath: webkit.executablePath() })
     : await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   try {
-    for (const width of [1280, 320]) {
+    // Keep the synthetic clock and landing routes out of the existing reader captures.
+    for (const journey of ['landing', 'desktop', 'phone'] as const) {
+      const width = journey === 'desktop' ? 1280 : 320;
       const page = await browser.newPage({ viewport: { width, height: 840 }, hasTouch: width === 320 });
       const errors: string[] = [];
       page.setDefaultTimeout(7000);
@@ -171,13 +173,40 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
         path: index === 0 ? 'Drafts/Plan.md' : index === 19 ? 'Archive/Plan.md' : `Drafts/Example-${index}.md`,
         recorded,
       }));
-      await page.route('**/api/recent-notes', (route) => route.fulfill({
-        json: { items, snapshot: 'synthetic', checkedAt: recorded, stale: false },
-      }));
+      let recentReads = 0;
+      await page.route('**/api/recent-notes', (route) => {
+        recentReads++;
+        const landing = journey === 'landing';
+        // An unreadable successful response exercises the failure path without a browser HTTP error.
+        if (landing && recentReads === 2)
+          return route.fulfill({ status: 200, contentType: 'application/json', body: '{' });
+        return route.fulfill({
+          json: { items, snapshot: 'synthetic', checkedAt: recorded, stale: landing && recentReads === 1 },
+        });
+      });
       async function checkLanding() {
         const field = page.getByLabel('Search notes', { exact: true });
         const archive = button(/Plan.*Archive\/Plan.md/);
+        const warning = page.locator('.landing [role="alert"]');
+        await page.getByText(/Recent notes are out of date/).waitFor();
+        assert.equal(recentReads, 1);
+        assert.equal(await page.locator('.landing li').count(), 0);
+        assert.equal(await warning.locator('time').getAttribute('datetime'), recorded);
+        const lastCheck = await warning.locator('time').innerText();
+        assert.ok(lastCheck.trim().length > 0);
+        assert.ok(await field.isEnabled());
+        assert.ok(await field.evaluate((element) => element !== document.activeElement));
+        await button('Retry').click();
+        await page.getByText(/Couldn’t load recent notes/).waitFor();
+        assert.equal(recentReads, 2);
+        assert.equal(await page.locator('.landing li').count(), 0);
+        assert.equal(await warning.locator('time').getAttribute('datetime'), recorded);
+        assert.equal(await warning.locator('time').innerText(), lastCheck);
+        assert.ok(await field.isEnabled());
+        await button('Retry').click();
         await archive.waitFor();
+        assert.equal(recentReads, 3);
+        assert.equal(await warning.count(), 0);
         assert.equal(await page.locator('.landing li').count(), 20);
         assert.ok(await field.evaluate((element) => element !== document.activeElement));
         assert.equal(await archive.locator('time').getAttribute('datetime'), recorded);
@@ -191,6 +220,7 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
         await page.getByText('Archived plan body').waitFor();
         await button('All notes').click();
         await archive.waitFor();
+        assert.equal(recentReads, 4);
         assert.ok(await archive.evaluate((element) => element === document.activeElement));
         assert.ok(Math.abs(await archive.evaluate((element) => element.getBoundingClientRect().top) - top) < 3);
 
@@ -198,6 +228,8 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
         const pattern = /\/api\/notes\?query=/;
         let release!: () => void;
         const held = new Promise<void>((resolve) => { release = resolve; });
+        let started!: () => void;
+        const intercepted = new Promise<void>((resolve) => { started = resolve; });
         let finished!: () => void;
         const delivered = new Promise<void>((resolve) => { finished = resolve; });
         await page.route(pattern, async (route) => {
@@ -205,7 +237,10 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
           const query = params.get('query') ?? '';
           requests.push(query);
           assert.equal(params.get('scope'), 'all');
-          if (query === 'Delayed') await held;
+          if (query === 'Delayed') {
+            started();
+            await held;
+          }
           try {
             await route.fulfill({ json: {
               items: [{ ...items[19], title: 'Verified plan' }, { ...items[19], title: 'Duplicate' }],
@@ -215,9 +250,8 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
             if (query === 'Delayed') finished();
           }
         });
-        const start = new Date('2025-02-01T12:00:00Z');
-        await page.clock.install({ time: start });
-        await page.clock.pauseAt(new Date(start.getTime() + 10000));
+        const now = await page.evaluate(() => Date.now());
+        await page.clock.pauseAt(new Date(now + 10000));
         await field.fill('Arc');
         await field.fill('aRchive');
         await page.getByRole('heading', { name: 'Recent matches' }).waitFor();
@@ -236,9 +270,11 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
         await page.clock.runFor(350);
         assert.deepEqual(requests, ['aRchive', 'Enter']);
         await field.fill('Delayed');
-        const started = page.waitForRequest(pattern);
+        const delayedRequest = page.waitForRequest(pattern);
         await button('Search').click();
-        await started;
+        await delayedRequest;
+        await intercepted;
+        assert.deepEqual(requests, ['aRchive', 'Enter', 'Delayed']);
         await field.press('Enter');
         await page.clock.runFor(350);
         assert.deepEqual(requests, ['aRchive', 'Enter', 'Delayed']);
@@ -256,11 +292,21 @@ export async function exerciseDiagrams(url: string, token: string, publish: () =
         await page.unroute(pattern);
       }
       try {
+        if (journey === 'landing')
+          await page.clock.install({ time: new Date('2025-02-01T12:00:00Z') });
         await page.goto(url + '/knowledge');
         await page.getByLabel('Knowledge Base token').fill(token);
         await button('Continue').click();
-        if (width === 320) {
+        if (journey === 'landing') {
           await checkLanding();
+          await button('Sign out').click();
+          await page.getByLabel('Knowledge Base token').waitFor();
+          assert.equal(await page.locator('.landing').count(), 0);
+          assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
+          assert.deepEqual(errors, []);
+          continue;
+        }
+        if (width === 320) {
           for (const phoneWidth of [320, 390]) {
             await page.setViewportSize({ width: phoneWidth, height: 840 });
             await checkSearch('Search notes', 'Search');
