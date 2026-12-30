@@ -11,8 +11,8 @@ function literal(value: string) {
 }
 // Escape the marker too, so a literal %20 cannot look like an encoded space.
 function displayPath(path: string): string {
-  return literal(path.replace(/%|\s+/gu, (run) =>
-    run === ' ' ? run : encodeURIComponent(run)
+  return literal(path.replace(/%|\s+/gu, (run: string, offset: number) =>
+    run === ' ' && offset > 0 ? run : encodeURIComponent(run)
   ));
 }
 function link(path: string) {
