@@ -9,9 +9,13 @@ start_check() {
   "$@" &
   pids+=("$!")
 }
+build_and_api() {
+  # The API browser fixture needs the generated goals bundle.
+  npm run build && npm run test:api
+}
 case "${1:-}" in
   services)
-    start_check npm run test:api
+    start_check build_and_api
     start_check docker build -f deploy/api.Dockerfile .
     start_check node tests/vault-compatibility.ts
     start_check npm run knowledge:model
