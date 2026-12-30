@@ -22,7 +22,12 @@ for await (const event of run({ files: [path], timeout: 60_000 })) {
   const error = event.data.details.error as Error & { failureType?: string; cause?: unknown };
   matched = phase === 'red' && error.failureType === 'testCodeFailure' &&
     error.cause instanceof Error && 'code' in error.cause && error.cause.code === 'ERR_ASSERTION' &&
-    error.cause.message.split('\n')[0] === name;
+    ('operator' in error.cause && error.cause.operator === 'rejects'
+      ? error.cause.message === 'Missing expected rejection: ' + name
+      : error.cause.message.split('\n')[0] === name);
 }
-assert(count === 1 && matched, `The single regression test did not show the expected ${phase} result`);
+assert.equal(count, 1, 'Expected exactly one regression test result');
+assert(matched, phase === 'red'
+  ? 'Baseline must fail the marked assertion in the single factory regression test. Check the assertion message and setup.'
+  : 'The single factory regression test must run and pass on the candidate.');
 console.log(`Verified ${phase} for ${fixture}`);
