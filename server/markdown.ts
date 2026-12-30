@@ -137,8 +137,9 @@ export function markdown(path: string, raw: string): Document {
       end = bom + node.position!.end.offset!;
     visit(node);
     if (node.type === 'heading') {
-      heading = body
-        .slice(start, end)
+      const source = body.slice(start, end);
+      const atx = /^#{1,6}(?:[ \t]|$)/.test(source);
+      heading = (atx ? source.replace(/[ \t]#+[ \t]*$/, '') : source)
         .replace(/^#+\s*/, '')
         .split('\n')[0]
         .trim();
