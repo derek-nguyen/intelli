@@ -26,6 +26,16 @@ assert.deepEqual(restoration(prefix + 'Body', '---\ntitle: Old\n---\nOlder'), {
   after: 'Older',
 });
 
+const currentHeader = '\uFEFF---\r\ntitle: Current plan\r\naliases: [Current draft]\r\n---\r\n';
+const historicalHeader = '---\ntitle: Previous plan\naliases: [Archived draft]\n---\n';
+const historicalBody = flow + '\n\n[[Review notes]]\n\n計画 🗒 — literal $&\n';
+const currentNote = currentHeader + 'Superseded body';
+const historicalNote = historicalHeader + historicalBody;
+const restoreChange = restoration(currentNote, historicalNote);
+assert.ok(restoreChange);
+assert.equal(replace(currentNote, restoreChange), currentHeader + historicalBody);
+assert.equal(restoration(currentHeader + historicalBody, historicalNote), null);
+
 assert.equal(restoration('a'.repeat(18000), 'b'.repeat(18000)), null);
 assert.equal(restoration('🗒'.repeat(4200), '🚢'.repeat(4200)), null);
 assert.ok(restoration('a'.repeat(15000), 'b'.repeat(15000)));
