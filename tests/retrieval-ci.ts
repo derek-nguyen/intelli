@@ -53,7 +53,7 @@ test('only open same-repository factory drafts with a pinned branch are eligible
 });
 
 test('only an active waiting job for this pair after sample success requests work', () => {
-  const flow = { id: 8, event: 'pull_request', path: '.github/workflows/check.yml',
+  const flow = { id: 8, run_attempt: 1, event: 'pull_request', path: '.github/workflows/check.yml',
     status: 'in_progress', head_sha: request.head, pull_requests: [pr] };
   const jobs = [{ name: 'sample', conclusion: 'success', status: 'completed' },
     { name: 'retrieval', conclusion: null, status: 'in_progress',
@@ -66,10 +66,12 @@ test('only an active waiting job for this pair after sample success requests wor
 });
 
 test('ignore stale and wrong-publisher statuses, newest matching status wins', () => {
-  const ok = { creator: { id: 44 }, state: 'success' as const, context: context(request.base) };
-  assert.equal(latest([ok], request.base, 45), undefined);
-  assert.equal(latest([ok], request.head, 44), undefined);
-  assert.equal(latest([{ ...ok, state: 'pending' }, ok], request.base, 44), 'pending');
+  const ok = { creator: { id: 44 }, state: 'success' as const, context: context(request) };
+  assert.equal(latest([ok], { ...request, number: 8 }, 44), undefined);
+  assert.equal(latest([ok], { ...request, task: 't_aaaa1111' }, 44), undefined);
+  assert.equal(latest([ok], request, 45), undefined);
+  assert.equal(latest([ok], { ...request, base: request.head }, 44), undefined);
+  assert.equal(latest([{ ...ok, state: 'pending' }, ok], request, 44), 'pending');
 });
 
 test('standard and targeted changes require no private evaluation', async () => {
@@ -129,7 +131,7 @@ test('the socket sends only the pinned identifiers and requires a complete respo
   const socket = join(dir, 'sample.sock');
   const server = createServer(client => client.once('data', buf => {
     assert.equal(buf.toString(), JSON.stringify(request) + '\n');
-    client.end(JSON.stringify(receipt) + '\n');
+    client.write(JSON.stringify(receipt) + '\n');
   }));
   try {
     server.listen(socket);
@@ -143,11 +145,11 @@ test('the socket sends only the pinned identifiers and requires a complete respo
 
 test('the private poller publishes once and the hosted reader can only inspect the bound status', async t => {
   const original = process.env;
-  process.env = { ...original, INTELLI_RETRIEVAL_PUBLISHER: '44', INTELLI_STATUS_TOKEN: 'writer', GITHUB_TOKEN: 'reader' };
+  process.env = { ...original, INTELLI_RETRIEVAL_MODE: 'enforce', INTELLI_RETRIEVAL_PUBLISHER: '44', INTELLI_STATUS_TOKEN: 'writer', GITHUB_TOKEN: 'reader' };
   t.after(() => { process.env = original; });
   const statuses: { state: 'pending' | 'success'; context: string; creator: { id: number } }[] = [];
-  let hosted = false;
-  const flow = { id: 8, event: 'pull_request', path: '.github/workflows/check.yml',
+  let hosted = false, cancelled = false;
+  const flow = { id: 8, run_attempt: 1, event: 'pull_request', path: '.github/workflows/check.yml',
     status: 'in_progress', head_sha: request.head, pull_requests: [pr] };
   const jobs = [{ name: 'sample', conclusion: 'success', status: 'completed' },
     { name: 'retrieval', conclusion: null, status: 'in_progress',
@@ -157,22 +159,43 @@ test('the private poller publishes once and the hosted reader can only inspect t
     if (hosted) assert.equal(options.method, 'GET');
     if (url.endsWith('/pulls/7')) return Response.json(pr);
     if (url.includes('check.yml/runs?')) return Response.json({ workflow_runs: [flow] });
+    if (url.endsWith('/runs/8')) return Response.json(cancelled ? { ...flow, status: 'completed' } : flow);
+    if (url.includes('/runs/8/attempts/1/jobs?')) return Response.json({ jobs });
     if (url.includes('/runs/8/jobs?')) return Response.json({ jobs });
     if (url.includes('/commits/' + request.head + '/statuses?')) return Response.json(statuses);
     if (url.endsWith('/statuses/' + request.head)) {
       assert.equal(options.method, 'POST');
       const body = JSON.parse(String(options.body));
-      assert.equal(body.context, context(request.base));
+      assert.equal(body.context, context(request));
       assert.deepEqual(Object.keys(body).sort(), ['context', 'description', 'state']);
       statuses.unshift({ ...body, creator: { id: 44 } });
       return Response.json(statuses[0]);
     }
     throw Error('Unexpected request');
   });
-  await poll('mirror', 'socket', () => 'targeted');
+  process.env.INTELLI_RETRIEVAL_MODE = 'observe';
+  await assert.rejects(poll('mirror', 'socket', () => 'targeted'));
+  process.env.INTELLI_RETRIEVAL_MODE = 'enforce';
+  await poll('mirror', 'socket', (_, __, enforce) => {
+    assert.equal(enforce, true);
+    return 'targeted';
+  });
   await poll('mirror', 'socket', () => { throw Error('unexpected repeat'); });
   assert.deepEqual(statuses.map(s => s.state), ['success', 'pending']);
   hosted = true;
   await waitForResult(7, request.base, request.head);
   await assert.rejects(waitForResult(7, request.head, request.base));
+  hosted = false;
+  statuses.length = 0;
+  const previous = process.exitCode;
+  try {
+    await poll('mirror', 'socket', () => {
+      cancelled = true;
+      return 'full';
+    });
+    assert.deepEqual(statuses.map(s => s.state), ['pending']);
+    assert.equal(process.exitCode, 1);
+  } finally {
+    process.exitCode = previous;
+  }
 });

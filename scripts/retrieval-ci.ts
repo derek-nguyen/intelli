@@ -1,5 +1,6 @@
 // Run only from the reviewed release on the private evaluator host. No PR code is checked out.
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { retrievalImpact } from './ci-scope.ts';
@@ -42,9 +43,10 @@ export function identify(pr: Pull): Request {
 }
 
 // A new main revision must never reuse a success for the previous comparison.
-export const context = (base: string) => 'intelli/retrieval-v1/' + base;
-export function latest(statuses: Status[], base: string, publisher: number) {
-  return statuses.find(s => s.context === context(base) && s.creator?.id === publisher)?.state;
+export const context = (r: Request) =>
+  ['intelli', 'retrieval-v1', r.number, r.task, r.base].join('/');
+export function latest(statuses: Status[], request: Request, publisher: number) {
+  return statuses.find(s => s.context === context(request) && s.creator?.id === publisher)?.state;
 }
 
 export async function run(request: Request, services: Services, expected = pins) {
@@ -100,19 +102,20 @@ export function compare(socket: string, request: Request): Promise<unknown> {
     client.on('data', chunk => {
       text += chunk;
       if (text.length > 65536) client.destroy(Error('Oversized response'));
+      else if (text.includes('\n')) client.destroy();
     });
     client.once('error', reject);
     client.once('close', () => {
       clearTimeout(timer);
       try {
-        if (!text.endsWith('\n')) throw Error();
+        if (text.indexOf('\n') !== text.length - 1 || !text.length) throw Error();
         resolve(JSON.parse(text));
       } catch { reject(Error('Invalid response')); }
     });
   });
 }
 
-export function impact(request: Request, mirror: string): Impact {
+export function impact(request: Request, mirror: string, enforce = false): Impact {
   const git = (...args: string[]) => execFileSync('git', ['--git-dir', mirror, ...args], {
     env: { PATH: '/usr/bin:/bin', GIT_CONFIG_GLOBAL: '/dev/null', GIT_TERMINAL_PROMPT: '0',
       GIT_NO_REPLACE_OBJECTS: '1' },
@@ -123,6 +126,13 @@ export function impact(request: Request, mirror: string): Impact {
   if (git('rev-parse', 'refs/ci/base').trim() !== request.base ||
       git('rev-parse', 'refs/ci/head').trim() !== request.head) throw Error('Stale mirror');
   git('merge-base', '--is-ancestor', request.base, request.head);
+  if (enforce) {
+    const file = '.github/workflows/check.yml';
+    const trusted = readFileSync(new URL('../' + file, import.meta.url), 'utf8');
+    for (const revision of [request.base, request.head]) {
+      if (git('show', revision + ':' + file) !== trusted) throw Error('Workflow drift');
+    }
+  }
   return retrievalImpact(git('diff', '--no-renames', '--no-abbrev', '--raw', '-z', request.base, request.head));
 }
 
@@ -144,7 +154,7 @@ function publisherId() {
 }
 async function status(request: Request, token: string) {
   const entries = await api<Status[]>('/commits/' + request.head + '/statuses?per_page=100', token);
-  const state = latest(entries, request.base, publisherId());
+  const state = latest(entries, request, publisherId());
   if (!state && entries.length >= 100) throw Error('Incomplete status history');
   return state;
 }
@@ -174,7 +184,7 @@ export async function waitForResult(number: number, base: string, head: string) 
 // Single scheduled consumer. Existing pending or terminal statuses require operator
 // inspection instead of replay. Run under a host lock across the complete batch.
 type Workflow = {
-  event: string; id: number; path: string; head_sha: string; status: string;
+  event: string; id: number; run_attempt: number; path: string; head_sha: string; status: string;
   pull_requests: { number: number; head: { sha: string }; base: { sha: string } }[];
 };
 type Job = { name: string; status: string; conclusion: string | null; steps?: { name: string; status: string }[] };
@@ -190,15 +200,15 @@ export function requested(flow: Workflow, jobs: Job[], request: Request) {
 
 export async function poll(mirror: string, socket: string, classify = impact) {
   const token = process.env.INTELLI_STATUS_TOKEN;
-  if (!token || !mirror || !socket) throw Error();
+  if (!token || !mirror || !socket || process.env.INTELLI_RETRIEVAL_MODE !== 'enforce') throw Error();
   const publisher = publisherId();
   const services: Services = {
     current: number => current(number, token),
-    impact: request => classify(request, mirror),
+    impact: request => classify(request, mirror, true),
     compare: request => compare(socket, request),
     publish: async (request, state, description) => {
       const result = await api<Status>('/statuses/' + request.head, token, {
-        context: context(request.base), state, description,
+        context: context(request), state, description,
       });
       if (result.creator.id !== publisher || result.state !== state) throw Error();
     },
@@ -216,7 +226,18 @@ export async function poll(mirror: string, socket: string, classify = impact) {
         const { jobs } = await api<{ jobs: Job[] }>('/actions/runs/' + flow.id + '/jobs?per_page=100', token);
         if (!requested(flow, jobs, request) || await status(request, token)) continue;
         services.log('PR ' + pr.number + ' ' + request.base + ' ' + request.head);
-        const state = await run(request, services);
+        const state = await run(request, {
+          ...services,
+          current: async number => {
+            const active = await api<Workflow>('/actions/runs/' + flow.id, token);
+            if (active.id !== flow.id || active.run_attempt !== flow.run_attempt ||
+                !Number.isSafeInteger(active.run_attempt)) throw Error('Run superseded');
+            const jobPath = '/actions/runs/' + flow.id + '/attempts/' + flow.run_attempt + '/jobs?per_page=100';
+            const fresh = await api<{ jobs: Job[] }>(jobPath, token);
+            if (!requested(active, fresh.jobs, request)) throw Error('No active request');
+            return services.current(number);
+          },
+        });
         services.log(state);
         if (state === 'error') process.exitCode = 1;
       } catch {
