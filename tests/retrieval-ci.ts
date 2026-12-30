@@ -59,6 +59,7 @@ test('only an active waiting job for this pair after sample success requests wor
     { name: 'retrieval', conclusion: null, status: 'in_progress',
       steps: [{ name: 'Wait for Intelli retrieval', status: 'in_progress' }] }];
   assert.ok(requested(flow, jobs, request));
+  assert.ok(!requested({ ...flow, pull_requests: [pr, { ...pr, number: 8 }] }, jobs, request));
   assert.ok(!requested(flow, jobs, { ...request, base: 'c'.repeat(40) }));
   assert.ok(!requested({ ...flow, event: 'push' }, jobs, request));
   assert.ok(!requested(flow, jobs.slice(1), request));
@@ -129,14 +130,19 @@ test('a moved base or head before publication prevents a stale green status', as
 test('the socket sends only the pinned identifiers and requires a complete response', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'intelli-test-'));
   const socket = join(dir, 'sample.sock');
+  let response = JSON.stringify(receipt) + '\n';
   const server = createServer(client => client.once('data', buf => {
     assert.equal(buf.toString(), JSON.stringify(request) + '\n');
-    client.write(JSON.stringify(receipt) + '\n');
+    client.write(response);
   }));
   try {
     server.listen(socket);
     await once(server, 'listening');
     assert.deepEqual(await compare(socket, request), receipt);
+    response = '{"error":"unknown","error":"candidate_incomplete"}\n';
+    await assert.rejects(compare(socket, request), /Invalid response/);
+    response = '{"x":{"a":false,"a":true}}\n';
+    await assert.rejects(compare(socket, request), /Invalid response/);
   } finally {
     server.close();
     rmSync(dir, { recursive: true, force: true });

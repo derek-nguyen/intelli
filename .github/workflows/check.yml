@@ -91,12 +91,19 @@ jobs:
       - name: Identify private comparison requests
         id: request
         env:
-          FACTORY: ${{ github.event_name == 'pull_request' && github.event.pull_request.user.login == 'drifty-factory[bot]' }}
+          FACTORY: >-
+            ${{ github.event_name == 'pull_request' && github.base_ref == 'main' &&
+              github.event.pull_request.head.repo.full_name == github.repository &&
+              github.event.pull_request.user.login == 'drifty-factory[bot]' &&
+              startsWith(github.head_ref, 'hermes/') }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          BRANCH: ${{ github.head_ref }}
           MODE: ${{ vars.INTELLI_RETRIEVAL_MODE }}
         run: |
           if [[ "$FACTORY" != true ]]; then
             echo 'Outside the private factory comparison scope'
           elif [[ "$MODE" == enforce ]]; then
+            [[ "$DRAFT" == true && "$BRANCH" =~ ^hermes/t-[0-9a-f]{8}$ ]] || exit 1
             echo 'wait=true' >> "$GITHUB_OUTPUT"
           elif [[ -z "$MODE" || "$MODE" == observe ]]; then
             echo 'Observation only. The existing gate remains responsible for verification.'

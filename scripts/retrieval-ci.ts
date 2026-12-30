@@ -109,7 +109,16 @@ export function compare(socket: string, request: Request): Promise<unknown> {
       clearTimeout(timer);
       try {
         if (text.indexOf('\n') !== text.length - 1 || !text.length) throw Error();
-        resolve(JSON.parse(text));
+        // JSON.parse otherwise silently collapses duplicate fields. Count object
+        // delimiters outside strings and compare with the surviving properties.
+        const fields = text.replace(/"(?:[^"\\]|\\.)*"/g, '').split(':').length - 1;
+        let seen = 0;
+        const result: unknown = JSON.parse(text, (_, value) => {
+          if (value && typeof value === 'object' && !Array.isArray(value)) seen += Object.keys(value).length;
+          return value;
+        });
+        if (seen !== fields) throw Error();
+        resolve(result);
       } catch { reject(Error('Invalid response')); }
     });
   });
@@ -192,6 +201,7 @@ type Job = { name: string; status: string; conclusion: string | null; steps?: { 
 export function requested(flow: Workflow, jobs: Job[], request: Request) {
   return flow.event === 'pull_request' && flow.path === '.github/workflows/check.yml' &&
     flow.status === 'in_progress' && flow.head_sha === request.head &&
+    flow.pull_requests.length === 1 &&
     flow.pull_requests.some(p => p.number === request.number && p.head.sha === request.head && p.base.sha === request.base) &&
     jobs.some(j => j.name === 'sample' && j.conclusion === 'success') &&
     jobs.some(j => j.name === 'retrieval' && j.status === 'in_progress' &&
@@ -252,9 +262,12 @@ if (import.meta.main) {
   const [mode, value, base, head] = process.argv.slice(2);
   try {
     if (mode === '--observe' && sha.test(value) && sha.test(base)) {
-      const raw = execFileSync('git', ['diff', '--no-renames', '--no-abbrev', '--raw', '-z', value, base],
-        { encoding: 'utf8' });
-      console.log('Proposed retrieval lane', retrievalImpact(raw));
+      let lane: Impact = 'full';
+      try {
+        lane = retrievalImpact(execFileSync('git', ['diff', '--no-renames', '--no-abbrev', '--raw', '-z', value, base],
+          { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
+      } catch { /* Missing refs or oversized observation never relax the checks. */ }
+      console.log('Proposed retrieval lane', lane);
     } else if (mode === '--poll') {
       await poll(process.env.INTELLI_CI_MIRROR!, process.env.INTELLI_RECALL_SOCKET!);
     } else if (mode === '--preview' && /^[1-9]\d{0,6}$/.test(value)) {

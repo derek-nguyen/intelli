@@ -1,6 +1,6 @@
 # Retrieval checks for Intelli
 
-Intelli decides which comparisons to run. GitHub Actions runs the existing `sample` checks. A separate `retrieval` job handles the private comparison for same-repository Software Factory drafts against main. Both must succeed after cutover. Other contributors and forks keep the existing public checks and cannot request private data.
+Intelli decides which comparisons to run. GitHub Actions runs the existing `sample` checks. A separate `retrieval` job handles the private comparison for same-repository Software Factory drafts against main. Both must succeed after cutover. During enforcement, a bot submission on a reserved branch must remain a valid draft during verification. Malformed submissions and ambiguous PR associations cannot trigger private work. Other contributors and forks keep the existing public checks and cannot request private data.
 
 ## Review a decision
 
