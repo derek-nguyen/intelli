@@ -47,6 +47,7 @@ export function notes(token: string, lock: () => void) {
     if (revision) q.set('revision', revision);
     const next = () => request<Note>('notes/' + id + '?' + q, undefined, signal);
     const note = await next();
+    if (revision && (note.id !== id || note.revision !== revision)) throw Error('Note changed during read.');
     while (note.nextCursor) {
       q.set('cursor', note.nextCursor);
       const page = await next();
