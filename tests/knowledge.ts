@@ -74,6 +74,17 @@ function exerciseComparisonReceipts() {
   assert.equal(candidateLoss.reports.expanded.development.lostCandidates, 1);
   assert.equal(verify(candidateLoss), false);
   invalid({ ...candidateLoss, regression: false });
+
+  // A declining candidate total cannot be concealed by clearing the loss counters.
+  const concealedLoss = structuredClone(candidateLoss);
+  for (const name of ['development', 'native']) {
+    const result = concealedLoss.reports.expanded[name];
+    assert.equal(result.before.candidates, 1);
+    assert.equal(result.after.candidates, 0);
+    result.lostCandidates = 0;
+  }
+  concealedLoss.regression = false;
+  invalid(concealedLoss);
   invalid({ ...regression, regression: false });
   invalid({ ...pass, regression: true });
 
