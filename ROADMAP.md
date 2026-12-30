@@ -1,7 +1,7 @@
 ---
 title: Intelli roadmap
 description: Current work and priorities for Knowledge Base, Workspace, Goals and Opportunities.
-last_updated: "2026-12-28"
+last_updated: "2026-12-30"
 ---
 
 # Intelli roadmap
@@ -37,6 +37,7 @@ Before importing personal records, define who can access them, how to revoke acc
 
 | Feature | Proposal | Scope under review |
 | --- | --- | --- |
+| Knowledge Base | [Link previews](openspec/changes/preview-ambiguous-note-links/proposal.md) | Compare possible destinations for an unresolved wikilink before migrating notes. |
 | Workspace | Monarch Money | Inspect balances and transactions in a temporary, read-only Finance session. |
 | Opportunities | [News feed](https://github.com/derek-nguyen/intelli/pull/10) | See headlines relevant to goals and watched companies in Home and Composio. |
 
