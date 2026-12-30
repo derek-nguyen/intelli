@@ -83,6 +83,22 @@ for (const query of ['Harbor', 'sheltered port']) {
   assert.equal(matches.items.find(h => h.id === body.id)?.metadataOnly, false);
   for (const item of matches.items)
     assert.deepEqual(item.matchedBy, query === 'Harbor' ? ['semantic', 'regex'] : ['semantic']);
+
+  const expected = matches.items.map((item) => [pair.findIndex((note) => note.id === item.id), 0]);
+  assert.deepEqual(positions(pair, matches, 'wiki'), expected);
+
+  for (const metadataOnly of [undefined, false]) {
+    const broken = structuredClone(matches);
+    const emptyHit = broken.items.find((item) => item.id === titleOnly.id);
+    assert(emptyHit);
+    if (metadataOnly === undefined) Reflect.deleteProperty(emptyHit, 'metadataOnly');
+    else emptyHit.metadataOnly = metadataOnly;
+    assert.throws(() => positions(pair, broken, 'wiki'));
+
+    const bodyHits = broken.items.filter((item) => item.id === body.id);
+    assert.deepEqual(positions(pair, { ...broken, items: bodyHits }, 'wiki'), [[1, 0]]);
+  }
+  assert.deepEqual(positions(pair, matches, 'wiki'), expected);
 }
 
 // Exercise each match method independently and together without relying on ranking order.

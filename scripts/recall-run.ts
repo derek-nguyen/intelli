@@ -31,6 +31,7 @@ export function positions(notes: Note[], result: Result, scope: string) {
     const passage = doc.passages[pos];
     assert(hit.text === passage.text && hit.heading === passage.heading);
     assert(doc.raw.slice(hit.start, hit.end) === hit.text);
+    if (passage.text === '') assert.equal(hit.metadataOnly, true);
     assert.deepEqual(
       hit.citations,
       doc.links.filter((link) => link.id)
