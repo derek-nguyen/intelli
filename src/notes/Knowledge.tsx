@@ -227,9 +227,10 @@ function Submit({
                     <small>{v.path}</small>
                   </button>
                 ))}
-              {!results.items.some((v) => v.id !== note.id) && <p>No supporting notes found.</p>}
-              {(results.stale || results.status === 'degraded') && (
+              {results.stale || results.status === 'degraded' ? (
                 <p role="alert">Search is incomplete or out of date.</p>
+              ) : !results.items.some((v) => v.id !== note.id) && (
+                <p>{results.nextCursor ? 'More matches available. Narrow your search.' : 'No supporting notes found.'}</p>
               )}
             </div>
           )}
