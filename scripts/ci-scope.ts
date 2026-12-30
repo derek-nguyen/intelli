@@ -30,6 +30,7 @@ export function retrievalImpact(raw: string): 'standard' | 'targeted' | 'full' {
     const [, oldMode, newMode, oldOid, newOid, status] = header;
     const added = status === 'A';
     const deleted = status === 'D';
+    if (status === 'M' && oldMode === newMode && oldOid.length === 40 && oldOid === newOid) return 'full';
     if ((oldMode === '000000') !== added || (newMode === '000000') !== deleted ||
         /^0+$/.test(oldOid) !== added || /^0+$/.test(newOid) !== deleted) return 'full';
 

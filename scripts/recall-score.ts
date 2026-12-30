@@ -199,7 +199,7 @@ export function verifyComparison(
         assert(before.answerable === after.answerable && before.wording === after.wording);
         assert(after.passed - before.passed === gained - lost);
         assert(lost <= before.passed && gained <= size - before.passed);
-        assert(lostCandidates <= before.candidates && lostCandidates <= size - after.candidates);
+        assert(lostCandidates <= before.candidates && lostCandidates <= after.answerable - after.candidates);
         assert(lostCandidates >= before.candidates - after.candidates);
         if (lost > 0 || lostCandidates > 0) regression = true;
       }

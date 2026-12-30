@@ -60,6 +60,7 @@ test('retrieval impact defaults to full outside the explicit allowlists', () => 
 
 test('retrieval impact rejects inconsistent modes, object IDs and unsupported statuses', () => {
   for (const meta of [
+    `100644 100644 ${base} ${base} M`,
     '100644 100644 0000 abcd A', '000000 100644 aabb abcd A',
     '000000 100644 0000 0000 A', '000000 000000 0000 abcd A',
     '100644 100644 abcd 0000 D', '100644 000000 abcd ccdd D',

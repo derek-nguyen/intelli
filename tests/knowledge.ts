@@ -75,6 +75,22 @@ function exerciseComparisonReceipts() {
   assert.equal(verify(candidateLoss), false);
   invalid({ ...candidateLoss, regression: false });
 
+  // A negative case cannot lose an answerable candidate.
+  const mixedCases = [cases[0], cases[1], { ...cases[2], expected: [path], terms: ['absent'] }];
+  const mixed = {
+    ...request, kind: 'factory', suite: pins.suite, harness: pins.harness, baseline_retries: 0,
+    ...evaluate([note], mixedCases, { nearby: baseline }, { nearby: baseline }),
+  };
+  assert.equal(verify(mixed), true);
+  const mixedGroup = mixed.reports.nearby.validation;
+  assert.equal(mixedGroup.after.negatives, 1);
+  assert.equal(mixedGroup.after.answerable, 1);
+  assert.equal(mixedGroup.before.candidates, 1);
+  assert.equal(mixedGroup.after.candidates, 1);
+  mixedGroup.lostCandidates = 1;
+  mixed.regression = true;
+  invalid(mixed);
+
   // A declining candidate total cannot be concealed by clearing the loss counters.
   const concealedLoss = structuredClone(candidateLoss);
   for (const name of ['development', 'native']) {
