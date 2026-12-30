@@ -223,7 +223,8 @@ function matchesAnchor(anchors: string[], anchor: string | undefined, wiki: bool
   }
 }
 
-// Wikilinks prefer an exact vault path. Basename and alias fallbacks must be unique.
+// Prefer exact vault paths for wikilinks and relative paths for qualified Markdown links.
+// Basename and alias fallbacks must be unique.
 export function resolveLinks(notes: Note[], files: Set<string>) {
   const paths = new Map<string, Note>();
   const keys = new Map<string, Set<Note>>();
@@ -243,11 +244,13 @@ export function resolveLinks(notes: Note[], files: Set<string>) {
       const relative = posix.join(posix.dirname(note.path), link.target);
       const key = link.target.replace(/\.md$/i, '');
       const qualified = link.target.includes('/') || link.target.endsWith('.md');
+      const relativeKey = qualified ? relative.replace(/\.md$/i, '') : undefined;
       const candidates = !link.target
         ? new Set([note])
-        : ((qualified ? keys.get(relative.replace(/\.md$/i, '')) : undefined) ?? keys.get(key));
+        : ((relativeKey !== undefined ? keys.get(relativeKey) : undefined) ?? keys.get(key));
       const isWiki = wiki.has(link.start);
-      const exact = isWiki && link.target ? paths.get(key) : undefined;
+      const exactKey = isWiki ? key : relativeKey;
+      const exact = link.target && exactKey !== undefined ? paths.get(exactKey) : undefined;
       const target = exact ?? (candidates?.size === 1 ? [...candidates][0] : undefined);
       if (target && matchesAnchor(target.document.anchors, link.anchor, isWiki)) {
         link.id = target.id;
