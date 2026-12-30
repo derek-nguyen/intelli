@@ -53,12 +53,15 @@ test('only open same-repository factory drafts with a pinned branch are eligible
 });
 
 test('only an active waiting job for this pair after sample success requests work', () => {
-  const flow = { id: 8, run_attempt: 1, event: 'pull_request', path: '.github/workflows/check.yml',
+  const flow = { id: 8, head_branch: pr.head.ref, run_attempt: 1, event: 'pull_request', path: '.github/workflows/check.yml',
     status: 'in_progress', head_sha: request.head, pull_requests: [pr] };
   const jobs = [{ name: 'sample', conclusion: 'success', status: 'completed' },
     { name: 'retrieval', conclusion: null, status: 'in_progress',
       steps: [{ name: 'Wait for Intelli retrieval', status: 'in_progress' }] }];
   assert.ok(requested(flow, jobs, request));
+  assert.ok(!requested({ ...flow, head_branch: 'hermes/t-99999999' }, jobs, request));
+  const renamed = { ...pr, head: { ...pr.head, ref: 'hermes/t-99999999' } };
+  assert.ok(!requested({ ...flow, pull_requests: [renamed] }, jobs, request));
   assert.ok(!requested({ ...flow, pull_requests: [pr, { ...pr, number: 8 }] }, jobs, request));
   assert.ok(!requested(flow, jobs, { ...request, base: 'c'.repeat(40) }));
   assert.ok(!requested({ ...flow, event: 'push' }, jobs, request));
@@ -154,8 +157,8 @@ test('the private poller publishes once and the hosted reader can only inspect t
   process.env = { ...original, INTELLI_RETRIEVAL_MODE: 'enforce', INTELLI_RETRIEVAL_PUBLISHER: '44', INTELLI_STATUS_TOKEN: 'writer', GITHUB_TOKEN: 'reader' };
   t.after(() => { process.env = original; });
   const statuses: { state: 'pending' | 'success'; context: string; creator: { id: number } }[] = [];
-  let hosted = false, cancelled = false;
-  const flow = { id: 8, run_attempt: 1, event: 'pull_request', path: '.github/workflows/check.yml',
+  let hosted = false, cancelled = false, duplicate = false;
+  const flow = { id: 8, head_branch: pr.head.ref, run_attempt: 1, event: 'pull_request', path: '.github/workflows/check.yml',
     status: 'in_progress', head_sha: request.head, pull_requests: [pr] };
   const jobs = [{ name: 'sample', conclusion: 'success', status: 'completed' },
     { name: 'retrieval', conclusion: null, status: 'in_progress',
@@ -164,10 +167,12 @@ test('the private poller publishes once and the hosted reader can only inspect t
     assert.equal(new Headers(options.headers).get('authorization'), hosted ? 'Bearer reader' : 'Bearer writer');
     if (hosted) assert.equal(options.method, 'GET');
     if (url.endsWith('/pulls/7')) return Response.json(pr);
-    if (url.includes('check.yml/runs?')) return Response.json({ workflow_runs: [flow] });
-    if (url.endsWith('/runs/8')) return Response.json(cancelled ? { ...flow, status: 'completed' } : flow);
+    if (url.includes('check.yml/runs?')) {
+      const runs = cancelled ? [] : duplicate ? [flow, { ...flow, id: 9 }] : [flow];
+      return Response.json({ total_count: runs.length, workflow_runs: runs });
+    }
     if (url.includes('/runs/8/attempts/1/jobs?')) return Response.json({ jobs });
-    if (url.includes('/runs/8/jobs?')) return Response.json({ jobs });
+    if (url.includes('/runs/8/jobs?') || url.includes('/runs/9/jobs?')) return Response.json({ jobs });
     if (url.includes('/commits/' + request.head + '/statuses?')) return Response.json(statuses);
     if (url.endsWith('/statuses/' + request.head)) {
       assert.equal(options.method, 'POST');
@@ -189,12 +194,17 @@ test('the private poller publishes once and the hosted reader can only inspect t
   await poll('mirror', 'socket', () => { throw Error('unexpected repeat'); });
   assert.deepEqual(statuses.map(s => s.state), ['success', 'pending']);
   hosted = true;
-  await waitForResult(7, request.base, request.head);
-  await assert.rejects(waitForResult(7, request.head, request.base));
+  await waitForResult(7, request.base, request.head, pr.head.ref);
+  await assert.rejects(waitForResult(7, request.base, request.head, 'hermes/t-99999999'));
+  await assert.rejects(waitForResult(7, request.head, request.base, pr.head.ref));
   hosted = false;
   statuses.length = 0;
   const previous = process.exitCode;
   try {
+    duplicate = true;
+    await poll('mirror', 'socket', () => 'full');
+    assert.equal(statuses.length, 0);
+    duplicate = false;
     await poll('mirror', 'socket', () => {
       cancelled = true;
       return 'full';

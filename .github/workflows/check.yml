@@ -127,7 +127,8 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-        run: node scripts/retrieval-ci.ts --wait "$PR" "$BASE" "$HEAD"
+          BRANCH: ${{ github.head_ref }}
+        run: node scripts/retrieval-ci.ts --wait "$PR" "$BASE" "$HEAD" "$BRANCH"
 
   factory-regression:
     name: Factory regression ${{ matrix.phase }} ${{ github.event.pull_request.base.sha }}

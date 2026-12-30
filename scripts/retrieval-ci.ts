@@ -169,11 +169,13 @@ async function status(request: Request, token: string) {
 }
 
 // Read-only GitHub-hosted job. Never give this process the publisher credential.
-export async function waitForResult(number: number, base: string, head: string) {
+export async function waitForResult(number: number, base: string, head: string, branch: string) {
   const token = process.env.GITHUB_TOKEN;
   if (!token || !sha.test(base) || !sha.test(head)) throw Error();
   const check = async () => {
-    const request = identify(await current(number, token));
+    const pull = await current(number, token);
+    if (pull.head.ref !== branch || pull.number !== number) throw Error();
+    const request = identify(pull);
     if (request.base !== base || request.head !== head) throw Error();
     return request;
   };
@@ -193,16 +195,18 @@ export async function waitForResult(number: number, base: string, head: string) 
 // Single scheduled consumer. Existing pending or terminal statuses require operator
 // inspection instead of replay. Run under a host lock across the complete batch.
 type Workflow = {
-  event: string; id: number; run_attempt: number; path: string; head_sha: string; status: string;
-  pull_requests: { number: number; head: { sha: string }; base: { sha: string } }[];
+  event: string; id: number; run_attempt: number; path: string; head_branch: string; head_sha: string; status: string;
+  pull_requests: { number: number; head: { sha: string; ref: string }; base: { sha: string; ref: string } }[];
 };
 type Job = { name: string; status: string; conclusion: string | null; steps?: { name: string; status: string }[] };
 
 export function requested(flow: Workflow, jobs: Job[], request: Request) {
-  return flow.event === 'pull_request' && flow.path === '.github/workflows/check.yml' &&
+  const branch = 'hermes/' + request.task.replace('_', '-');
+  return flow.head_branch === branch && flow.event === 'pull_request' && flow.path === '.github/workflows/check.yml' &&
     flow.status === 'in_progress' && flow.head_sha === request.head &&
     flow.pull_requests.length === 1 &&
-    flow.pull_requests.some(p => p.number === request.number && p.head.sha === request.head && p.base.sha === request.base) &&
+    flow.pull_requests.some(p => p.number === request.number && p.head.ref === branch && p.base.ref === 'main' &&
+      p.head.sha === request.head && p.base.sha === request.base) &&
     jobs.some(j => j.name === 'sample' && j.conclusion === 'success') &&
     jobs.some(j => j.name === 'retrieval' && j.status === 'in_progress' &&
       j.steps?.some(s => s.name === 'Wait for Intelli retrieval' && s.status === 'in_progress'));
@@ -226,8 +230,12 @@ export async function poll(mirror: string, socket: string, classify = impact) {
     pause: sleep,
   };
   const url = '/actions/workflows/check.yml/runs?event=pull_request&status=in_progress&per_page=100';
-  const { workflow_runs } = await api<{ workflow_runs: Workflow[] }>(url, token);
-  for (const flow of workflow_runs) {
+  const workflows = async () => {
+    const page = await api<{ total_count: number; workflow_runs: Workflow[] }>(url, token);
+    if (page.total_count !== page.workflow_runs.length) throw Error('Incomplete run list');
+    return page.workflow_runs;
+  };
+  for (const flow of await workflows()) {
     for (const pr of flow.pull_requests) {
       try {
         const pull = await services.current(pr.number);
@@ -239,7 +247,9 @@ export async function poll(mirror: string, socket: string, classify = impact) {
         const state = await run(request, {
           ...services,
           current: async number => {
-            const active = await api<Workflow>('/actions/runs/' + flow.id, token);
+            const matching = (await workflows()).filter(r => r.pull_requests.some(p => p.number === number));
+            if (matching.length !== 1) throw Error('Ambiguous run');
+            const [active] = matching;
             if (active.id !== flow.id || active.run_attempt !== flow.run_attempt ||
                 !Number.isSafeInteger(active.run_attempt)) throw Error('Run superseded');
             const jobPath = '/actions/runs/' + flow.id + '/attempts/' + flow.run_attempt + '/jobs?per_page=100';
@@ -259,7 +269,7 @@ export async function poll(mirror: string, socket: string, classify = impact) {
 }
 
 if (import.meta.main) {
-  const [mode, value, base, head] = process.argv.slice(2);
+  const [mode, value, base, head, branch] = process.argv.slice(2);
   try {
     if (mode === '--observe' && sha.test(value) && sha.test(base)) {
       let lane: Impact = 'full';
@@ -274,7 +284,7 @@ if (import.meta.main) {
       const request = identify(await current(Number(value)));
       console.log(request.number, request.base, request.head, impact(request, process.env.INTELLI_CI_MIRROR!));
     } else if (mode === '--wait' && /^[1-9]\d{0,6}$/.test(value)) {
-      await waitForResult(Number(value), base, head);
+      await waitForResult(Number(value), base, head, branch);
     } else throw Error();
   } catch {
     console.error('Retrieval check unavailable or failed. Inspect the exact PR status and private runner.');
