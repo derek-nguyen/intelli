@@ -52,24 +52,15 @@ jobs:
       - if: steps.scope.outputs.lane != 'docs'
         run: node --test tests/factory-regression-runner.ts
       - if: steps.scope.outputs.lane != 'docs'
-        run: npm run build
-      - if: steps.scope.outputs.lane != 'docs'
-        run: npm run test:api
-      - name: Build the private app and MCP image
-        if: steps.scope.outputs.lane != 'docs'
-        run: docker build -f deploy/api.Dockerfile .
-      - if: steps.scope.outputs.lane != 'docs'
-        run: npm run knowledge:model
-      - name: Verify retrieval and Knowledge Base browser journeys
-        if: steps.scope.outputs.lane != 'docs'
-        run: npm run test:knowledge
+        run: bash tests/parallel-checks.sh
       - name: Verify Markdown vault compatibility
         if: steps.scope.outputs.lane != 'docs'
-        run: node tests/vault-compatibility.ts
+        run: bash scripts/parallel-checks.sh services
+      - name: Verify retrieval and Knowledge Base browser journeys
+        if: steps.scope.outputs.lane != 'docs'
+        run: bash scripts/parallel-checks.sh journeys
       - if: steps.scope.outputs.lane != 'docs'
         run: git diff --exit-code -- filing-desk.html today.html review.html doc/design/system.html
-      - if: steps.scope.outputs.lane != 'docs'
-        run: python3 scripts/check_release.py
       - if: steps.scope.outputs.lane != 'docs'
         run: node scripts/visual.ts
       - name: Save synthetic UI evidence for the exact push
