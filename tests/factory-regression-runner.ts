@@ -40,6 +40,25 @@ test('requires the same test to fail by assertion on the base and pass on the ca
       test('factory regression', () => assert.fail('unrelated assertion'));
     `);
     verify('red', false);
+    const rejection = (expression: string, message = 'factory regression') => {
+      writeFileSync(join(directory, fixture), `
+        import assert from 'node:assert/strict';
+        import { test } from 'node:test';
+        test('factory regression', async () => {
+          await assert.rejects(${expression}, /changed/, '${message}');
+        });
+      `);
+    };
+    rejection('Promise.resolve(1)');
+    verify('red', true);
+    verify('green', false);
+    rejection("Promise.reject(Error('changed'))");
+    verify('green', true);
+    verify('red', false);
+    rejection("Promise.reject(Error('unrelated'))");
+    verify('red', false);
+    rejection('Promise.resolve(1)', 'unrelated');
+    verify('red', false);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
