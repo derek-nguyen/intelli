@@ -43,7 +43,21 @@ import { fixture } from './vault.ts';
   const body = ['# References 🚢', '', ...references].join('\r\n');
   const raw = '---\ntitle: Example\n---\n' + body;
   const linked = note('area/References.md', body);
-  const pilot = note('area/Pilot.md', '# Lead Time\n\n# Café\n\n# Rate%20Limit\n\n# Rate%ZZ');
+  const pilotBody = [
+    '## Lead Time ##', '', 'Allow two weeks for delivery.', '',
+    '## C#', '', 'Language notes.', '',
+    '# Café', '', '# Rate%20Limit', '', '# Rate%ZZ',
+  ].join('\r\n');
+  const pilotRaw = '---\ntitle: Example\n---\n' + pilotBody;
+  const pilot = note('area/Pilot.md', pilotBody);
+  assert.deepEqual(pilot.document.anchors, ['Lead Time', 'C#', 'Café', 'Rate%20Limit', 'Rate%ZZ']);
+  assert.deepEqual(pilot.document.passages.map(({ text, heading }) => [text, heading]), [
+    ['Allow two weeks for delivery.', 'Lead Time'],
+    ['Language notes.', 'C#'],
+  ]);
+  assert.deepEqual(markdown('Headings.md', '## Schedule\t###  \n\nLiteral ##\n---').anchors, [
+    'Schedule', 'Literal ##',
+  ]);
   pilot.id = 'synthetic-pilot';
   pilot.revision = 'pilot-revision';
   const offsets = references.map((reference) => raw.indexOf(reference));
@@ -52,6 +66,7 @@ import { fixture } from './vault.ts';
     'Lead%20Time', 'Lead Time', 'Rate%20Limit', 'Rate%ZZ',
   ];
   const assertSourcePreserved = () => {
+    assert.deepEqual(Buffer.from(pilot.document.raw), Buffer.from(pilotRaw));
     assert.deepEqual(Buffer.from(linked.document.raw), Buffer.from(raw));
     assert.deepEqual(linked.document.links.map((link) => link.start), offsets);
     assert.deepEqual(linked.document.links.map((link) => link.anchor), anchors);
