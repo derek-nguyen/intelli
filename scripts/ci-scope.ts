@@ -16,6 +16,41 @@ export function docsOnly(raw: string): boolean {
   return true;
 }
 
+// The trusted caller supplies the entire PR's git diff --raw --no-renames -z.
+// Keep this stricter parser separate from the existing verification lanes.
+export function retrievalImpact(raw: string): 'standard' | 'targeted' | 'full' {
+  const fields = raw.split('\0');
+  if (fields.pop() !== '' || !fields.length || fields.length % 2) return 'full';
+
+  let impact: 'standard' | 'targeted' = 'standard';
+  const seen = new Set<string>();
+  for (let i = 0; i < fields.length; i += 2) {
+    const header = /^:(000000|100644) (000000|100644) ([a-f0-9]{4,40}) ([a-f0-9]{4,40}) ([AMD])$/.exec(fields[i]);
+    if (!header) return 'full';
+    const [, oldMode, newMode, oldOid, newOid, status] = header;
+    const added = status === 'A';
+    const deleted = status === 'D';
+    if (status === 'M' && oldMode === newMode && oldOid.length === 40 && oldOid === newOid) return 'full';
+    if ((oldMode === '000000') !== added || (newMode === '000000') !== deleted ||
+        /^0+$/.test(oldOid) !== added || /^0+$/.test(newOid) !== deleted) return 'full';
+
+    const path = fields[i+1];
+    if (!/^[\w./-]+$/.test(path) || seen.has(path) ||
+        path.split('/').some(part => !part || part === '.' || part === '..' || part.toLowerCase() === '.git')) {
+      return 'full';
+    }
+    seen.add(path);
+
+    if (docs.test(path) || /^src\/(?:[\w.-]+\/)*[\w.-]+\.css$/.test(path)) continue;
+    if (path === 'scripts/vault-compatibility.ts' || /^tests\/(?:[\w.-]+\/)*[\w.-]+\.ts$/.test(path)) {
+      impact = 'targeted';
+      continue;
+    }
+    return 'full';
+  }
+  return impact;
+}
+
 export function scope(event: string, ref: string, before: string, git: (...args: string[]) => string) {
   try {
     if (!['pull_request', 'push', 'merge_group'].includes(event)) return;
