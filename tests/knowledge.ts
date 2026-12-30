@@ -19,6 +19,139 @@ import { publish, type Policy } from '../server/publisher.ts';
 import { markdown, resolveLinks, type Note } from '../server/markdown.ts';
 import { fixture } from './vault.ts';
 import { isolated, encryptedCopy } from './postgres.ts';
+import { evaluate, verifyComparison, type Question, type Row } from '../scripts/recall-score.ts';
+
+function exerciseComparisonReceipts() {
+  const request = { number: 17, task: 'synthetic-recall', base: 'base-revision', head: 'head-revision' };
+  const pins = {
+    suite: 'synthetic-suite', harness: 'synthetic-harness',
+    sizes: { development: 1, native: 1, fresh: 1, indirect: 1, validation: 2 },
+  };
+  const path = 'wiki/Beacon.md';
+  const note: Note = {
+    path, id: 'beacon', revision: 'snapshot', version: 1, recorded: '',
+    document: markdown(path, 'Beacon signal.\n\nHarbor light.'),
+  };
+  const cases: Question[] = [
+    { suite: 'development', scope: 'compiled', expected: [path], terms: ['absent'], k: 1 },
+    { suite: 'fresh', scope: 'compiled', expected: [], terms: [], k: 1 },
+    { suite: 'indirect', scope: 'compiled', expected: [], terms: [], k: 1 },
+  ];
+  const hits: Row = { ms: 30000, hits: [[0, 0], [0, 1]] };
+  const empty: Row = { ms: 0, hits: [] };
+  const baseline = [hits, empty, hits];
+  const receipt = (nearby: Row[], expanded?: Row[]) => ({
+    ...request, kind: 'factory', suite: pins.suite, harness: pins.harness, baseline_retries: 0,
+    ...evaluate([note], cases, { nearby: baseline }, expanded ? { nearby, expanded } : { nearby }),
+  });
+  const verify = (value: unknown) => verifyComparison(value, request, pins);
+  const invalid = (value: unknown) => {
+    assert.throws(() => verify(value), { name: 'Error', message: 'Invalid comparison receipt' });
+  };
+
+  const pass = receipt(baseline);
+  assert.equal(pass.reports.nearby.development.before.verifiedSpans, 2);
+  assert.equal(verify(pass), true);
+  assert.equal(verify({ ...pass, baseline_cached: true, at: '2025-01-01T00:00:00.000Z' }), true);
+  assert.equal(verify({ ...pass, baseline_retries: 1, baseline_cached: false }), true);
+  assert.equal(verify(receipt(baseline, baseline)), true);
+  assert.equal(verify(receipt([hits, empty, empty])), true);
+
+  // Negative cases exchange a pass and a failure without losing a candidate.
+  const swapped = [hits, hits, empty];
+  const regression = receipt(swapped, baseline);
+  const validation = regression.reports.nearby.validation;
+  assert.equal(validation.gained, 1);
+  assert.equal(validation.lost, 1);
+  assert.equal(validation.lostCandidates, 0);
+  assert.equal(validation.before.passed, validation.after.passed);
+  assert.equal(verify(regression), false);
+  assert.equal(verify(receipt(baseline, swapped)), false);
+
+  // The development candidate never satisfied the wording requirement.
+  const candidateLoss = receipt(baseline, [empty, empty, hits]);
+  assert.equal(candidateLoss.reports.expanded.development.lost, 0);
+  assert.equal(candidateLoss.reports.expanded.development.lostCandidates, 1);
+  assert.equal(verify(candidateLoss), false);
+  invalid({ ...candidateLoss, regression: false });
+  invalid({ ...regression, regression: false });
+  invalid({ ...pass, regression: true });
+
+  for (const patch of [
+    { number: 18 }, { task: 'other-task' }, { base: 'other-base' }, { head: 'other-head' },
+    { kind: 'other' }, { suite: 'other-suite' }, { harness: 'other-harness' },
+    { baseline_retries: -1 }, { baseline_retries: 2 }, { baseline_retries: 0.5 },
+    { baseline_retries: '0' }, { baseline_cached: 1 }, { baseline_cached: undefined },
+    { baseline_retries: 1, baseline_cached: true }, { at: 0 }, { at: 'not-a-timestamp' },
+    { at: '2025-02-30T00:00:00Z' }, { regression: 0 }, { reports: null },
+    { reports: { expanded: pass.reports.nearby } },
+    { reports: { ...pass.reports, unexpected: pass.reports.nearby } },
+    { reports: { ...pass.reports, expanded: [] } },
+  ]) invalid({ ...pass, ...patch });
+  for (const value of [null, [], 'synthetic-marker', 1]) invalid(value);
+  for (const field of Object.keys(pass)) {
+    const incomplete = { ...pass };
+    Reflect.deleteProperty(incomplete, field);
+    invalid(incomplete);
+  }
+  const missingGroup = structuredClone(pass);
+  delete missingGroup.reports.nearby.native;
+  invalid(missingGroup);
+  const extraGroup = structuredClone(pass);
+  extraGroup.reports.nearby.unexpected = extraGroup.reports.nearby.fresh;
+  invalid(extraGroup);
+  assert.throws(() => verifyComparison(pass, request, {
+    ...pins, sizes: { ...pins.sizes, fresh: 2 },
+  }), { name: 'Error', message: 'Invalid comparison receipt' });
+
+  const group = pass.reports.nearby.development;
+  for (const field of Object.keys(group)) {
+    const incomplete = structuredClone(pass);
+    Reflect.deleteProperty(incomplete.reports.nearby.development, field);
+    invalid(incomplete);
+  }
+  for (const side of ['before', 'after'] as const) {
+    for (const field of Object.keys(group[side])) {
+      const incomplete = structuredClone(pass);
+      Reflect.deleteProperty(incomplete.reports.nearby.development[side], field);
+      invalid(incomplete);
+    }
+    for (const patch of [
+      { cases: 0 }, { answerable: 0 }, { negatives: 1 }, { passed: -1 }, { top1: 0.5 },
+      { top3: 2 }, { top10: '1' }, { candidates: Number.MAX_SAFE_INTEGER + 1 },
+      { evidence3: -1 }, { wording: 2 }, { supported: 2 }, { abstained: 2 },
+      { verifiedSpans: 221 }, { verifiedSpans: -1 }, { verifiedSpans: 1.5 },
+      { p95ms: 30001 }, { p95ms: -1 }, { p95ms: 0.5 },
+      { mrr: NaN }, { mrr: Infinity }, { mrr: -0.01 }, { mrr: 1.01 }, { mrr: '1' },
+    ]) {
+      const malformed = structuredClone(pass);
+      Object.assign(malformed.reports.nearby.development[side], patch);
+      invalid(malformed);
+    }
+  }
+  for (const patch of [
+    { gained: 1 }, { lost: -1 }, { lostCandidates: 0.5 }, { demoted: 2 },
+    { gained: Number.MAX_SAFE_INTEGER + 1 }, { lost: '0' },
+  ]) {
+    const malformed = structuredClone(pass);
+    Object.assign(malformed.reports.nearby.development, patch);
+    invalid(malformed);
+  }
+
+  // A measured loss must not short-circuit validation of a later mode or group.
+  const lateFailure = structuredClone(regression);
+  lateFailure.reports.expanded.validation.after.p95ms = 30001;
+  invalid(lateFailure);
+  const lateMissing = structuredClone(regression);
+  delete lateMissing.reports.expanded.indirect;
+  invalid(lateMissing);
+  const throwing = Object.defineProperty({ ...pass }, 'task', {
+    enumerable: true, get() { throw new Error('synthetic-marker'); },
+  });
+  invalid(throwing);
+}
+
+exerciseComparisonReceipts();
 
 // Exercise the shared declaration boundary in the CI suite as well as snapshot preflight.
 for (const invalid of [

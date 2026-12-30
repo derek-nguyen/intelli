@@ -113,6 +113,104 @@ export function evaluate(notes: Note[], cases: Question[], base: Run, head: Run)
   return { regression, reports };
 }
 
+function receiptFields(value: unknown, required: readonly string[], optional: readonly string[] = []) {
+  assert(value !== null && typeof value === 'object' && !Array.isArray(value));
+  const prototype = Object.getPrototypeOf(value);
+  assert(prototype === Object.prototype || prototype === null);
+  const fields: Record<string, unknown> = Object.create(null);
+  for (const key of Reflect.ownKeys(value)) {
+    assert(typeof key === 'string' && (required.includes(key) || optional.includes(key)));
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    assert(descriptor && descriptor.enumerable && 'value' in descriptor);
+    fields[key] = descriptor.value;
+  }
+  for (const key of required) assert(Object.hasOwn(fields, key));
+  return fields;
+}
+
+function receiptCount(value: unknown, maximum: number): number {
+  assert(typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= maximum);
+  return value;
+}
+
+function receiptSummary(value: unknown, size: number) {
+  const counts = [
+    'cases', 'passed', 'answerable', 'candidates', 'top1', 'top3', 'top10',
+    'evidence3', 'wording', 'supported', 'negatives', 'abstained',
+  ] as const;
+  const fields = receiptFields(value, [...counts, 'verifiedSpans', 'p95ms', 'mrr']);
+  const stats = {} as Record<(typeof counts)[number], number>;
+  for (const key of counts) stats[key] = receiptCount(fields[key], size);
+  receiptCount(fields.verifiedSpans, size * 220);
+  receiptCount(fields.p95ms, 30000);
+  const { mrr } = fields;
+  assert(typeof mrr === 'number' && Number.isFinite(mrr) && mrr >= 0 && mrr <= 1);
+  assert(stats.cases === size && stats.answerable + stats.negatives === size);
+  assert(stats.top1 <= stats.top3 && stats.top3 <= stats.top10 && stats.top10 <= stats.candidates);
+  assert(stats.candidates <= stats.answerable && stats.evidence3 <= stats.top3);
+  assert(stats.abstained <= stats.negatives && stats.abstained <= stats.passed);
+  assert(stats.passed - stats.abstained <= stats.candidates);
+  assert(stats.supported <= stats.wording && stats.supported <= stats.passed);
+  return stats;
+}
+
+export function verifyComparison(
+  record: unknown,
+  request: { number: number; task: string; base: string; head: string },
+  pins: { suite: string; harness: string; sizes: Record<string, number> }
+): boolean {
+  try {
+    const identity = ['number', 'task', 'base', 'head'] as const;
+    const receipt = receiptFields(record, [
+      ...identity, 'kind', 'suite', 'harness', 'baseline_retries', 'regression', 'reports',
+    ], ['baseline_cached', 'at']);
+    for (const key of identity) assert(receipt[key] === request[key]);
+    assert(receipt.kind === 'factory' && receipt.suite === pins.suite && receipt.harness === pins.harness);
+    const retries = receiptCount(receipt.baseline_retries, 1);
+    if (Object.hasOwn(receipt, 'baseline_cached')) {
+      assert(typeof receipt.baseline_cached === 'boolean' && (!receipt.baseline_cached || retries === 0));
+    }
+    if (Object.hasOwn(receipt, 'at')) {
+      const { at } = receipt;
+      assert(typeof at === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(at));
+      assert(Number.isFinite(Date.parse(at)));
+      const date = at.slice(0, 10);
+      assert(new Date(date).toISOString().slice(0, 10) === date);
+    }
+
+    const reports = receiptFields(receipt.reports, ['nearby'], ['expanded']);
+    const groups = Object.keys(pins.sizes);
+    assert(groups.length > 0);
+    let regression = false;
+    for (const report of Object.values(reports)) {
+      const results = receiptFields(report, groups);
+      for (const name of groups) {
+        const size = pins.sizes[name];
+        assert(Number.isSafeInteger(size) && size > 0);
+        const result = receiptFields(results[name], [
+          'before', 'after', 'gained', 'lost', 'lostCandidates', 'demoted',
+        ]);
+        const before = receiptSummary(result.before, size);
+        const after = receiptSummary(result.after, size);
+        const gained = receiptCount(result.gained, size);
+        const lost = receiptCount(result.lost, size);
+        const lostCandidates = receiptCount(result.lostCandidates, size);
+        receiptCount(result.demoted, size);
+        assert(before.answerable === after.answerable && before.wording === after.wording);
+        assert(after.passed - before.passed === gained - lost);
+        assert(lost <= before.passed && gained <= size - before.passed);
+        assert(lostCandidates <= before.candidates && lostCandidates <= size - after.candidates);
+        if (lost > 0 || lostCandidates > 0) regression = true;
+      }
+    }
+    assert(receipt.regression === regression);
+    return !regression;
+  } catch {
+    // Never expose private receipt values, group names or assertion details.
+    throw new Error('Invalid comparison receipt');
+  }
+}
+
 if (import.meta.main) {
   const read = (name: string) => JSON.parse(readFileSync(name, 'utf8'));
   const [notes, suite, base, head] = process.argv.slice(2);
