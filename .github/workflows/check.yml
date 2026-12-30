@@ -24,6 +24,13 @@ jobs:
           node-version: 24
           cache: npm
       - run: node tests/ci-scope.ts
+      - run: node --test tests/retrieval-ci.ts
+      - name: Observe retrieval impact
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/retrieval-ci.ts --observe "$BASE" "$HEAD"
       - id: scope
         env:
           CI_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
@@ -71,6 +78,57 @@ jobs:
           path: dist/visual/${{ github.sha }}/report/
           if-no-files-found: error
           retention-days: 7
+
+  retrieval:
+    needs: sample
+    runs-on: ubuntu-24.04
+    timeout-minutes: 115
+    permissions:
+      contents: read
+      statuses: read
+      pull-requests: read
+    steps:
+      - name: Identify private comparison requests
+        id: request
+        env:
+          FACTORY: >-
+            ${{ github.event_name == 'pull_request' && github.base_ref == 'main' &&
+              github.event.pull_request.head.repo.full_name == github.repository &&
+              github.event.pull_request.user.login == 'drifty-factory[bot]' &&
+              startsWith(github.head_ref, 'hermes/') }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          BRANCH: ${{ github.head_ref }}
+          MODE: ${{ vars.INTELLI_RETRIEVAL_MODE }}
+        run: |
+          if [[ "$FACTORY" != true ]]; then
+            echo 'Outside the private factory comparison scope'
+          elif [[ "$MODE" == enforce ]]; then
+            [[ "$DRAFT" == true && "$BRANCH" =~ ^hermes/t-[0-9a-f]{8}$ ]] || exit 1
+            echo 'wait=true' >> "$GITHUB_OUTPUT"
+          elif [[ -z "$MODE" || "$MODE" == observe ]]; then
+            echo 'Observation only. The existing gate remains responsible for verification.'
+          else
+            exit 1
+          fi
+      - uses: actions/checkout@v6
+        if: steps.request.outputs.wait == 'true'
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        if: steps.request.outputs.wait == 'true'
+        with:
+          node-version: 24
+      - name: Wait for Intelli retrieval
+        if: steps.request.outputs.wait == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          INTELLI_RETRIEVAL_PUBLISHER: ${{ vars.INTELLI_RETRIEVAL_PUBLISHER }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          BRANCH: ${{ github.head_ref }}
+        run: node scripts/retrieval-ci.ts --wait "$PR" "$BASE" "$HEAD" "$BRANCH"
 
   factory-regression:
     name: Factory regression ${{ matrix.phase }} ${{ github.event.pull_request.base.sha }}
