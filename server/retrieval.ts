@@ -79,7 +79,7 @@ interface Candidate {
   note: Note;
   passage: Passage;
 }
-type Match = { candidate: Candidate; score: number; field?: string };
+type Match = { candidate: Candidate; score: number; field?: string; bodyMatched?: boolean };
 const rank = (matches: Match[]) =>
   matches.sort((a, b) => b.score - a.score || a.candidate.key.localeCompare(b.candidate.key)).slice(0, 100);
 function regexRank(regex: RE2JS, entries: Candidate[], maxBytes: number, deadline: number) {
@@ -90,6 +90,7 @@ function regexRank(regex: RE2JS, entries: Candidate[], maxBytes: number, deadlin
       note: { document: d },
     } = candidate;
     let best: Match | undefined;
+    let bodyMatched = false;
     const values: [string, string][] = [
       ['heading', p.heading],
       ['body', p.text],
@@ -101,12 +102,13 @@ function regexRank(regex: RE2JS, entries: Candidate[], maxBytes: number, deadlin
       if (maxBytes < 0 || performance.now() > deadline) throw Error('budget');
       const m = regex.matcher(value);
       if (!m.find()) continue;
+      if (field === 'body') bodyMatched = true;
       const exact = m.start() === 0 && m.end() === value.length;
       const priority = field === 'body' ? 1 : field === 'heading' ? 2 : exact ? 4 : 3;
       const score = priority + 1 / (m.start() + 2);
       if (!best || score > best.score) best = { candidate, score, field };
     }
-    if (best) results.push(best);
+    if (best) results.push({ ...best, bodyMatched });
   }
   if (performance.now() > deadline) throw Error('budget');
   return rank(results);
@@ -293,17 +295,15 @@ export async function hybrid(
     regex: results[1].status === 'fulfilled' ? 'ok' : 'scan_unavailable',
   };
   if (results.every((r) => r.status === 'rejected')) throw new Problem('unavailable');
-  const hits = new Map<
-    string,
-    { candidate: Candidate; score: number; matchedBy: string[]; field?: string }
-  >();
+  const hits = new Map<string, Match & { matchedBy: string[] }>();
   results.forEach((r, branch) => {
     if (r.status === 'rejected') return;
-    r.value.forEach(({ candidate, field }, i) => {
+    r.value.forEach(({ candidate, field, bodyMatched }, i) => {
       const hit = hits.get(candidate.key) ?? { candidate, score: 0, matchedBy: [] as string[] };
       hit.score += 1 / (61 + i);
       hit.matchedBy.push(branch === 0 ? 'semantic' : 'regex');
       if (field) hit.field = field;
+      if (bodyMatched) hit.bodyMatched = true;
       hits.set(candidate.key, hit);
     });
   });
@@ -311,7 +311,7 @@ export async function hybrid(
   if (args.context === 'nearby') nearbyRank(fused, args.query);
   const items = fused
     .sort((a, b) => b.score - a.score || a.candidate.key.localeCompare(b.candidate.key))
-    .map(({ candidate: { note, passage }, matchedBy, field }) => ({
+    .map(({ candidate: { note, passage }, matchedBy, field, bodyMatched }) => ({
       ...identity(note),
       ...(args.context === 'nearby' ? { context: neighbors(note, passage) } : {}),
       matchedBy,
@@ -321,7 +321,7 @@ export async function hybrid(
       end: passage.end,
       text: passage.text,
       citations: note.document.links.filter((l) => l.id),
-      metadataOnly: passage.text === '' || (matchedBy.length === 1 && !!field && field !== 'body'),
+      metadataOnly: passage.text === '' || (matchedBy.length === 1 && !!field && !bodyMatched),
     }));
   return {
     items,
