@@ -9,6 +9,12 @@ import { createExportDirectory, exportVault, head, tree, type Vault } from './va
 function literal(value: string) {
   return value.replace(/\s+/gu, ' ').replace(/[&<>\[\]\\`*_~|!#$^]/g, (c) => `&#${c.charCodeAt(0)};`);
 }
+// Escape the marker too, so a literal %20 cannot look like an encoded space.
+function displayPath(path: string): string {
+  return literal(path.replace(/%|\s+/gu, (run: string, offset: number) =>
+    run === ' ' && offset > 0 ? run : encodeURIComponent(run)
+  ));
+}
 function link(path: string) {
   return path.split('/').map((s) =>
     encodeURIComponent(s).replace(/[()]/g, (c) => '%' + c.charCodeAt(0).toString(16))
@@ -44,12 +50,12 @@ export async function exportWithSummaries(pool: pg.Pool, v: Vault, revision: str
   const index = ['# Knowledge index', '', `Snapshot ${revision}`, ''];
   for (const note of notes) {
     if (!paths.delete(note.path) || files.get(note.path) !== note.blob) throw Error('Index mismatch');
-    index.push(`- [${literal(note.title)}](vault/${link(note.path)}) — ${literal(note.path)}`);
+    index.push(`- [${literal(note.title)}](vault/${link(note.path)}) — ${displayPath(note.path)}`);
   }
   const log = ['# Note history', '', `Snapshot ${revision}`, ''];
   for (const r of rows) {
     const info = published(r.revision, r.id);
-    log.push(`- ${r.recorded.toISOString()} — ${literal(r.path)} · ${r.id} v${r.version} · ${r.revision}`);
+    log.push(`- ${r.recorded.toISOString()} — ${displayPath(r.path)} · ${r.id} v${r.version} · ${r.revision}`);
     if (info) {
       log.push(`  - Requested by ${literal(info.client)} at ${info.requestedAt} — ${literal(info.reason)}`,
         `  - Verified at ${info.verifiedAt} · receipt ${info.receiptId}`);
