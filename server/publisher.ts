@@ -50,7 +50,8 @@ function changes(notes: Note[], job: Job) {
     });
     files.set(path, '---\n' + header + '---\n' + e.text);
   }
-  const link = (path: string) => '[[' + path.slice(0, -3) + ']]';
+  const link = (path: string) =>
+    '[[' + path.slice(0, -3).split('/').map(encodeURIComponent).join('/') + ']]';
   const reason = job.payload.reason.replace(/[\r\n]+/g, ' ');
   for (const e of job.payload.edits) {
     if (e.op !== 'revise') continue;

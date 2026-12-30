@@ -1716,6 +1716,89 @@ try {
           previousMarkdown: then.markdown,
         };
 
+        // Amendment targets must survive fragment parsing and exactly one decoding pass.
+        {
+          f.git('fetch', '-q', 'origin', 'main');
+          f.git('merge', '--ff-only', 'FETCH_HEAD');
+          const cases = [
+            {
+              sourcePath: 'sources/Quote#2.md', notePath: 'wiki/HashQuote.md',
+              requestId: 'amend-hash-quote', target: '[[sources/Quote%232]]',
+              before: 'The beacon flashes once.', after: 'The beacon flashes twice.',
+            },
+            {
+              sourcePath: 'sources/Quote%232.md', notePath: 'wiki/PercentQuote.md',
+              requestId: 'amend-percent-quote', target: '[[sources/Quote%25232]]',
+              before: 'The bell rings once.', after: 'The bell rings three times.',
+            },
+          ];
+          for (const item of cases) {
+            f.put(item.sourcePath, item.after + '\n');
+            f.put(item.notePath, item.before + '\n');
+            f.git('add', item.sourcePath, item.notePath);
+          }
+          await update();
+          const initial = await notes(pool);
+          const fixtureNote = (path: string) => {
+            const note = initial.find((n) => n.path === path);
+            assert.ok(note, path);
+            return note;
+          };
+          const plain = fixtureNote('sources/Quote.md');
+          assert.equal(plain.id, quote.id);
+          const amendments = cases.map((item) => ({
+            ...item, source: fixtureNote(item.sourcePath), note: fixtureNote(item.notePath),
+          }));
+          const sources = [plain, ...amendments.map((item) => item.source)];
+          assert.equal(new Set(sources.map((n) => n.id)).size, 3);
+          for (const { requestId, note, source, before, after } of amendments) {
+            assert.equal(note.document.scope, 'compiled');
+            assert.equal(source.document.scope, 'sources');
+            const queued = await send({
+              requestId, expectedVersion: note.version, reason: 'Confirm the recorded signal',
+              edits: [{
+                op: 'revise', id: note.id, revision: note.revision, expectedVersion: note.version,
+                before, after, evidence: [source.id],
+              }],
+            });
+            assert.equal(queued.status, 'queued');
+            await publish(pool, v, policy);
+            assert.equal((await receipt(queued.id)).status, 'verified');
+          }
+          const revision = head(v);
+          assert.equal(await refresh(pool, v, encoder, true), revision);
+          const indexed = await notes(pool);
+          const directory = join(f.root, 'amendment-citation-export');
+          exportVault(v, revision, directory);
+          const exported: Note[] = indexed.map((n) => ({
+            ...n, document: markdown(n.path, readFileSync(join(directory, n.path), 'utf8')),
+          }));
+          resolveLinks(exported, new Set(tree(v.repo, revision).keys()));
+          for (const { note, source, target, after } of amendments) {
+            for (const rows of [indexed, exported]) {
+              const revised = rows.find((n) => n.id === note.id);
+              assert.ok(revised);
+              assert.notEqual(revised.revision, note.revision);
+              assert.ok(revised.document.raw.startsWith(after + '\n'));
+              assert.ok(revised.document.raw.endsWith(' — Confirm the recorded signal (' + target + ')\n'));
+              assert.deepEqual(
+                revised.document.links.map((link) => [link.id, link.revision]),
+                [[source.id, source.revision]],
+                note.path
+              );
+            }
+          }
+          const amendedIds = new Set(amendments.map((item) => item.note.id));
+          for (const source of sources) {
+            const links = await call('get_note', { id: source.id, view: 'links' });
+            assert.deepEqual(
+              links.backlinks.map((n: Note) => n.id).filter((id: string) => amendedIds.has(id)),
+              amendments.filter((item) => item.source.id === source.id).map((item) => item.note.id),
+              source.path
+            );
+          }
+        }
+
         // Assistant-written diagrams use the existing, evidence-backed revision contract.
         {
           f.git('fetch', '-q', 'origin', 'main');
