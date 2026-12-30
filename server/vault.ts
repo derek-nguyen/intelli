@@ -52,6 +52,7 @@ export function tree(repo: string, rev: string) {
     const match = /^100644 blob ([a-f0-9]+)\t([\s\S]+)$/.exec(entry);
     if (
       !match ||
+      files.has(match[2]) ||
       match[2].includes('\\') ||
       match[2].includes('\uFFFD') ||
       match[2].split('/').some((p) => !p || p === '.' || p === '..' || p.toLowerCase() === '.git')

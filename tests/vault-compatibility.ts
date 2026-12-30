@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { markdown, resolveLinks } from '../server/markdown.ts';
+import { exportVault, gitBytes, tree } from '../server/vault.ts';
 import { fixture } from './vault.ts';
 
 // A vault path can also be the basename of several other notes.
@@ -208,26 +209,56 @@ try {
       renameSync(hidden, object);
     }
   }
-  // Build malformed snapshots directly so the fixture's checkout remains intact.
+  // Build synthetic snapshots directly so the fixture's checkout remains intact.
   const note = git('rev-parse', first + ':wiki/Checklist.md');
   git('tag', '-a', 'tagged-note', '-m', 'PRIVATE', note);
   const tagged = git('rev-parse', 'refs/tags/tagged-note');
   const unsafe = /^Unsafe or unsupported vault entry, or unreadable tree\.\n$/;
-  function malformed(objects: string[], expected: RegExp, entries: string[] = []) {
+  function withSnapshot(objects: string[], entries: string[], check: (revision: string) => void) {
     const input = Buffer.concat(objects.flatMap((oid, index) => [
       Buffer.from((entries[index] ?? '100644 PRIVATE.md') + '\0'), Buffer.from(oid, 'hex'),
     ]));
     const raw = join(root, 'synthetic-tree');
     writeFileSync(raw, input);
-    const tree = git('hash-object', '--literally', '-w', '-t', 'tree', raw);
-    const revision = git('commit-tree', tree, '-p', head, '-m', 'test: malformed snapshot');
+    const treeId = git('hash-object', '--literally', '-w', '-t', 'tree', raw);
+    const revision = git('commit-tree', treeId, '-p', head, '-m', 'test: synthetic snapshot');
     git('update-ref', 'refs/heads/main', revision, head);
     try {
-      run(work, revision, expected);
+      check(revision);
     } finally {
       git('update-ref', 'refs/heads/main', head, revision);
     }
   }
+  function malformed(objects: string[], expected: RegExp, entries: string[] = []) {
+    withSnapshot(objects, entries, (revision) => run(work, revision, expected));
+  }
+
+  // The shared reader and exporter must reject duplicate paths without a preflight check.
+  const workingVault = { owner: 'synthetic', collection: 'example', repo: work };
+  const otherNote = git('rev-parse', first + ':wiki/Other.md');
+  assert.notEqual(note, otherNote);
+  const duplicateEntries = ['100644 Example.md', '100644 Example.md'];
+  const unsafeEntry = /^Unsafe or unsupported vault entry$/;
+  for (const second of [otherNote, note]) {
+    withSnapshot([note, second], duplicateEntries, (revision) => {
+      const destination = join(root, 'duplicate-export');
+      assert.throws(() => tree(work, revision), { message: unsafeEntry });
+      assert.throws(() => exportVault(workingVault, revision, destination), { message: unsafeEntry });
+      assert.equal(existsSync(destination), false);
+    });
+  }
+
+  // Identical blobs at distinct paths must both survive export unchanged.
+  const paths = ['Example.md', 'Other.md'];
+  const source = gitBytes(work, 'cat-file', 'blob', note);
+  withSnapshot([note, note], paths.map((path) => '100644 ' + path), (revision) => {
+    const destination = join(root, 'shared-blob-export');
+    assert.equal(exportVault(workingVault, revision, destination), 2);
+    for (const path of paths) {
+      assert.deepEqual(readFileSync(join(destination, path)), source);
+    }
+  });
+
   malformed([tagged], unreadable);
   malformed([note, note], unsafe);
   const empty = join(root, 'empty');
