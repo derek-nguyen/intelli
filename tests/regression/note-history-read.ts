@@ -37,7 +37,9 @@ test('factory regression', async () => {
     for (const mismatch of [{ id: 'B' }, { revision: 'R2' }]) {
       for (const nextCursor of [null, 'next']) {
         respond({ ...matching, ...mismatch, markdown: 'Rejected fragment', nextCursor });
-        await assert.rejects(client.read('A', 'R1'), changed, 'factory regression');
+        const read = client.read('A', 'R1');
+        assert.equal(await read.then(() => true, () => false), false, 'factory regression');
+        await assert.rejects(read, changed);
         assert.equal(requests.length, 1, 'A mismatched first page must not trigger a continuation');
         const request = requests[0]!;
         assert.equal(request.pathname, '/api/notes/A');
