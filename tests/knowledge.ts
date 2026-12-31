@@ -1,6 +1,6 @@
 import { exerciseDiagrams } from './diagrams.ts';
-import { blocks } from '../src/notes/document.ts';
-import { mermaid, presets, type Kind } from '../src/notes/codec.ts';
+import { blocks } from '../src/ui/knowledge/document.ts';
+import { mermaid, presets, type Kind } from '../src/ui/knowledge/codec.ts';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -19,6 +19,166 @@ import { publish, type Policy } from '../server/publisher.ts';
 import { markdown, resolveLinks, type Note } from '../server/markdown.ts';
 import { fixture } from './vault.ts';
 import { isolated, encryptedCopy } from './postgres.ts';
+import { evaluate, verifyComparison, type Question, type Row } from '../scripts/recall-score.ts';
+
+function exerciseComparisonReceipts() {
+  const request = { number: 17, task: 'synthetic-recall', base: 'base-revision', head: 'head-revision' };
+  const pins = {
+    suite: 'synthetic-suite', harness: 'synthetic-harness',
+    sizes: { development: 1, native: 1, fresh: 1, indirect: 1, validation: 2 },
+  };
+  const path = 'wiki/Beacon.md';
+  const note: Note = {
+    path, id: 'beacon', revision: 'snapshot', version: 1, recorded: '',
+    document: markdown(path, 'Beacon signal.\n\nHarbor light.'),
+  };
+  const cases: Question[] = [
+    { suite: 'development', scope: 'compiled', expected: [path], terms: ['absent'], k: 1 },
+    { suite: 'fresh', scope: 'compiled', expected: [], terms: [], k: 1 },
+    { suite: 'indirect', scope: 'compiled', expected: [], terms: [], k: 1 },
+  ];
+  const hits: Row = { ms: 30000, hits: [[0, 0], [0, 1]] };
+  const empty: Row = { ms: 0, hits: [] };
+  const baseline = [hits, empty, hits];
+  const receipt = (nearby: Row[], expanded?: Row[]) => ({
+    ...request, kind: 'factory', suite: pins.suite, harness: pins.harness, baseline_retries: 0,
+    ...evaluate([note], cases, { nearby: baseline }, expanded ? { nearby, expanded } : { nearby }),
+  });
+  const verify = (value: unknown) => verifyComparison(value, request, pins);
+  const invalid = (value: unknown) => {
+    assert.throws(() => verify(value), { name: 'Error', message: 'Invalid comparison receipt' });
+  };
+
+  const pass = receipt(baseline);
+  assert.equal(pass.reports.nearby.development.before.verifiedSpans, 2);
+  assert.equal(verify(pass), true);
+  assert.equal(verify({ ...pass, baseline_cached: true, at: '2025-01-01T00:00:00.000Z' }), true);
+  assert.equal(verify({ ...pass, baseline_retries: 1, baseline_cached: false }), true);
+  assert.equal(verify(receipt(baseline, baseline)), true);
+  assert.equal(verify(receipt([hits, empty, empty])), true);
+
+  // Negative cases exchange a pass and a failure without losing a candidate.
+  const swapped = [hits, hits, empty];
+  const regression = receipt(swapped, baseline);
+  const validation = regression.reports.nearby.validation;
+  assert.equal(validation.gained, 1);
+  assert.equal(validation.lost, 1);
+  assert.equal(validation.lostCandidates, 0);
+  assert.equal(validation.before.passed, validation.after.passed);
+  assert.equal(verify(regression), false);
+  assert.equal(verify(receipt(baseline, swapped)), false);
+
+  // The development candidate never satisfied the wording requirement.
+  const candidateLoss = receipt(baseline, [empty, empty, hits]);
+  assert.equal(candidateLoss.reports.expanded.development.lost, 0);
+  assert.equal(candidateLoss.reports.expanded.development.lostCandidates, 1);
+  assert.equal(verify(candidateLoss), false);
+  invalid({ ...candidateLoss, regression: false });
+
+  // A negative case cannot lose an answerable candidate.
+  const mixedCases = [cases[0], cases[1], { ...cases[2], expected: [path], terms: ['absent'] }];
+  const mixed = {
+    ...request, kind: 'factory', suite: pins.suite, harness: pins.harness, baseline_retries: 0,
+    ...evaluate([note], mixedCases, { nearby: baseline }, { nearby: baseline }),
+  };
+  assert.equal(verify(mixed), true);
+  const mixedGroup = mixed.reports.nearby.validation;
+  assert.equal(mixedGroup.after.negatives, 1);
+  assert.equal(mixedGroup.after.answerable, 1);
+  assert.equal(mixedGroup.before.candidates, 1);
+  assert.equal(mixedGroup.after.candidates, 1);
+  mixedGroup.lostCandidates = 1;
+  mixed.regression = true;
+  invalid(mixed);
+
+  // A declining candidate total cannot be concealed by clearing the loss counters.
+  const concealedLoss = structuredClone(candidateLoss);
+  for (const name of ['development', 'native']) {
+    const result = concealedLoss.reports.expanded[name];
+    assert.equal(result.before.candidates, 1);
+    assert.equal(result.after.candidates, 0);
+    result.lostCandidates = 0;
+  }
+  concealedLoss.regression = false;
+  invalid(concealedLoss);
+  invalid({ ...regression, regression: false });
+  invalid({ ...pass, regression: true });
+
+  for (const patch of [
+    { number: 18 }, { task: 'other-task' }, { base: 'other-base' }, { head: 'other-head' },
+    { kind: 'other' }, { suite: 'other-suite' }, { harness: 'other-harness' },
+    { baseline_retries: -1 }, { baseline_retries: 2 }, { baseline_retries: 0.5 },
+    { baseline_retries: '0' }, { baseline_cached: 1 }, { baseline_cached: undefined },
+    { baseline_retries: 1, baseline_cached: true }, { at: 0 }, { at: 'not-a-timestamp' },
+    { at: '2025-02-30T00:00:00Z' }, { regression: 0 }, { reports: null },
+    { reports: { expanded: pass.reports.nearby } },
+    { reports: { ...pass.reports, unexpected: pass.reports.nearby } },
+    { reports: { ...pass.reports, expanded: [] } },
+  ]) invalid({ ...pass, ...patch });
+  for (const value of [null, [], 'synthetic-marker', 1]) invalid(value);
+  for (const field of Object.keys(pass)) {
+    const incomplete = { ...pass };
+    Reflect.deleteProperty(incomplete, field);
+    invalid(incomplete);
+  }
+  const missingGroup = structuredClone(pass);
+  delete missingGroup.reports.nearby.native;
+  invalid(missingGroup);
+  const extraGroup = structuredClone(pass);
+  extraGroup.reports.nearby.unexpected = extraGroup.reports.nearby.fresh;
+  invalid(extraGroup);
+  assert.throws(() => verifyComparison(pass, request, {
+    ...pins, sizes: { ...pins.sizes, fresh: 2 },
+  }), { name: 'Error', message: 'Invalid comparison receipt' });
+
+  const group = pass.reports.nearby.development;
+  for (const field of Object.keys(group)) {
+    const incomplete = structuredClone(pass);
+    Reflect.deleteProperty(incomplete.reports.nearby.development, field);
+    invalid(incomplete);
+  }
+  for (const side of ['before', 'after'] as const) {
+    for (const field of Object.keys(group[side])) {
+      const incomplete = structuredClone(pass);
+      Reflect.deleteProperty(incomplete.reports.nearby.development[side], field);
+      invalid(incomplete);
+    }
+    for (const patch of [
+      { cases: 0 }, { answerable: 0 }, { negatives: 1 }, { passed: -1 }, { top1: 0.5 },
+      { top3: 2 }, { top10: '1' }, { candidates: Number.MAX_SAFE_INTEGER + 1 },
+      { evidence3: -1 }, { wording: 2 }, { supported: 2 }, { abstained: 2 },
+      { verifiedSpans: 221 }, { verifiedSpans: -1 }, { verifiedSpans: 1.5 },
+      { p95ms: 30001 }, { p95ms: -1 }, { p95ms: 0.5 },
+      { mrr: NaN }, { mrr: Infinity }, { mrr: -0.01 }, { mrr: 1.01 }, { mrr: '1' },
+    ]) {
+      const malformed = structuredClone(pass);
+      Object.assign(malformed.reports.nearby.development[side], patch);
+      invalid(malformed);
+    }
+  }
+  for (const patch of [
+    { gained: 1 }, { lost: -1 }, { lostCandidates: 0.5 }, { demoted: 2 },
+    { gained: Number.MAX_SAFE_INTEGER + 1 }, { lost: '0' },
+  ]) {
+    const malformed = structuredClone(pass);
+    Object.assign(malformed.reports.nearby.development, patch);
+    invalid(malformed);
+  }
+
+  // A measured loss must not short-circuit validation of a later mode or group.
+  const lateFailure = structuredClone(regression);
+  lateFailure.reports.expanded.validation.after.p95ms = 30001;
+  invalid(lateFailure);
+  const lateMissing = structuredClone(regression);
+  delete lateMissing.reports.expanded.indirect;
+  invalid(lateMissing);
+  const throwing = Object.defineProperty({ ...pass }, 'task', {
+    enumerable: true, get() { throw new Error('synthetic-marker'); },
+  });
+  invalid(throwing);
+}
+
+exerciseComparisonReceipts();
 
 // Exercise the shared declaration boundary in the CI suite as well as snapshot preflight.
 for (const invalid of [
@@ -161,7 +321,7 @@ try {
         reader,
         writer,
         () => config,
-        () => ({ clientId: client.id, knowledge: v.collection, proposal })
+        () => ({ clientId: client.id, knowledge: v.collection, proposal }), true
       );
       async function start(server: typeof web) {
         server.listen(0, '127.0.0.1');
@@ -179,8 +339,8 @@ try {
           method: body ? 'POST' : 'GET',
           body: JSON.stringify(body),
         });
-      async function request(name?: string, args?: object, token = client.token) {
-        const response = await fetch(endpoint + '/mcp', {
+      async function request(name?: string, args?: object, token = client.token, base = endpoint) {
+        const response = await fetch(base + '/mcp', {
           method: 'POST',
           headers: {
             accept: 'application/json, text/event-stream',
@@ -218,7 +378,7 @@ try {
           const response = await http('recent-notes');
           assert.equal(response.status, 200);
           assert.match(response.headers.get('cache-control') ?? '', /no-store/);
-          const result = knowledgeTools.list_recent_notes.output.parse(await call(recentTool, {}));
+          const result = knowledgeTools.list_recent_notes.output.parse((await request(recentTool, {}, client.token, url)).structuredContent);
           assert.deepEqual(await response.json(), result);
           assert.deepEqual(Object.keys(result).sort(), ['checkedAt', 'items', 'snapshot', 'stale']);
           for (const item of result.items) {
@@ -231,7 +391,7 @@ try {
           const response = await http('recent-notes');
           assert.equal(response.status, status);
           assert.deepEqual(await response.json(), { code });
-          assert.deepEqual(await call(recentTool, {}), { code });
+          assert.deepEqual((await request(recentTool, {}, client.token, url)).structuredContent, { code });
         };
         assert.ok(!(await call()).includes(recentTool));
         await recentError(403, 'forbidden');
@@ -255,10 +415,11 @@ try {
         assert.equal(find('Checklist').document.links[3].id, quote.id);
         await pool.query(grantSQL, ['read']);
         const readTools = await call();
-        assert.equal(readTools.length, 10);
-        assert.ok(readTools.includes(recentTool));
+        assert.equal(readTools.length, 9);
+        assert.ok(!readTools.includes(recentTool));
+        assert.deepEqual(await call(recentTool, {}), { code: 'forbidden' });
         assert.ok(!readTools.includes('save_notes'));
-        const recentDiscovery = (await request()).tools.find(
+        const recentDiscovery = (await request(undefined, undefined, client.token, url)).tools.find(
           (tool: { name: string }) => tool.name === recentTool
         );
         assert.ok(recentDiscovery);
@@ -268,7 +429,7 @@ try {
         assert.deepEqual(await call(recentTool, {}, hiddenToken), { code: 'forbidden' });
         assert.equal((await http('recent-notes', undefined, reviewer.token)).status, 403);
         for (const field of ['limit', 'cursor', 'query', 'scope', 'id', 'collection']) {
-          assert.deepEqual(await call(recentTool, { [field]: '1' }), { code: 'invalid_input' });
+          assert.deepEqual((await request(recentTool, { [field]: '1' }, client.token, url)).structuredContent, { code: 'invalid_input' });
           const response = await http('recent-notes?' + field + '=1');
           assert.equal(response.status, 400);
           assert.deepEqual(await response.json(), { code: 'invalid_input' });
@@ -305,7 +466,7 @@ try {
         assert.deepEqual(await dispatchResponse.json(), openedDispatch);
         assert.deepEqual(await recentBoth(), initialRecent);
         assert.deepEqual(await knowledge(reader, null, current, recentTool, {}, offline), initialRecent);
-        const recentMessage = await request(recentTool, {});
+        const recentMessage = await request(recentTool, {}, client.token, url);
         assert.deepEqual(recentMessage.structuredContent, initialRecent);
         for (const item of initialRecent.items) {
           assert.ok(!JSON.stringify(recentMessage.content).includes(item.path));
@@ -634,12 +795,39 @@ try {
           expectedVersion: 0,
           edits: [capture, revise],
         };
-        const send = (input: object) => call('save_notes', input);
+        // Direct saves, sourced captures and promotions belong to the local editor.
+        // Exercise the narrower remote writer under the actual split DB roles below.
+        // tests/reviewed covers both remote operations through owner confirmation.
+        const send = async (input: object) => (await request('save_notes', input, client.token, url)).structuredContent;
         const receipt = (id: string) => call('get_note_change', { id });
         await pool.query(grantSQL, ['capture']);
-        assert.equal((await call()).length, 11);
+        assert.equal((await call()).length, 10);
+        assert.equal((await call('save_notes', save)).code, 'invalid_input');
+        const heldCapture = {
+          requestId: 'review-only',
+          reason: 'Remote approval gate',
+          expectedVersion: 0,
+          snapshot: head(v),
+          hold: true,
+          pins: [],
+          edits: [{op:'capture', captureId:'review-only', expectedVersion:0, title:'Held', text:'Hold me.'}],
+        };
+        assert.equal((await call('save_notes', {...heldCapture, hold:false})).code, 'invalid_input');
+        assert.equal((await call('save_notes', {...heldCapture, approved:true})).code, 'invalid_input');
+        assert.equal((await call('save_notes', {...heldCapture, edits:[revise]})).code, 'forbidden');
         assert.equal((await send(save)).code, 'forbidden');
         assert.equal((await pool.query('SELECT * FROM kb_requests')).rowCount, 0);
+        const remoteJob = await call('save_notes', heldCapture);
+        assert.equal(remoteJob.status, 'queued');
+        assert.deepEqual(await call('save_notes', heldCapture), remoteJob);
+        await publish(pool, v, policy);
+        assert.equal((await receipt(remoteJob.id)).status, 'held');
+        await publish(pool, v, {
+          ...policy,
+          check: async (stage, repo, revision) => ({ revision, decision: stage === 'review' ? 'reject' : 'pass' }),
+        });
+        assert.equal((await receipt(remoteJob.id)).status, 'rejected');
+        assert.equal(head(v), heldCapture.snapshot);
         await pool.query(grantSQL, ['revise']);
         assert.equal(
           (await send({ ...save, edits: [capture, { ...revise, id: quote.id }] })).code,

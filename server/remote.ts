@@ -1,3 +1,4 @@
+import { privateApi } from './private-api.ts';
 import { timingSafeEqual } from 'node:crypto';
 import { binding, delegation, fromFile } from './remote-access.ts';
 import { createServer } from 'node:http';
@@ -10,7 +11,8 @@ export function remote(
   reader: pg.Pool,
   writer: pg.Pool | null,
   load = () => fromFile(process.env.INTELLI_REMOTE_FILE),
-  grants = () => fromFile(process.env.INTELLI_GRANTS_FILE)
+  grants = () => fromFile(process.env.INTELLI_GRANTS_FILE),
+  transition = false
 ) {
   return createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'private, no-store');
@@ -45,9 +47,14 @@ export function remote(
     };
     try {
       current();
-      if (req.url !== '/mcp' || req.method !== 'POST' || req.headers.origin !== undefined)
-        throw new Problem('forbidden');
-      await mcp(reader, current, req, res, await mcpBody(req), writer);
+      if (req.headers.origin !== undefined) throw new Problem('forbidden');
+      if (transition && req.url === '/mcp' && req.method === 'POST') {
+        await mcp(reader, current, req, res, await mcpBody(req), writer, true);
+        return;
+      }
+      const result = await privateApi(req, reader, writer, current);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(result));
     } catch (error) {
       if (res.headersSent) return void res.end();
       const code = error instanceof Problem ? error.code : 'unavailable';
@@ -93,9 +100,9 @@ if (import.meta.main) {
       writer = null;
     }
   }
-  const server = remote(reader, writer);
+  const server = remote(reader, writer, undefined, undefined, process.argv.includes('--transition'));
   server.listen(4311, process.env.INTELLI_REMOTE_BIND === 'bridge' ? '0.0.0.0' : '127.0.0.1');
-  for (const signal of ['SIGINT', 'SIGTERM'])
+  for (const signal of ['SIGINT', 'SIGTERM', 'disconnect'])
     process.once(signal, () =>
       server.close(() => {
         void reader.end();

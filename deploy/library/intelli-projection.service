@@ -1,0 +1,27 @@
+[Unit]
+Description=Refresh Intelli's committed Markdown snapshot
+After=local-fs.target
+Before=intelli-library.service
+
+[Service]
+Type=oneshot
+RuntimeDirectory=intelli-projection
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+UMask=0077
+ExecStartPre=/usr/bin/install -d -m 0755 /run/intelli-projection/view
+ExecStart=/usr/local/bin/node /docker/personal/intelli/backend/library/project-brain.ts /root/second-brain /run/intelli-projection/view
+ExecStartPost=/usr/bin/chmod 0444 /run/intelli-projection/view/library.json
+ProtectSystem=strict
+ProtectHome=tmpfs
+BindReadOnlyPaths=/root/second-brain/.git
+PrivateNetwork=yes
+PrivateDevices=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+MemoryMax=512M
+LimitCORE=0

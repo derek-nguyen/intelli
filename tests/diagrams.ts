@@ -1,8 +1,8 @@
 import { capture } from './visual.ts';
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright-core';
-import { blocks, diagramChange, replace, restoration } from '../src/notes/document.ts';
-import { mermaid, presets, valid } from '../src/notes/codec.ts';
+import { blocks, diagramChange, replace, restoration } from '../src/ui/knowledge/document.ts';
+import { mermaid, presets, valid } from '../src/ui/knowledge/codec.ts';
 
 const special = { kind: 'Flow', labels: ['<button> & "yes" #35;', 'Review 🗒'] } as const;
 const flow = mermaid({ ...special, labels: [...special.labels] }).replaceAll('\n', '\r\n');

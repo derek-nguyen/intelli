@@ -26,7 +26,7 @@ import {
 } from './contracts.ts';
 import { read } from './queries.ts';
 import { write } from './actions.ts';
-import { discover, knowledge, knowledgeTools, type KnowledgeTool } from './knowledge.ts';
+import { discover, reviewedSave, knowledge, knowledgeTools, type KnowledgeTool } from './knowledge.ts';
 
 export const protocol = '2025-11-25';
 
@@ -193,14 +193,29 @@ export async function mcp(
   req: IncomingMessage,
   res: ServerResponse,
   body: unknown,
-  actionPool: pg.Pool | null = pool
+  actionPool: pg.Pool | null = pool,
+  requireReview = false
 ) {
   if (current().client.reviewer) throw new Problem('forbidden');
   const server = new Server({ name: 'intelli', version: '1.0.0' }, { capabilities: { tools: {} } });
   server.setRequestHandler(ListToolsRequestSchema, async () => {
     const who = current();
     const catalog = tools(who);
-    for (const t of await discover(pool, who, !!actionPool)) catalog.set(t.name, t);
+    for (const t of await discover(pool, who, !!actionPool)) {
+      if (requireReview && t.name === 'list_recent_notes') continue;
+      if (requireReview && t.name === 'save_notes')
+        catalog.set(t.name, {
+          ...t,
+          input: reviewedSave,
+          description:
+            'Request owner review only on explicit user intent. Use hold=true and current snapshot. ' +
+            'Supply pins {id, revision, start, end} copied from source hits for each evidence ID. ' +
+            'Capture to inbox without a source URL. Confirm exact diff separately with the owner. ' +
+            'Never claim saved until verified receipt and exact get_note readback. ' +
+            t.description,
+        });
+      else catalog.set(t.name, t);
+    }
     return {
       tools: [...catalog].map(([name, t]) =>
         ToolSchema.parse({
@@ -223,7 +238,16 @@ export async function mcp(
       const who = current();
       if (Object.hasOwn(knowledgeTools, params.name)) {
         const name = params.name as KnowledgeTool;
-        const result = await knowledge(pool, actionPool, current, name, params.arguments ?? {});
+        if (requireReview && name === 'list_recent_notes') throw new Problem('forbidden');
+        const result = await knowledge(
+          pool,
+          actionPool,
+          current,
+          name,
+          params.arguments ?? {},
+          undefined,
+          requireReview
+        );
         knowledgeTools[name].output.parse(result);
         const message = [
           name,
@@ -233,7 +257,13 @@ export async function mcp(
         ]
           .filter(Boolean)
           .join(' · ');
-        return { structuredContent: result, content: [{ type: 'text' as const, text: message }] };
+        return {
+          structuredContent: result,
+          content: [{
+            type: 'text' as const,
+            text: requireReview ? JSON.stringify(result) : message,
+          }],
+        };
       }
       const tool = tools(who).get(params.name);
       if (!tool || (!tool.view && !actionPool)) throw new Problem('forbidden');

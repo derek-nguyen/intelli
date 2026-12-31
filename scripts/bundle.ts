@@ -6,8 +6,8 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const catalog = process.argv[2];
 const bundles: Record<string, string> = {};
 for (const [page, entry] of Object.entries({
-  today: 'src/ui/today-entry.tsx', review: 'src/ui/review-entry.tsx',
-  filing: 'src/core.ts', storage: 'src/storage.ts', guide: 'src/guide.ts',
+  today: 'src/ui/today/today-entry.tsx', review: 'src/ui/review/review-entry.tsx',
+  filing: 'src/ui/filing/filing-entry.tsx', storage: 'src/ui/filing/storage.ts', guide: 'src/guide.ts',
 })) {
   const result = await build({
     root,

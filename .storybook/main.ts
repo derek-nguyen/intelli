@@ -2,7 +2,7 @@ import type { StorybookConfig } from '@storybook/react-vite';
 import { execFileSync } from 'node:child_process';
 
 const config: StorybookConfig = {
-  stories: ['../src/ui/*.stories.tsx'],
+  stories: ['../src/ui/**/*.stories.tsx'],
   framework: '@storybook/react-vite',
   core: { disableTelemetry: true },
   typescript: { reactDocgen: false },

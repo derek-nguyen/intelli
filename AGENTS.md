@@ -57,3 +57,20 @@ The PR preparation skill owns Intelli's PR template. Use its bundled asset for e
 Use strict TypeScript for app code, Storybook, Node scripts, and tests. Use `.tsx` for JSX and `.ts` elsewhere. Run `npm run typecheck` to check all of them.
 
 For Intelli UI work, follow [DESIGN.md](doc/DESIGN.md) and reuse [the shared stylesheet](src/design-system.css). Develop new reusable components and states in [Storybook](src/ui/) and show them in the [offline guide](doc/design/system.html). Rebuild the pages with `npm run build` and check desktop and phone layouts with `npm run test:browser`.
+
+## Deployment
+
+Komodo manages the `intelli` stack on the VPS. Follow `/docker/personal/intelli/KOMODO.md` for release checks, deployment and recovery. Stage only tested, approved image IDs and keep automatic updates disabled.
+
+Run the manual `deploy-intelli` procedure for `app` only, including sample-only releases. Leave `db` running and coordinate the external publisher separately. The app serves the approved web sample and a private `/api/v1` listener. Keep the reviewer and local MCP on internal loopback.
+
+Prefect Horizon hosts the remote MCP tools in the separate `derek-nguyen/intelli-mcp` project. Verify the paired revisions and current grants before a release. Check the Komodo child deployment, Docker health and image IDs, the private HTTPS sample version, anonymous refusal and authorized tools through the original Composio connection. See the [studio guide](deploy/studio.md).
+
+### Keep production and main synchronized
+
+Production, GitHub `origin/main` and the local `main` checkout must always identify the same Git commit outside an active, coordinated release or recovery. Never deploy a topic branch, uncommitted build or local-only commit. Keep development in separate worktrees and preserve unrelated edits.
+
+1. Fetch GitHub main, inspect the local main checkout and compare the live HTTPS `/version.txt`, Komodo child revision evidence, Docker image IDs and reader manifest with the last release record. Reconcile drift before unrelated changes. Preserve unmerged work and never force-push or reset another checkout.
+2. Test the integrated candidate and merge through the required GitHub checks. Fast-forward a clean local main checkout, build and test the exact merged commit, get approval for its image IDs and deploy in the same release window. Recheck the remote immediately before promotion. If a merge changes the commit, rebuild, retest and confirm the replacement IDs.
+3. After deployment fetch again and require equal full SHAs from `git ls-remote origin refs/heads/main`, `git rev-parse origin/main`, local main HEAD, the HTTPS version and the release record. Verify the deployed artifacts against that record including the reader and API. Record the independent Horizon revision separately. Run live checks and the required post-release cleanup in the VPS runbook.
+4. If any check fails, stop promotion, recover the last healthy release and report exact drift. Reconcile with a reviewed forward correction or revert, rebuild and repeat verification. Never declare a release complete while any of the three differ.

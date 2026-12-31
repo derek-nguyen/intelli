@@ -7,22 +7,22 @@ Start with the client that receives the request, then follow the shared operatio
 | Entry point | Responsibilities and dependencies |
 | --- | --- |
 | [server/main.ts](../server/main.ts) | Starts the loopback HTTP server, checks the database migration, serves reviewer assets and routes `/api` and `/mcp`. Checks host, origin, fetch context and bearer access. Can start the sample site or configured publisher. |
-| [server/remote.ts](../server/remote.ts) | Serves only origin-free `POST /mcp`. Checks credentials and expiry, loads delegation through `server/remote-access.ts` and verifies PostgreSQL roles. An invalid optional writer leaves reads available. |
-| [server/mcp.ts](../server/mcp.ts) | Owns bounded JSON parsing, MCP version checks, SDK transport, tool discovery, dispatch and response validation. Rejects reviewer clients. Both servers use `mcpBody`; local HTTP actions reuse `json`. |
+| [server/remote.ts](../server/remote.ts) | Serves origin-free HTTP operations through [private-api.ts](../server/private-api.ts). The transitional command also accepts authenticated MCP. Checks credentials and expiry, loads delegation through `server/remote-access.ts` and verifies PostgreSQL roles. An invalid optional writer leaves reads available. |
+| [server/mcp.ts](../server/mcp.ts) | Owns bounded JSON parsing, MCP version checks, SDK transport, tool discovery, dispatch and response validation. Rejects reviewer clients. Local and transitional MCP use `mcpBody`. HTTP actions reuse `json`. |
 | [server/knowledge-cli.ts](../server/knowledge-cli.ts) | Runs publication or exports a revision, optionally with summaries. Supplies local or remote authorization and a separate trusted gate. `startPublisher` schedules repeated publication when enabled by the local server. |
 
 `server/contracts.ts` defines shared schemas, principals, permission helpers and problem codes. `server/db.ts` supplies configuration, PostgreSQL pools, transactions and locks. Ordinary views go to `read` in `server/queries.ts`; actions go to `write` in `server/actions.ts`. HTTP and MCP share these operations. Knowledge tools have their own schemas and dispatcher in [server/knowledge.ts](../server/knowledge.ts).
 
 ## Trace a read: search_notes
 
-1. Locally, `GET /api/notes?query=orchard` reaches `app`, which converts query parameters and selects `search_notes`. Alternatively, send an MCP `tools/call` for `search_notes` with arguments `{"query":"orchard"}` to either `/mcp` endpoint. `mcpBody` validates the envelope and returns the original body, including its request ID. The SDK handler dispatches the tool.
+1. Horizon maps the reviewed `search_notes` tool to private `GET /api/v1/notes?query=orchard`. Locally, `GET /api/notes?query=orchard` reaches `app`, which converts query parameters and selects `search_notes`. Alternatively, send an MCP `tools/call` for `search_notes` with arguments `{"query":"orchard"}` to local `/mcp`. `mcpBody` validates the envelope and returns the original body, including its request ID. The SDK handler dispatches the tool.
 2. Both paths call `knowledge`. It derives the owner, client and collection, requires a live read grant and parses `searchInput`. Discovery filters the advertised tools but does not replace authorization at invocation.
 3. A read-only, repeatable-read transaction obtains snapshot metadata, current notes through `server/vault.ts` and compatible passage vectors from PostgreSQL. [server/retrieval.ts](../server/retrieval.ts) filters scope and combines local semantic scores from `server/embedding.ts` with regex matches. One failed branch yields degraded results; losing both makes search unavailable.
 4. `page` binds pagination to the request and snapshot context. `knowledge` rechecks identity and grants before returning. HTTP sends JSON; MCP validates the output and adds a text summary.
 
 ## Trace a write: save_notes
 
-`POST /api/actions/save_notes` and the MCP tool both reach `knowledge`. A writer is mandatory. Inside `enqueue`, an owner lock protects identity and grant checks. Each edit needs its capture or revise grant in addition to read access. An identical retry returns the existing receipt; changing the payload under the same request ID conflicts. New requests require a fresh snapshot and valid edits. PostgreSQL stores the request, grants and base revision in `kb_requests`, not a completed Git write.
+`POST /api/actions/save_notes` and the MCP tool both reach `knowledge`. A writer is mandatory. The private API also requires an explicit hold, a matching snapshot and pinned evidence for revisions. The separate operator checks the candidate and a time-limited independent decision before publication. Inside `enqueue`, an owner lock protects identity and grant checks. Each edit needs its capture or revise grant in addition to read access. An identical retry returns the existing receipt; changing the payload under the same request ID conflicts. New requests require a fresh snapshot and valid edits. PostgreSQL stores the request, grants and base revision in `kb_requests`, not a completed Git write.
 
 [server/publisher.ts](../server/publisher.ts) locks the collection and resumes nonterminal jobs using `kb_journal`. It rechecks authority, grants and the Git base, prepares a candidate in an isolated clone, validates it and pushes a job branch. Branch checks and any requested review precede a conditional update of the synthetic vault's `main` reference.
 
@@ -48,7 +48,7 @@ Suppose repeated hits from one note crowd out another in nearby mode. Create two
 
 ### Add a read-only knowledge tool
 
-For a proposed `count_notes` tool, define strict input and output schemas in `knowledgeTools` and implement the count in `knowledge` against the authorized snapshot. Keep the final grant recheck. `discover` enumerates that registry and `mcp.ts` already dispatches registered knowledge tools. Expect a reader to see and call the tool, but a client without a read grant to receive `forbidden` even on a direct call. Cover both cases in `tests/knowledge.ts`. Use [tests/api.ts](../tests/api.ts) for local HTTP and MCP routing and [tests/remote.ts](../tests/remote.ts) for remote authentication and delegation.
+For a proposed `count_notes` tool, define strict input and output schemas in `knowledgeTools` and implement the count in `knowledge` against the authorized snapshot. Keep the final grant recheck. `discover` enumerates that registry and `mcp.ts` already dispatches registered knowledge tools. The Horizon catalog is separate. An additional hosted operation requires explicit review of the private route, permissions and schema fixture. Expect a local reader to see and call the tool, but a client without a read grant to receive `forbidden` even on a direct call. Cover both cases in `tests/knowledge.ts`. Use [tests/api.ts](../tests/api.ts) for local HTTP and MCP routing and [tests/remote.ts](../tests/remote.ts) for remote authentication and delegation.
 
 ### Change a write policy
 

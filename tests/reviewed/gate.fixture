@@ -1,0 +1,26 @@
+#!/usr/bin/python3
+import subprocess,sys,json,re
+stage,repo,sha,base,job=sys.argv[1:]
+def git(*args):
+ return subprocess.check_output(['git','-c','core.hooksPath=/dev/null','-C',repo,*args],stderr=subprocess.DEVNULL)
+assert re.fullmatch('[a-f0-9]{40}',sha) and re.fullmatch('[a-f0-9]{40}',base)
+assert re.fullmatch('[a-f0-9-]{36}',job)
+assert stage in ('validate','branch','main','review')
+assert git('rev-list','--parents','-n1',sha).decode().strip().split()==[sha,base]
+if stage!='validate':
+ assert re.fullmatch('/tmp/intelli-kb-fixture-[a-zA-Z0-9]+/scratch.git',repo)
+ assert git('rev-parse','refs/heads/intelli/'+job).decode().strip()==sha
+ assert git('rev-parse','refs/heads/main').decode().strip()==(sha if stage=='main' else base)
+files=git('diff','--name-only','-z',base,sha).decode().strip('\0').split('\0')
+assert 1<=len(files)<=12
+for path in files:
+ assert re.fullmatch(r'(?:wiki/(?:[A-Za-z0-9_-]+/)*|inbox/|sources/)[A-Za-z0-9_-]+\.md',path)
+ assert git('ls-tree',sha,'--',path).startswith(b'100644 blob ')
+ previous=git('ls-tree',base,'--',path)
+ if path.startswith('wiki/'):
+  assert previous.startswith(b'100644 blob ')
+ else:
+  assert not previous
+ body=git('show',sha+':'+path)
+ assert len(body)<=131072 and b'\x00' not in body and body.decode('utf8').startswith('---\n')
+print(json.dumps({'revision':sha,'decision':'pending' if stage=='review' else 'pass'}))

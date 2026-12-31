@@ -12,21 +12,21 @@ Sign in to the local reviewer and choose **Workspace**. It opens on **Today**. S
 
 Choose **Unassigned** to find projects without visible memberships. Under **Projects and areas**, create an area, pick an existing project and choose **Link project**. Repeat for a second area to share the same project. Matching area names show their IDs. The area filter changes the work list and project list. A project's other visible memberships stay listed.
 
-**Review suggestions** shows the assistant, reason, evidence references and proposed change. Enter a review reason and choose **Approve** or **Reject**. A conflict requires **Reload** before another decision. Use **Sign out** or refresh the browser to clear the in-memory token. The offline Home page and hosted sample have no reviewer access.
+**Review suggestions** shows the assistant, reason, evidence references and proposed change. Enter a review reason and choose **Approve** or **Reject**. Enter in the reason field leaves the request pending. If a decision conflicts, choose **Refresh request** beside your reason and check the updated values before deciding. Use **Sign out** or refresh the browser to clear the in-memory token. The offline Home page and hosted sample have no reviewer access.
 
 With Knowledge Base enabled, an assistant can [save and recall project notes](doc/knowledge-base.md#project-notes) through the same MCP connection. Use the project ID so one note can serve work in several areas.
 
 ## Offline sample
 
-Open [Home](today.html) in your browser for the offline Daily Briefing. Start with the top priority and open its sample interview notes. Below the other priorities, Upcoming shows the rest of the local day. Choose **View week** to see the supplied events from Monday through Sunday. The refresh times describe the sample generated when the page opened. No accounts are connected.
+Open [Home](today.html) in your browser for the offline Daily Briefing. Start with the top priority and open its sample interview notes. Below the other priorities, Upcoming shows the rest of the local day. Choose **View week** to see the supplied events from Monday through Sunday. The sample follows the local clock and refreshes every minute. Passing the interview time leaves its preparation task open. No accounts are connected.
 
-Choose **Decision review** and switch between Jan 5, 7 and 9 to follow a fictional studio from idea to outcome. Expand each option to compare risk, time and missing evidence. See the [data model walkthrough](ontology/README.md) for source references, calculations and offline checks.
+Choose **Decision review** and switch between Jan 5, 7 and 9 to follow a fictional studio from idea to outcome. Expand an option to compare risk, time and missing evidence. It stays open across dates. The January 9 target shows its previous value. See the [data model walkthrough](ontology/README.md) for source references, calculations and offline checks.
 
 Choose **SEC Filing Analysis** to resume your shortlist in the same browser at the original file location.
 
 ## SEC Filing Analysis
 
-Filing desk turns operating problems disclosed in SEC filings into source-linked business hypotheses you can compare and test with buyers. Download or clone this repository, then open [filing-desk.html](filing-desk.html) in a browser. The desk works offline. Your shortlist, linked ideas, source checks, excerpts and ownership scenarios stay in that browser. To keep a portable copy of a finding, choose **Export brief → Download .md**.
+Filing desk turns operating problems disclosed in SEC filings into source-linked business hypotheses you can compare and test with buyers. Download or clone this repository, then open [filing-desk.html](filing-desk.html) in a browser. The desk works offline. Your shortlist, linked ideas, source checks, excerpts and ownership scenarios stay in that browser. To keep a portable copy of a finding, choose **More → Export brief → Download .md**.
 
 For the app and optional SEC downloader, [download the repository ZIP](https://github.com/derek-nguyen/intelli/archive/refs/heads/main.zip), extract it, and open the included `filing-desk.html`.
 
@@ -75,7 +75,25 @@ Use [Intelli’s design system](doc/DESIGN.md) for new screens. Open the [intera
 
 See the [OpenSpec workflow](AGENTS.md#openspec-workflow) and [planned changes](openspec/changes/). Run OpenSpec commands from the repository root.
 
-The editable interface is in [src](src/). Use Node.js 22.20+ and Python 3.9+. Rebuild the standalone pages and run the offline regression checks from the repository root.
+### Source layout
+
+Each frontend feature keeps its React entry point, components and feature-specific styles or stories together in [src/ui](src/ui/). The shared [workspace frame](src/ui/Workspace.tsx) and [design tokens](src/design-system.css) apply across features.
+
+| Location | What to edit |
+| --- | --- |
+| [today](src/ui/today/) and [review](src/ui/review/) | Home and Decision Review |
+| [filing](src/ui/filing/) | React Filing Desk, including navigation, findings, evidence, import and local storage |
+| [goals](src/ui/goals/) | Goals, areas and approval workflows |
+| [knowledge](src/ui/knowledge/) | Markdown editor and diagrams for the local studio |
+| [library](src/ui/library/) | Read-only personal Second Brain reader with its own access checks in [server/library.ts](server/library.ts) |
+| [server](server/) and [ontology](ontology/) | TypeScript services and domain model |
+| [scripts](scripts/), [tests](tests/) and [deploy](deploy/) | Build tools, regression checks and deployment files |
+
+Vite builds the React pages for the existing TypeScript services and offline HTML files. The [API image](deploy/api.Dockerfile) builds only the studio pages. The private reader has a [separate deployment](deploy/library/README.md). Rebuild the generated HTML files in the repository root and the guide in [doc/design](doc/design/) after editing their sources.
+
+### Local checks
+
+Use Node.js 22.20+ and Python 3.9+. Rebuild the standalone pages and run the offline regression checks from the repository root.
 
 In a Git checkout, `npm ci` installs a Husky `commit-msg` hook that checks [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/) and [Intelli’s allowed types](AGENTS.md#classifying-changes) with commitlint. Types are case-insensitive. Use `feat(ui): add the daily briefing` for a feature or `fix: preserve the shortlist` for a fix. Mark a breaking change with `!` before the colon or a `BREAKING CHANGE: <description>` footer. Leave a blank line before the body and footer block.
 
@@ -113,6 +131,6 @@ The [original filing desk](doc/design/prototypes/filing-desk.html) and [inbox pr
 
 ## Private sample
 
-For an installation with Goals and Composio, follow the [single-project Docker guide](deploy/studio.md). It keeps the static site, local reviewer, MCP and PostgreSQL in one Compose application.
+For an installation with Goals and Composio, follow the [single-project Docker guide](deploy/studio.md). Horizon serves remote MCP tools over the private API. The studio runs the app and PostgreSQL under Komodo.
 
 Run `python3 scripts/build.py --hosted --version preview` after installing development dependencies to build only the sample files in `dist/hosted/`. Open `dist/hosted/index.html` for a local preview. The hosted catalog uses fictional records. Local files and HTTPS addresses have separate browser storage. See the [release runbook](deploy/README.md) for Docker checks, private access and rollback.

@@ -1,0 +1,26 @@
+.library { max-width: 780px; overflow-wrap: anywhere }
+.library .page-bar { gap: 16px; flex-wrap: wrap }
+.library-filter, .library-paging { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0 }
+.library-filter input { flex: 1 1 260px }
+.library-filter select { flex: 1 1 130px }
+.library :is(input, select, button), .library-action {
+  font: inherit; min-width: 0; min-height: 44px; padding: 9px 14px; border-radius: var(--radius-control);
+  background: var(--canvas); border: 1px solid var(--control-border); color: var(--ink)
+}
+.library-filter input { font-size: 16px }
+.library button, .library-action { cursor: pointer; color: var(--accent); font-weight: 600; text-decoration: none }
+.library-action, .library-back { display: inline-flex; min-height: 44px; align-items: center }
+.library :is(button, .library-action):hover, .library-row:hover { background: var(--surface) }
+.library :is(button, .library-action):active, .library-row:active { background: var(--selected) }
+.library article { font-size: 16px; line-height: 1.7; max-width: 70ch; padding-block: 16px }
+.library article :is(p, pre, ul, ol, blockquote) { margin-block: 12px }
+.library article :is(ul, ol) { padding-left: 24px }
+.library article :is(h2, h3) { margin-top: 24px; font-size: 1.15em }
+.library article h2 { font-size: 1.35em }
+.library article a { color: var(--accent) }
+.library article :is(pre, blockquote) { margin-inline: 0; padding: 14px; background: var(--surface); white-space: pre-wrap }
+.library .group { margin-top: 24px }
+.library .heading { padding: 10px 14px }
+.library-row { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 12px 14px; text-decoration: none; border-bottom: 1px solid var(--line); overflow-wrap: anywhere }
+.library-row small { display: block; color: var(--muted); margin-top: 3px; font-size: var(--support) }
+.library-row svg { flex: none }

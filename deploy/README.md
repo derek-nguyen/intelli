@@ -1,6 +1,6 @@
 # Private sample release
 
-This guide covers the standalone site. For an existing [three-service studio](studio.md), keep the studio Compose file and follow its update and recovery steps. Both installations use the same reviewed static image and approval receipt.
+This guide covers the standalone site. For an existing [Komodo studio](studio.md), keep the studio Compose file and follow its update and recovery steps. Both installations use the same reviewed static image and approval receipt.
 
 The web root contains Today, the studio review, sample SEC Filing Analysis and a release identifier. Each browser stores its own research at its own origin. Keep the HTTPS hostname and port stable across upgrades. Do not use this edition for personal records.
 
@@ -35,3 +35,16 @@ Use the commit in `version.txt` to identify the source. A dirty checkout gets a 
 If access is broader than intended, immediately withdraw only this dedicated listener with `tailscale serve --https="$HTTPS_PORT" off`. Verify the other routes remain intact. For an initial failure stop only the Intelli service with `docker compose stop web` from its installed directory with the attempted image ID exported.
 
 For a broken replacement, run the promotion command with the previous approved ID and its saved receipt. Restore the corresponding `.env` entry. Verify the version, working pages and previously saved shortlist at the same origin. Record the rollback. This stateless procedure cannot recover browser storage cleared by the user.
+
+## Post-release cleanup on the Intelli VPS
+
+After the app-only Komodo release passes live verification, finish the mandatory cleanup section of `/docker/personal/intelli/KOMODO.md`. Install the reviewed standalone [cleanup script](../scripts/post-release-cleanup.ts) beside that runbook with root ownership and mode 0700. Use Node 22.20+ and run it on the host from the service directory. Keep deployment files and the report off Git.
+
+Use the rollout directory name, which must identify a verified release with `env.approved`, `env.before` and `recovery.sha256`. Put disposable build logs in a root-only `scratch/` directory inside that rollout. Keep durable release evidence outside it. Preview first. For each superseded test image, supply its full ID only after checking other projects, review status, rollback references and pending work.
+
+```sh
+node post-release-cleanup.ts "$release" --dry-run
+node post-release-cleanup.ts "$release" --apply
+```
+
+Optional image IDs go after the mode flag in both runs. The tool verifies the live pair, previous pair, Docker references and recovery checksums. It limits image deletion to explicitly selected Intelli review builds. It never removes worktrees, backups, volumes, branches or a shared Docker cache. Finish the human checks in the host runbook and record the measured change.
