@@ -1,0 +1,34 @@
+[Unit]
+Description=Intelli owner-only Second Brain reader
+Wants=intelli-projection.service
+After=intelli-projection.service
+
+[Service]
+DynamicUser=yes
+RuntimeDirectory=intelli-library
+RuntimeDirectoryMode=0700
+UMask=0077
+BindReadOnlyPaths=/run/intelli-projection/view:/mnt
+BindReadOnlyPaths=/docker/personal/intelli/backend/library/web:/opt/intelli-reader
+LoadCredential=owner:/docker/personal/intelli/backend/library/owner
+EnvironmentFile=/docker/personal/intelli/backend/library/host.env
+ExecStart=/opt/intelli-reader/node /opt/intelli-reader/library.ts /run/intelli-library/http.sock /mnt /opt/intelli-reader %d/owner ${LIBRARY_HOST}
+Restart=on-failure
+RestartSec=4
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+CapabilityBoundingSet=
+MemoryMax=512M
+LimitCORE=0
+TasksMax=32
+
+[Install]
+WantedBy=multi-user.target

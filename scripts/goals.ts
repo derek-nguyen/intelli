@@ -1,7 +1,7 @@
 import { build } from 'vite';
 import { readFileSync, writeFileSync } from 'node:fs';
 
-for (const page of ['goals', 'knowledge']) {
+for (const page of ['goals', 'knowledge', 'library']) {
   await build({
     configFile: false,
     envDir: false,

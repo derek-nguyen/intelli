@@ -138,3 +138,8 @@ import { createRoot } from 'react-dom/client';
 import { createElement } from 'react';
 import { DiagramExample } from './notes/Diagram.tsx';
 createRoot(document.querySelector('#diagram-demo')!).render(createElement(DiagramExample));
+
+import { NoteRow } from './ui/NoteRow';
+createRoot(document.querySelector('#library-row')!).render(createElement(NoteRow, {
+  item: {id:'library-demo', title:'Research journal', path:'wiki/research/journal.md'}
+}));
