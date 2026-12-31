@@ -1,0 +1,44 @@
+/* UI UX Pro Max · Productivity Tool / Friendly SaaS / Dashboard Data */
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('./fonts/plus-jakarta-sans.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Fira Code';
+  font-weight: 300 700;
+  font-display: swap;
+  src: url('./fonts/fira-code.woff2') format('woff2');
+}
+:root {
+  --font: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --mono: 'Fira Code', ui-monospace, monospace;
+  --primary: #0D9488;
+  --secondary: #14B8A6;
+  --accent: #EA580C;
+  --on-accent: #000000;
+  --background: #F0FDFA;
+  --canvas: #FFFFFF;
+  --ink: #134E4A;
+  --surface: #E8F1F4;
+  --muted: #475569;
+  --selected: #99F6E4;
+  --danger: #DC2626;
+  --focus: var(--primary);
+
+  /* Darken teal for small text. Keep brighter colors for fills and lines. */
+  --link: #096C64;
+  --line: #CFDFDC;
+  --control-border: #718986;
+  --frame: #0C3635;
+  --rail-muted: #B2D6CF;
+  --rail-hover: #1C514D;
+  --fresh: #08786B;
+  --warning: #963807;
+  --warning-bg: #FFF2E5;
+  --warning-line: #F9B77E;
+  --sample: #FF9859;
+  --wash: #D6F6ED;
+  --transition: 160ms ease;
+}

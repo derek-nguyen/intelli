@@ -1,5 +1,8 @@
+import {renderToStaticMarkup} from 'react-dom/server';
+const ownerHTML = ({id}: {id:string}, options: ReturnType<typeof api.ownerRestore> | null) =>
+  renderToStaticMarkup(api.OwnershipPanel({id,options}));
 import assert from 'node:assert/strict';
-import * as api from '../src/ownership.ts';
+import * as api from '../src/ui/filing/ownership.ts';
 
 const finding = {id:'promos'};
 const state = {id:'promos',ownership:api.ownerRestore(null)};
@@ -11,9 +14,9 @@ function lines(data: Record<string, unknown>) {
   return Object.fromEntries(api.ownerLines(finding,api.ownerRecord(data)));
 }
 assert.deepEqual(Object.keys(api.ownerRestore(null).byFinding),[]);
-assert.match(api.ownerHTML(finding,null),/Unknown until annual revenue/);
-assert.match(api.ownerHTML(finding,null),/class="owner-exposure" hidden/);
-assert.match(api.ownerHTML(finding,null),/<details class="owner-historical">/);
+assert.match(ownerHTML(finding,null),/Unknown until annual revenue/);
+assert.match(ownerHTML(finding,null),/class="owner-exposure" hidden/);
+assert.match(ownerHTML(finding,null),/<details class="owner-historical">/);
 assert.equal(api.ownerSummary(finding,null).includes('nine-person'),false);
 assert.equal(api.ownerRestore({byFinding:{promos:{legacy:'true'}}}).byFinding.promos.legacy,false);
 assert.match(api.ownerSummary(finding,null),/\(build, \$10M\+/);
@@ -42,9 +45,9 @@ assert.match(lines({...large,mode:'buy'})['Largest group lost'],/Enter the large
 assert.match(lines({...large,tax:80})['Cost ceiling'],/\$0/);
 assert.match(lines({...large,tax:80.01})['Cost ceiling'],/unreachable/);
 set('revenue','10000000'); set('tax','25'); set('mode','buy'); set('costs','6900000'); set('share','10');
-assert.match(api.ownerHTML(finding,state.ownership),/\$1,575,000/);
+assert.match(ownerHTML(finding,state.ownership),/\$1,575,000/);
 assert.match(api.ownerSummary(finding,state.ownership),/10% of annual revenue/);
-assert.equal(api.ownerHTML(finding,state.ownership).includes('class="owner-exposure" hidden'),false);
+assert.equal(ownerHTML(finding,state.ownership).includes('class="owner-exposure" hidden'),false);
 set('goal','small'); set('remote','covered');
 assert.match(api.ownerSummary(finding,state.ownership),/under \$2M annual revenue/);
 const other = api.ownerSummary({id:'region'},state.ownership);
@@ -70,7 +73,7 @@ changeLegacy('legacy','on',false); changeLegacy('mode','build');
 assert.equal(api.ownerSummary(finding,legacyState.ownership).includes('Earlier staffing test'),false);
 assert.equal(legacyState.ownership.byFinding.promos.maxShare,19.99);
 set('share','101'); set('tax','<img src=x>');
-const html = api.ownerHTML(finding,state.ownership);
+const html = ownerHTML(finding,state.ownership);
 assert.match(html,/aria-invalid="true"/); assert.equal(html.includes('<img src=x>'),false);
 const raw = JSON.parse('{"byFinding":{"__proto__":{"x":"y"},"constructor":{"tax":25},"promos":{"mode":"<img>","goal":"weed","remote":"<img>","costs":"<img>"}}}');
 const clean = api.ownerRestore(raw);

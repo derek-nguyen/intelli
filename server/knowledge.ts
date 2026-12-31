@@ -43,7 +43,43 @@ export const saveInput = z.strictObject({
     .min(1)
     .max(12),
 });
-export type Save = z.infer<typeof saveInput>;
+// This server-side contract is selected by the remote handler, never by a tool argument.
+export const reviewedSave = saveInput.extend({
+  hold: z.literal(true),
+  snapshot: revision,
+  pins: z
+    .array(
+      z.strictObject({
+        id,
+        revision,
+        start: z.number().int().nonnegative(),
+        end: z.number().int().positive(),
+      })
+    )
+    .max(12),
+});
+export const queuedSave = z.union([reviewedSave, saveInput]);
+export type Save = z.infer<typeof queuedSave>;
+function validatePins(notes: Note[], save: z.infer<typeof reviewedSave>) {
+  for (const p of save.pins) {
+    const n = notes.find((item) => item.id === p.id);
+    if (!n) throw new Problem('not_found');
+    if (n.revision !== p.revision) throw new Problem('version_conflict');
+    if (p.end <= p.start || p.end - p.start > 1200 || p.end > n.document.raw.length)
+      throw new Problem('invalid_input');
+  }
+  for (const edit of save.edits) {
+    if (
+      edit.op === 'revise' &&
+      edit.evidence.some((id) => id === edit.id || !save.pins.some((pin) => pin.id === id))
+    )
+      throw new Problem('invalid_input');
+    if (edit.op === 'capture') {
+      if (edit.source !== undefined) throw new Problem('invalid_input');
+      if (captureRecords(notes).has(edit.captureId)) throw new Problem('version_conflict');
+    }
+  }
+}
 const changeInput = z.strictObject({ id: z.uuid() });
 type DB = pg.Pool | pg.PoolClient;
 export type Grants = Partial<Record<'read' | 'capture' | 'revise', string>>;
@@ -359,7 +395,12 @@ async function enqueue(pool: pg.Pool, current: () => Principal, who: Principal, 
       )
     ).rows[0];
     if (snapshot?.stale || !snapshot) throw new Problem('unavailable');
-    validateEdits((await db.query<Note>(currentSQL, params.slice(0, 2))).rows, save);
+    const notes = (await db.query<Note>(currentSQL, params.slice(0, 2))).rows;
+    if ('snapshot' in save) {
+      if (save.snapshot !== snapshot.revision) throw new Problem('version_conflict');
+      validatePins(notes, save);
+    }
+    validateEdits(notes, save);
     const job = (
       await db.query<Job>(
         `INSERT INTO kb_requests(owner,collection,client,request,grants,payload,base)
@@ -380,7 +421,8 @@ export async function knowledge(
   current: () => Principal,
   tool: KnowledgeTool,
   input: unknown,
-  model: Encoder = encoder
+  model: Encoder = encoder,
+  requireReview = false
 ): Promise<Record<string, unknown>> {
   const who = current(),
     k = key(who);
@@ -391,7 +433,12 @@ export async function knowledge(
   if (recent) parse(recentInput, input);
   if (tool === 'save_notes') {
     if (!writer) throw new Problem('forbidden');
-    return enqueue(writer, current, who, parse(saveInput, input));
+    return enqueue(
+      writer,
+      current,
+      who,
+      requireReview ? parse(reviewedSave, input) : parse(saveInput, input)
+    );
   }
   if (tool === 'get_note_change') {
     const { id } = parse(changeInput, input);

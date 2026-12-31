@@ -106,7 +106,23 @@ To recover, remove the setting from both processes and restart them. Refresh too
 
 Use one Intelli connection to read, report and check history in the synthetic studio. Six views are always available to an authenticated reader. Current grants add `propose_change` and `record_progress` independently. Chat interfaces using the same connection share its identity, permissions and request IDs. Only the local reviewer can approve or reject proposals.
 
-Run `node server/remote.ts` on port 4311 with its own runtime directory. Keep local reviewer credentials outside that directory. The listener accepts only authenticated POST requests to `/mcp` with no browser origin. Only set `INTELLI_REMOTE_BIND=bridge` inside the isolated Compose network with a loopback-only host port. Limit the Horizon gateway to that one private destination and network port. Never publish the reviewer or database.
+Horizon hosts the remote MCP tools. Its dedicated connection reaches the private HTTP listener on port 4311 through Tailscale. Only set `INTELLI_REMOTE_BIND=bridge` inside the isolated Compose network with a loopback-only host port. Never publish the reviewer or database. The local MCP endpoint stays on internal port 4310.
+
+### Private API for Horizon
+
+The following routes use the `/api/v1` prefix, an independent bearer binding and no browser Origin. Responses are JSON with private, no-store caching. Failure bodies contain only a code. The API rejects paths outside this table. During migration only, `node server/remote.ts --transition` also serves the previous authenticated POST /mcp. The two-container studio starts the private API without that flag.
+
+| Method and path | Purpose |
+| --- | --- |
+| GET /capabilities | Current tool names, Workspace mode and permitted capture or revise operations |
+| GET /goals, /today, /evidence, /decisions, /opportunities, /income | Scoped studio views using the local query fields |
+| GET /notes, /notes/{id}, /note-changes/{id} | Scoped search, content and receipt reads |
+| POST /actions/record_progress, /actions/propose_change | Independently delegated JSON commands |
+| POST /actions/save_notes | Reviewed JSON submission with hold=true, current snapshot and revision-pinned evidence spans |
+
+For example, `GET /api/v1/income?year=2025&currency=USD&day=2026-01-05` returns 78000 in verified ownership income for the synthetic studio. Run `npm run test:api` and `bash tests/reviewed/check.sh` with the pinned test model to check that example, denied operations, held edits and replay after a transport change. Review stays with the local operator. A receipt from a save request alone does not mean the note was published.
+
+The listener uses the following settings.
 
 - `INTELLI_DATABASE_URL` supplies the SELECT-only role used for every view.
 - `INTELLI_ACTION_DATABASE_URL` supplies the separate SELECT and INSERT role with sequence usage for authorized actions. Omit it for a read-only deployment.

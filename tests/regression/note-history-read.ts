@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { notes } from '../../src/notes/client.ts';
+import { notes } from '../../src/ui/knowledge/client.ts';
 
 type Page = {
   id: string;

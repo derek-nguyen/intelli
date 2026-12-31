@@ -62,7 +62,7 @@ await isolated(async (pool, connectAs) => {
     reader,
     writer,
     () => config,
-    () => grants
+    () => grants, true
   );
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -90,6 +90,18 @@ await isolated(async (pool, connectAs) => {
   async function names(key = token) {
     return (await (await send(undefined, key)).json()).result.tools.map((t: { name: string }) => t.name);
   }
+  async function api(path: string, body?: object, key = token) {
+    const response = await fetch(base + '/api/v1/' + path, {
+      method: body ? 'POST' : 'GET',
+      headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const value = await response.json();
+    assert.match(response.headers.get('cache-control')!, /no-store/);
+    if (value.code) assert.ok(response.status >= 400);
+    else assert.equal(response.status, 200);
+    return value;
+  }
   const record = (patch = {}) => invoke('record_progress', { ...measurement, ...patch });
   const propose = () => invoke('propose_change', suggestion);
   try {
@@ -116,6 +128,22 @@ await isolated(async (pool, connectAs) => {
       [...views, 'propose_change', 'record_progress'],
       views,
     ]);
+    assert.equal((await api('capabilities', undefined, '')).code, 'unauthorized');
+    assert.deepEqual((await api('capabilities')).tools, await names());
+    assert.deepEqual((await api('capabilities', undefined, viewer.token)).tools, views);
+    for (const view of views) {
+      const day = '2026-01-05';
+      assert.deepEqual(await api(view.slice(4) + '?day=' + day), await invoke(view, { day }));
+    }
+    const income = await api('income?year=2025&currency=USD&day=2026-01-05');
+    assert.equal(income.items[0].business, 78000);
+    assert.equal((await api('income?year=2025&day=2026-05-01')).items[0].business, null);
+    assert.deepEqual(await api('evidence?id=restricted'), await api('evidence?id=absent'));
+    assert.equal((await api('goals?limit=1&limit=1')).code, 'invalid_input');
+    assert.equal((await api('goals?owner=admin')).code, 'invalid_input');
+    for (const route of ['approve_change','reject_change','create_goal','set_milestone','create_area','link_area'])
+      assert.equal((await api('actions/' + route, {})).code, 'forbidden');
+    assert.equal((await api('actions/record_progress', measurement, viewer.token)).code, 'forbidden');
     // Exercise a scheduled review as well as the due interview in legacy Today.
     await pool.query(`UPDATE intelli_records SET payload=jsonb_set(payload,'{review}','"2026-01-05"')
       WHERE kind='Decision' AND payload ? 'review'`);
@@ -233,11 +261,12 @@ await isolated(async (pool, connectAs) => {
     try {
       await blocker.query('BEGIN');
       await lock(blocker, 'studio');
-      const waiting = Promise.all([record(), suggestArea()]);
+      const waiting = Promise.all([record(), suggestArea(),
+        api('actions/record_progress', measurement), api('actions/propose_change', areaSuggestion)]);
       for (
         let i = 0;
         (await pool.query("SELECT 1 FROM pg_locks WHERE locktype='advisory' AND NOT granted")).rows.length <
-        2;
+        4;
         i++
       ) {
         assert.ok(i < 100);
@@ -253,7 +282,8 @@ await isolated(async (pool, connectAs) => {
     assert.equal((await pool.query('SELECT * FROM intelli_events')).rowCount, 0);
     config = binding;
     grants = both;
-    const receipt = await record();
+    const receipt = await api('actions/record_progress', measurement);
+    assert.deepEqual(await api('income?year=2025&currency=USD&day=2026-01-05'), income);
     assert.equal(receipt.status, 'recorded');
     assert.deepEqual(await record(), receipt);
     assert.equal((await record({ requestId: 'conflict' })).code, 'version_conflict');
@@ -268,7 +298,7 @@ await isolated(async (pool, connectAs) => {
     const workspaceHistory = await invoke('get_today', { workspace: 'history' });
     assert.equal(workspaceHistory.items[0].grant, proposal.id);
     assert.deepEqual(workspaceHistory.items[0].change, areaSuggestion.change);
-    const pending = await propose();
+    const pending = await api('actions/propose_change', suggestion);
     assert.equal(pending.status, 'pending');
     assert.deepEqual(await propose(), pending);
     assert.equal((await invoke('get_goals', { goalId: 'income' })).pending.length, 1);
@@ -281,6 +311,8 @@ await isolated(async (pool, connectAs) => {
     assert.equal((await record()).code, 'forbidden');
     assert.equal((await propose()).code, 'forbidden');
     assert.equal((await suggestArea()).code, 'forbidden');
+    assert.equal((await api('actions/record_progress', measurement)).code, 'forbidden');
+    assert.equal((await api('actions/propose_change', suggestion)).code, 'forbidden');
     grants = { ...both, report: { ...report, expiresAt: expired } };
     assert.deepEqual(await names(), [...views, 'propose_change']);
     grants = { ...both, proposal: { ...proposal, expiresAt: expired } };
@@ -306,7 +338,7 @@ await isolated(async (pool, connectAs) => {
       reader,
       null,
       () => binding,
-      () => both
+      () => both, true
     );
     disabled.listen(0, '127.0.0.1');
     await once(disabled, 'listening');
@@ -314,6 +346,8 @@ await isolated(async (pool, connectAs) => {
     try {
       base = 'http://127.0.0.1:' + (disabled.address() as AddressInfo).port;
       assert.deepEqual(await names(), views);
+      assert.deepEqual((await api('capabilities')).tools, views);
+      assert.equal((await api('actions/record_progress', measurement)).code, 'forbidden');
       assert.equal((await suggestArea()).code, 'forbidden');
       assert.deepEqual(await invoke('get_today', { workspace: 'history' }), workspaceHistory);
     } finally {
