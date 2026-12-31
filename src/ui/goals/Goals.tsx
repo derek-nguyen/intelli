@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react';
-import { Panel } from './Workspace';
+import { Panel } from '../Workspace';
 import { Reviewer, submit, type ReviewerProps } from './Reviewer';
-import type { Change, Event } from '../../server/contracts.ts';
-import type { GoalView } from '../../server/queries.ts';
+import type { Change, Event } from '../../../server/contracts.ts';
+import type { GoalView } from '../../../server/queries.ts';
 
 export interface GoalsData {
   goals: GoalView[];

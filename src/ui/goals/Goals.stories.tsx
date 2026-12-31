@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { action } from 'storybook/actions';
 import { Goals, type GoalsData } from './Goals';
-import '../goals.css';
+import './goals.css';
 
 const report = {
   id: 'demo-report',

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { action } from 'storybook/actions';
 import { Areas, type AreaData, type AreaFilter } from './Areas';
-import '../goals.css';
+import './goals.css';
 
 const day = '2026-01-05';
 const filter: AreaFilter = { day, period: 'today', area: '' };

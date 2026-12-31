@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import * as ctx from '../src/intake.ts';
+import * as ctx from '../src/ui/filing/intake.ts';
 
 function successful(result: ctx.ScanResult) {
   assert.ok(result.candidates, result.error);

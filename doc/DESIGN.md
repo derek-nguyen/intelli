@@ -15,7 +15,7 @@ The frame (`#f2f2f2`), list headings (`#f9f9f9`) and action blue (`#01639a`) are
 | When the user wants to… | Start with | Example |
 | --- | --- | --- |
 | Scan a day or a queue | A title, one line of context, then grouped rows. Lead with the next decision. | Home keeps the remaining events below the ranked priorities. |
-| Compare options | A short context line, a title, one labeled control and a panel for each distinct question. | [Decision review](../src/ui/Review.tsx) puts history beside income and reveals supporting evidence on demand. |
+| Compare options | A short context line, a title, one labeled control and a panel for each distinct question. | [Decision review](../src/ui/review/Review.tsx) puts history beside income and reveals supporting evidence on demand. |
 | Check a source | A source name and refresh time beside the section title. Leave unaffected sections usable. | An unavailable calendar leaves the task list visible. |
 
 Keep Goals, Finance, Business, Career and Learning in the same visual language. Use plain text for a row’s domain and workspace. Use gray for selection. Reserve color for source condition and the primary action. A priority is read-only until the product supports an action. Avoid checkbox or button styling on informational rows.
@@ -42,7 +42,7 @@ For each visible component or state, inspect a relevant example on Mobbin. Recor
 
 ## Build another screen
 
-1. Start with a story in [src/ui](../src/ui/) and run `npm run storybook`. Use synthetic data, a fixed local clock and the production components. Follow [Home](../src/ui/Today.tsx) and use [Workspace](../src/ui/Workspace.tsx) for the navigation, sample label and main column. Pass the active page to mark its navigation item with `aria-current="page"`.
+1. Start with a story in [src/ui](../src/ui/) and run `npm run storybook`. Use synthetic data, a fixed local clock and the production components. Follow [Home](../src/ui/today/Today.tsx) and use [Workspace](../src/ui/Workspace.tsx) for the navigation, sample label and main column. Pass the active page to mark its navigation item with `aria-current="page"`.
 2. Put one h1 and its context or control in `.page-bar`. Each agenda section uses `.group` with a `.heading`, a descriptive title, a `.count` for current rows and a `.source`. Clear the count whenever rows are withheld. Use `.section-title` or `.panel-title` when heading levels differ from the defaults.
 3. Use `AgendaGroup` for lists and `Panel` for decisions. The rendered HTML uses `ul.schedule > li.session` for timed rows or `ol.priorities > li.item` for ranked rows. Put a time or `.rank` first, then a div containing the title and a small detail. For decisions use `.panel`, a labeled `.field` with a native select, and details/summary for optional evidence.
 4. Set `data-state` on each source independently. Show rows for `current`, an explicit no-items message for `empty`, a warning with the last known timestamp for `outdated`, and an unavailable message for `unavailable`. Replace affected rows with a single `li.message`. Never show stale items as current.

@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react';
-import { Panel, Workspace } from './Workspace';
-import type { review } from '../../ontology/review.ts';
+import { Panel, Workspace } from '../Workspace';
+import type { review } from '../../../ontology/review.ts';
 
 export type ReviewSnapshot = ReturnType<typeof review>;
 type Gap = ReviewSnapshot['income']['milestones'][number]['business'];

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { Save } from '../../server/knowledge.ts';
+import type { Save } from '../../../server/knowledge.ts';
 import { notes, Rejected, type Client, type Note, type Version, type Receipt, type RecentNotes } from './client.ts';
 import { Dialog } from './Diagram.tsx';
 import { NoteEditor } from './NoteEditor.tsx';

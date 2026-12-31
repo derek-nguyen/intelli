@@ -1,7 +1,7 @@
 import {Fragment, useEffect, useState, type ReactNode} from 'react';
 import {fromMarkdown} from 'mdast-util-from-markdown';
 import type {RootContent} from 'mdast';
-import {Workspace} from './Workspace';
+import {Workspace} from '../Workspace';
 
 import {NoteRow, type Item} from './NoteRow';
 type Listing = {items:Item[]; total:number; revision:string; folders:string[]};

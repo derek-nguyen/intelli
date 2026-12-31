@@ -47,6 +47,14 @@ for (const width of [320, 1280]) {
     await branch.fill('Review');
     await guide.getByRole('button', { name: 'Apply to draft' }).click();
     await guide.getByRole('button', { name: 'Undo' }).click();
+    await guide.locator('#fi-scan').selectOption('operations');
+    assert.equal(await guide.locator('#fi-picker option').count(), 1);
+    await story('filing-desk-navigation--inbox', '#fi-scan');
+    await page.locator('[data-view="saved"]').press('Enter');
+    assert.equal(await page.locator('#fi-queue-title').textContent(), 'Shortlist');
+    assert.equal(await page.locator('#fi-picker option').count(), 1);
+    await page.locator('#fi-source-toggle').click();
+    assert.ok(await page.locator('#fi-sources').isVisible());
     for (const shape of ['flow', 'decision', 'hierarchy'])
       await story('components-diagram--' + shape, 'button.drawing');
     for (const [state, selector] of Object.entries({

@@ -1,3 +1,6 @@
+import { createRoot } from 'react-dom/client';
+import { flushSync } from 'react-dom';
+import { FilingNavigation, FindingQueue } from './FilingNavigation';
 import { findings, sources } from './beverage.ts';
 import { scanFilingKeys, extraFindings, scanMeta, evidencePacket, evidenceHTML } from './evidence.ts';
 import type { Finding, StudyItem } from './filing.ts';
@@ -40,8 +43,10 @@ declare global {
 }
 
 const root = document.getElementById('filing-inbox')!;
+const navigation = createRoot(root.querySelector('nav.workspace')!);
+const queue = createRoot(root.querySelector('aside.queue')!);
+
 function get(id: 'output'): HTMLTextAreaElement;
-function get(id: 'scan' | 'picker'): HTMLSelectElement;
 function get(id: string): HTMLElement;
 function get(id: string) {
   return root.querySelector<HTMLElement>('#fi-' + id)!;
@@ -207,6 +212,30 @@ function sourceDrawer(rows: Finding[]) {
   }
   return '<strong>Source filings</strong>'+([...groups].map(([url,label])=>releaseLink(label,url)).join('') || '<p>No filings in this view.</p>');
 }
+function showView(view: string) {
+  state.view = view;
+  briefOpen = false;
+  catalogQuery = '';
+  update('Showing ' + routeNames[view], 'nav [data-view="' + view + '"]');
+}
+function selectScan(scan: string) {
+  if (!Object.hasOwn(knownScans, scan)) return;
+  state.scan = scan;
+  state.view = 'review';
+  state.section = 'evidence';
+  briefOpen = false;
+  catalogQuery = '';
+  update('Showing ' + knownScans[scan], '#fi-scan');
+}
+function toggleSources() {
+  state.sources = !state.sources;
+  update(state.sources ? 'Showing source filings' : 'Closed source filings');
+}
+function compareShortlist() {
+  state.view = 'compare';
+  briefOpen = false;
+  update('Comparing shortlisted findings', '#fi-compare');
+}
 function render() {
   if (state.scan==='manual'&&!state.clips.length)state.scan='all';
   if (state.view==='compare'&&state.saved.length<2)state.view='saved';
@@ -214,21 +243,14 @@ function render() {
   if (rows.length && !rows.some(f=>f.id===state.id))state.id=rows[0].id;
   const f=rows.find(f=>f.id===state.id);
   const view=state.view, reading=view==='review'||view==='saved';
-  get('inbox-count').textContent=String(allFindings().length);
-  get('count').textContent=String(state.saved.length);
-  root.querySelectorAll<HTMLElement>('nav [data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===view || b.dataset.view==='saved'&&view==='compare')));
-  get('scan').innerHTML=Object.entries(knownScans).filter(([key])=>key!=='manual'||state.clips.length).map(([key,name])=>'<option value="'+key+'">'+name+'</option>').join('');
-  get('scan').value=state.scan;
-  get('queue-title').textContent=(view==='saved'||view==='compare')?'Shortlist':'Inbox';
-  get('queue-count').textContent=String(rows.length);
-  get('list').innerHTML=rows.map(x=>{
-    const m=metadata(x);
-    return '<button type="button" class="pick" data-id="'+html(x.id)+'" aria-pressed="'+(state.id===x.id&&reading)+'"><span class="avatar" aria-hidden="true">'+html(m.initials)+'</span><span><strong>'+html(x.name)+'</strong><span class="summary">'+html(m.code)+' · '+html(x.meta.split(' · ')[0])+'</span></span><span class="dot '+html(x.tone||'resolved')+'" aria-label="'+html(x.tag)+'"></span></button>';
-  }).join('');
-  get('picker').parentElement!.hidden=!rows.length;
-  get('picker').innerHTML=rows.map(x=>'<option value="'+html(x.id)+'">'+html(x.name)+'</option>').join('');
-  get('picker').value=state.id;
-  get('compare').hidden=state.saved.length<2 || view!=='saved'&&view!=='compare';
+  // The reader moves focus and initializes icons immediately after render().
+  flushSync(() => {
+    navigation.render(<FilingNavigation view={view} inboxCount={allFindings().length} savedCount={state.saved.length}
+      sources={state.sources} scan={state.scan} scans={Object.entries(knownScans).filter(([key]) => key !== 'manual' || state.clips.length)}
+      onView={showView} onScan={selectScan} onSources={toggleSources}/>);
+    queue.render(<FindingQueue rows={rows.map(row => ({ ...row, ...metadata(row) }))} selectedId={state.id}
+      view={view} savedCount={state.saved.length} onPick={openFinding} onCompare={compareShortlist}/>);
+  });
   get('crumb').textContent=reading&&f?metadata(f).scanLabel:'Filing desk';
   get('number').textContent=reading&&f?metadata(f).code:routeNames[view];
   get('save').hidden=!reading||!f;
@@ -237,7 +259,6 @@ function render() {
   get('save').setAttribute('aria-label',saved?'Remove finding from shortlist':'Shortlist finding');
   get('brief').hidden=!reading || !f || briefOpen;
   get('sources').hidden=!state.sources;
-  get('source-toggle').setAttribute('aria-expanded',String(state.sources));
   get('undo').hidden=!removed;
   get('sources').innerHTML=state.sources?sourceDrawer(rows):'';
   get('intake').hidden=view!=='intake';
@@ -300,18 +321,14 @@ function showResults() {
 root.addEventListener('click',event=>{
   if (!(event.target instanceof Element)) return;
   const b=event.target.closest('button');
-  if(!b)return;
+  if (!b || b.closest('nav.workspace, aside.queue')) return;
   const form=b.closest<HTMLFormElement>('[data-intake-form]');
   if(form && (b.type==='submit'||b.hasAttribute('data-run-scan'))) {
     event.preventDefault();runPastedScan(form);
   } else if(b.dataset.view) {
-    state.view=b.dataset.view;
-    if(state.view==='compare'&&state.saved.length<2) state.view='saved';
-    briefOpen=false;catalogQuery='';
-    update('Showing '+routeNames[state.view],'nav [data-view="'+state.view+'"]');
-  } else if (b.dataset.id || b.dataset.open || b.dataset.openClip) {
-    openFinding(b.dataset.id||b.dataset.open||b.dataset.openClip);
-    if(b.dataset.id)root.querySelector<HTMLElement>('[data-id="'+state.id+'"]')?.focus({preventScroll:true});
+    showView(b.dataset.view);
+  } else if (b.dataset.open || b.dataset.openClip) {
+    openFinding(b.dataset.open || b.dataset.openClip);
   } else if(b.dataset.section) {
     state.section=b.dataset.section;briefOpen=false;catalogQuery='';
     update(sections[state.section],'[data-section="'+state.section+'"]');
@@ -320,10 +337,6 @@ root.addEventListener('click',event=>{
     state.saved=had?state.saved.filter(id=>id!==state.id):[...state.saved,state.id];
     if(state.view==='saved' && had)briefOpen=false;
     update(had?'Removed from shortlist':'Added to shortlist',had&&state.view==='saved'?'nav [data-view="saved"]':'#fi-save');
-  } else if(b.id==='fi-source-toggle') {
-    state.sources=!state.sources;update(state.sources?'Showing source filings':'Closed source filings');
-  } else if(b.id==='fi-compare') {
-    state.view='compare';briefOpen=false;update('Comparing shortlisted findings','#fi-compare');
   } else if(b.id==='fi-brief') {
     briefOpen=true;update('Research brief ready','[data-copy]');
   } else if(b.hasAttribute('data-return')) {
@@ -381,7 +394,6 @@ root.addEventListener('change',event=>{
   if (!(el instanceof HTMLInputElement || el instanceof HTMLSelectElement)) return;
   if(ownerChange({target:el},state)) {persist();return;}
   if(el instanceof HTMLInputElement && el.id==='fi-bundle'){loadBundle(el.files?.[0]);}
-  else if(el.id==='fi-picker') {openFinding(el.value);}
   else if(el instanceof HTMLInputElement && el.id==='fi-verified') {
     state.verified=state.verified.filter(id=>id!==state.id);
     if(el.checked)state.verified.push(state.id);
@@ -389,8 +401,6 @@ root.addEventListener('change',event=>{
   }
   else if(el.id==='fi-disposition' && Object.hasOwn(reviews,el.value)) {
     state.reviews[state.id]=el.value;persist();get('status').textContent='Saved your desk review.';
-  } else if(el.id==='fi-scan' && Object.hasOwn(knownScans,el.value)) {
-    state.scan=el.value;state.view='review';briefOpen=false;state.section='evidence';catalogQuery='';update('Showing '+knownScans[state.scan],'#fi-scan');
   }
 });
 root.addEventListener('input',event=>{

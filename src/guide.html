@@ -5,9 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Design system · Intelli</title>
 <link rel="stylesheet" href="../../src/design-system.css">
-<link rel="stylesheet" href="../../src/goals.css">
-<link rel="stylesheet" href="../../src/knowledge.css">
-<link rel="stylesheet" href="../../src/library.css">
+<link rel="stylesheet" href="../../src/ui/goals/goals.css">
+<link rel="stylesheet" href="../../src/ui/knowledge/knowledge.css">
+<link rel="stylesheet" href="../../src/ui/library/library.css">
+<link rel="stylesheet" href="../../src/ui/filing/base.css">
+<link rel="stylesheet" href="../../src/ui/filing/core.css">
 <style>
 /* Guide layout only. All specimens use the application stylesheet. */
 .column { min-width: 0 }
@@ -61,6 +63,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface)
     <a href="#goal-examples">Goals</a>
     <a href="#library-demo">Knowledge Base</a>
     <a href="#area-examples">Workspace</a>
+    <a href="#filing">Filing desk</a>
     <a href="#diagrams">Diagrams</a>
   </nav>
 </div>
@@ -207,6 +210,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface)
     </div>
     <details class="guide-details"><summary>Workspace HTML</summary><pre></pre></details>
   </section>
+  <section id="filing"><h2>Filing desk</h2><p class="subtitle">Switch between the inbox and shortlist, or filter findings by scan.</p><div id="filing-demo"></div></section>
   <section id="diagrams"><h2>Note diagrams</h2><p class="subtitle">Edit the labels, inspect the Markdown or undo the draft.</p><div id="diagram-demo"></div></section>
 </main>
 <script>

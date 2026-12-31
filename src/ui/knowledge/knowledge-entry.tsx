@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Workspace } from './Workspace.tsx';
-import { Knowledge } from '../notes/Knowledge.tsx';
+import { Workspace } from '../Workspace.tsx';
+import { Knowledge } from './Knowledge.tsx';
 
 function App() {
   const [session, setSession] = useState('');

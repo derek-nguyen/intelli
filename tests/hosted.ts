@@ -19,7 +19,7 @@ async function checkVersion(expected: string) {
 }
 try {
   await checkVersion(version);
-  for (const path of ['/.env','/src/catalog-data.ts','/src/catalog-data.js','/sec-cache/private.html','/.git/config','/filings.json','/scripts/build.py']) {
+  for (const path of ['/.env','/src/catalog-data.ts','/src/ui/filing/catalog-data.ts','/src/catalog-data.js','/sec-cache/private.html','/.git/config','/filings.json','/scripts/build.py']) {
     assert.equal((await request(base + path)).status, 404, path);
   }
   for (const width of [320,1280]) {

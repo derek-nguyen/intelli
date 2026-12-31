@@ -1,6 +1,6 @@
 import { exerciseDiagrams } from './diagrams.ts';
-import { blocks } from '../src/notes/document.ts';
-import { mermaid, presets, type Kind } from '../src/notes/codec.ts';
+import { blocks } from '../src/ui/knowledge/document.ts';
+import { mermaid, presets, type Kind } from '../src/ui/knowledge/codec.ts';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';

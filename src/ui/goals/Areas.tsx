@@ -1,7 +1,7 @@
-import type { WorkspaceEvent } from '../../server/contracts.ts';
+import type { WorkspaceEvent } from '../../../server/contracts.ts';
 import { useState } from 'react';
 import { Reviewer, submit, type ReviewerProps } from './Reviewer';
-import { Panel } from './Workspace';
+import { Panel } from '../Workspace';
 
 export type AreaFilter = { day: string; period: 'today' | 'week'; area: string };
 type Named = { id: string; label: string };

@@ -1,6 +1,6 @@
 import type { FormEvent, ReactNode } from 'react';
-import { Panel, Workspace } from './Workspace';
-import type { Action } from '../../server/contracts.ts';
+import { Panel, Workspace } from '../Workspace';
+import type { Action } from '../../../server/contracts.ts';
 
 export interface ReviewerProps {
   signedIn: boolean;

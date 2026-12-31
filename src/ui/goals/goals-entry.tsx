@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { Action, Event, Receipt, WorkspaceEvent } from '../../server/contracts.ts';
-import type { GoalView } from '../../server/queries.ts';
+import type { Action, Event, Receipt, WorkspaceEvent } from '../../../server/contracts.ts';
+import type { GoalView } from '../../../server/queries.ts';
 import { Goals, type GoalsData } from './Goals';
 import { Areas, type AreaData, type AreaFilter } from './Areas';
 import type { ReviewerProps } from './Reviewer';

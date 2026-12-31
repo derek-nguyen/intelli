@@ -1,7 +1,9 @@
 import { build } from 'vite';
 import { readFileSync, writeFileSync } from 'node:fs';
 
-for (const page of ['goals', 'knowledge', 'library']) {
+const pages = ['goals', 'knowledge'];
+if (!process.argv.includes('--studio-only')) pages.push('library');
+for (const page of pages) {
   await build({
     configFile: false,
     envDir: false,
@@ -10,12 +12,12 @@ for (const page of ['goals', 'knowledge', 'library']) {
     build: {
       outDir: 'dist/goals',
       emptyOutDir: page === 'goals',
-      lib: { entry: 'src/ui/' + page + '-entry.tsx', name: 'Intelli', formats: ['iife'], fileName: () => page + '.js' },
+      lib: { entry: `src/ui/${page}/${page}-entry.tsx`, name: 'Intelli', formats: ['iife'], fileName: () => page + '.js' },
     },
   });
   writeFileSync(
     'dist/goals/' + page + '.css',
-    ['design-system', page].map((name) => readFileSync('src/' + name + '.css', 'utf8')).join('\n')
+    ['design-system', `ui/${page}/${page}`].map((name) => readFileSync('src/' + name + '.css', 'utf8')).join('\n')
   );
   const title = page === 'goals' ? 'Goals' : 'Knowledge Base';
   writeFileSync(

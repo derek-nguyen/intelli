@@ -1,5 +1,5 @@
 import { useId, useRef, type ReactNode } from 'react';
-import { Workspace } from './Workspace';
+import { Workspace } from '../Workspace';
 
 type Note = { title: string; date: string; excerpt: string; body: string };
 type Item = { title: string; detail: string; note?: Note };

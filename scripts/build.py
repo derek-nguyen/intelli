@@ -10,6 +10,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
+FILING = Path("ui/filing")
 STYLES = ("core", "evidence", "catalog", "ownership", "intake")
 
 
@@ -43,14 +44,14 @@ def build(hosted=False, version="development"):
             shutil.rmtree(output)
         output.mkdir()
 
-    catalog = SRC / ("sample-catalog.ts" if hosted else "catalog-data.ts")
+    catalog = SRC / FILING / ("sample-catalog.ts" if hosted else "catalog-data.ts")
     if not catalog.read_text(encoding="utf-8").strip():
         raise ValueError("Missing catalog data")
     bundles = json.loads(subprocess.check_output(["node", ROOT / "scripts/bundle.ts", catalog]))
-    styles = source("base.css") + "\n".join(source(name + ".css") for name in STYLES)
-    fragment = insert(source("app.html"), "/* STYLES */", styles)
+    styles = source(FILING / "base.css") + "\n".join(source(FILING / f"{name}.css") for name in STYLES)
+    fragment = insert(source(FILING / "app.html"), "/* STYLES */", styles)
     fragment = insert(fragment, "/* SCRIPTS */", bundles["filing"].replace("</script", r"<\/script"))
-    standalone = insert(source("standalone.html"), "/* STORAGE */", bundles["storage"])
+    standalone = insert(source(FILING / "standalone.html"), "/* STORAGE */", bundles["storage"])
     standalone = insert(standalone, "<!-- APP -->", fragment)
     snapshots = subprocess.check_output(["node", ROOT / "scripts/reviews.ts"], text=True).strip()
     today = workspace("Home", bundles["today"])

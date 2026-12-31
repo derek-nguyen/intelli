@@ -61,6 +61,8 @@ async function selectFinding(page: Page, id: string) {
   const picker = page.locator('#fi-picker');
   if (await picker.isVisible()) await picker.selectOption(id);
   else await page.locator(`#fi-list [data-id="${id}"]`).click();
+  assert.equal(await picker.inputValue(), id);
+  assert.equal(await page.locator('#fi-list [aria-pressed="true"]').getAttribute('data-id'), id);
 }
 
 async function selectSection(page: Page, section: string) {
@@ -69,6 +71,7 @@ async function selectSection(page: Page, section: string) {
 
 async function showView(page: Page, view: string) {
   await page.locator(`nav [data-view="${view}"]`).click();
+  assert.equal(await page.locator('nav [aria-pressed="true"]').getAttribute('data-view'), view);
 }
 
 async function enterDollars(page: Page, key: string, value: string) {

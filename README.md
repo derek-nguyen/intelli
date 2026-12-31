@@ -75,7 +75,25 @@ Use [Intelli’s design system](doc/DESIGN.md) for new screens. Open the [intera
 
 See the [OpenSpec workflow](AGENTS.md#openspec-workflow) and [planned changes](openspec/changes/). Run OpenSpec commands from the repository root.
 
-The editable interface is in [src](src/). Use Node.js 22.20+ and Python 3.9+. Rebuild the standalone pages and run the offline regression checks from the repository root.
+### Source layout
+
+Each frontend feature keeps its React entry point, components and feature-specific styles or stories together in [src/ui](src/ui/). The shared [workspace frame](src/ui/Workspace.tsx) and [design tokens](src/design-system.css) apply across features.
+
+| Location | What to edit |
+| --- | --- |
+| [today](src/ui/today/) and [review](src/ui/review/) | Home and Decision Review |
+| [filing](src/ui/filing/) | Filing Desk, including React navigation and findings, the reader, import and local storage |
+| [goals](src/ui/goals/) | Goals, areas and approval workflows |
+| [knowledge](src/ui/knowledge/) | Markdown editor and diagrams for the local studio |
+| [library](src/ui/library/) | Read-only personal Second Brain reader with its own access checks in [server/library.ts](server/library.ts) |
+| [server](server/) and [ontology](ontology/) | TypeScript services and domain model |
+| [scripts](scripts/), [tests](tests/) and [deploy](deploy/) | Build tools, regression checks and deployment files |
+
+Vite builds the React pages for the existing TypeScript services and offline HTML files. The [API image](deploy/api.Dockerfile) builds only the studio pages. The private reader has a [separate deployment](deploy/library/README.md). Rebuild the generated HTML files in the repository root and the guide in [doc/design](doc/design/) after editing their sources.
+
+### Local checks
+
+Use Node.js 22.20+ and Python 3.9+. Rebuild the standalone pages and run the offline regression checks from the repository root.
 
 In a Git checkout, `npm ci` installs a Husky `commit-msg` hook that checks [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/) and [Intelli’s allowed types](AGENTS.md#classifying-changes) with commitlint. Types are case-insensitive. Use `feat(ui): add the daily briefing` for a feature or `fix: preserve the shortlist` for a fix. Mark a breaking change with `!` before the colon or a `BREAKING CHANGE: <description>` footer. Leave a blank line before the body and footer block.
 

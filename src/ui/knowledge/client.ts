@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import type { knowledgeTools, Save } from '../../server/knowledge.ts';
+import type { knowledgeTools, Save } from '../../../server/knowledge.ts';
 import { replace, type Change } from './document.ts';
 
 type Output<K extends keyof typeof knowledgeTools> = z.infer<(typeof knowledgeTools)[K]['output']>;
