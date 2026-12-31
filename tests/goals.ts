@@ -140,12 +140,10 @@ export async function exerciseGoals(
     assert.equal(await stale.getByLabel('Review reason').inputValue(), 'Stale tab');
     assert.ok(await stale.getByRole('button', { name: 'Reject' }).isDisabled());
     await refresh.click();
-    await phone
-      .getByText(/Reject this suggestion/)
-      .first()
-      .waitFor();
-    await requests(phone).first().getByLabel('Review reason').fill('Superseded');
-    await requests(phone).first().getByText('Reject', { exact: true }).press('Space');
+    // Another pending request can already be stale while this one is still locked.
+    await stale.getByText(/Reject this suggestion/).waitFor();
+    await stale.getByLabel('Review reason').fill('Superseded');
+    await stale.getByText('Reject', { exact: true }).press('Space');
     await phone.getByText('Saved. Workspace refreshed.').waitFor();
     const workspace = async (page: Page) => {
       await page.getByRole('link', { name: 'Workspace', exact: true }).press('Enter');
