@@ -34,7 +34,17 @@ try {
     assert.ok(saved);
     await page.goto(base);
     assert.ok(await page.getByText('Sample data').isVisible());
+    async function checkLibrary() {
+      const link = page.getByRole('link', {name: 'Knowledge Base'});
+      const origin = new URL(base);
+      if (origin.protocol === 'https:' && origin.port === '8452') {
+        assert.ok(await link.isVisible());
+        assert.equal(await link.getAttribute('href'), 'https://' + origin.hostname + ':8462/knowledge');
+      } else assert.equal(await link.count(), 0);
+    }
+    await checkLibrary();
     await page.getByRole('link',{name:'Decision review'}).click();
+    await checkLibrary();
     assert.match(await page.locator('#review').innerText(), /78,000/);
     await page.getByRole('link',{name:"Home"}).click();
     await page.getByRole('link',{name:'SEC Filing Analysis'}).click();
