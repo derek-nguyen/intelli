@@ -23,6 +23,6 @@
 
 ## 5. Switch and verify
 
-- [ ] 5.1 Verify the approved image and Horizon revisions, backup, current queue and deadlines. Stage the transitional listener through Komodo and verify the old gateway and new API before switching Horizon.
-- [ ] 5.2 Verify the original Composio connection against the replacement, including scoped reads and denials. Exercise write and retry cases with authorized synthetic fixtures. Stop and recover on mismatches.
-- [ ] 5.3 Move the listener into the app and target only the app in Komodo. Verify the two healthy services, unchanged database, publisher and holds, hosted browser checks, Composio access and retired remote MCP path. Update the project instructions, VPS runbooks and release record with the verified result.
+- [x] 5.1 Verify the approved image and Horizon revisions, backup, current queue and deadlines. Stage the transitional listener through Komodo and verify the old gateway and new API before switching Horizon.
+- [x] 5.2 Verify the original Composio connection against the replacement, including scoped reads and denials. Exercise write and retry cases with authorized synthetic fixtures. Stop and recover on mismatches.
+- [x] 5.3 Move the listener into the app and target only the app in Komodo. Verify the two healthy services, unchanged database, publisher and holds, hosted browser checks, Composio access and retired remote MCP path. Update the project instructions, VPS runbooks and release record with the verified result.

@@ -60,8 +60,8 @@ For Intelli UI work, follow [DESIGN.md](doc/DESIGN.md) and reuse [the shared sty
 
 ## Deployment
 
-Komodo manages the `intelli` stack on the VPS. Follow `/docker/personal/intelli/KOMODO.md` and the [studio migration guide](deploy/studio.md). Stage only tested, approved image IDs and keep automatic updates disabled.
+Komodo manages the `intelli` stack on the VPS. Follow `/docker/personal/intelli/KOMODO.md` for release checks, deployment and recovery. Stage only tested, approved image IDs and keep automatic updates disabled.
 
-Check the installed Compose file and Komodo targets before running `deploy-intelli`. Before the Horizon migration the procedure targets `app` and `mcp`. Follow the staged migration for the switch. After cutover the procedure must target only `app`. Leave `db` running and coordinate the external publisher separately. For a sample-only update, deploy only `app` through Komodo.
+Run the manual `deploy-intelli` procedure for `app` only, including sample-only releases. Leave `db` running and coordinate the external publisher separately. The app serves the approved web sample and a private `/api/v1` listener. Keep the reviewer and local MCP on internal loopback.
 
-Check the child deployment and verify container health and image IDs with Docker. Confirm the private sample version, anonymous denial, and authorized discovery through the original Composio connection. After migration the private API serves `/api/v1` and Horizon hosts remote MCP. Keep the reviewer and local MCP on internal loopback.
+Prefect Horizon hosts the remote MCP tools in the separate `derek-nguyen/intelli-mcp` project. Verify the paired revisions and current grants before a release. Check the Komodo child deployment, Docker health and image IDs, the private HTTPS sample version, anonymous refusal and authorized tools through the original Composio connection. See the [studio guide](deploy/studio.md).
