@@ -1,12 +1,12 @@
 const root = getComputedStyle(document.documentElement);
 const token = (name: string) => root.getPropertyValue('--' + name).trim();
 const colors = {
-  ink: 'Primary text', muted: 'Supporting text', accent: 'Primary enabled action',
-  selected: 'Active navigation', frame: 'Workspace frame', canvas: 'Page and panel backgrounds',
-  surface: 'List and panel headings',
-  line: 'Dividers', 'control-border': 'Select outline', 'rank-fill': 'Secondary emphasis',
-  fresh: 'Current or empty source', warning: 'Outdated or unavailable source', sample: 'Sample data',
-  'logo-light': 'Wordmark detail', focus: 'Keyboard focus'
+  frame: 'Workspace navigation', primary: 'Indicators and focus', secondary: 'Illustration and highlights',
+  accent: 'Primary action', selected: 'Selected navigation', background: 'Page background',
+  ink: 'Primary text', muted: 'Supporting text', canvas: 'Cards and fields', surface: 'Secondary controls',
+  'on-accent': 'Action text', link: 'Links on light surfaces', wash: 'Priority and progress panels',
+  line: 'Dividers', 'control-border': 'Control boundaries', danger: 'Destructive actions',
+  fresh: 'Current or empty source', warning: 'Outdated or unavailable source', sample: 'Sample data'
 };
 function add(parent: Element, tag: string, text: string, className?: string) {
   const node = document.createElement(tag);
@@ -85,6 +85,7 @@ const previews: Record<string,string[]> = {
   loading:['Local workspace','Loading workspace…',''],
   empty:['Local workspace','No goals yet','Create one to start tracking progress.'],
   unavailable:['Connection','Workspace unavailable','Reload to check what was saved.'],
+  conflict:['Review requests','Review a suggestion','Allow for seasonal demand.'],
   pending:['Review requests','Review a suggestion','Allow for seasonal demand.']
 };
 const states = document.querySelector<HTMLSelectElement>('#goal-state')!;
@@ -92,8 +93,17 @@ states.addEventListener('change', () => {
   ['note','value','detail'].forEach((key,i) => {
     document.querySelector('#goal-'+key)!.textContent=previews[states.value][i];
   });
-  document.querySelector<HTMLElement>('#goal-compare')!.hidden=states.value!=='pending';
+  const conflict = states.value === 'conflict';
+  document.querySelector<HTMLElement>('#goal-compare')!.hidden = !conflict && states.value !== 'pending';
+  document.querySelector<HTMLElement>('#goal-conflict')!.hidden = !conflict;
+  if (conflict) document.querySelector<HTMLElement>('.review-error')!.focus();
   showMarkup();
+});
+document.querySelector('#example-verdict')!.addEventListener('submit', event => event.preventDefault());
+document.querySelector('.review-error button')!.addEventListener('click', () => {
+  states.value = 'saved';
+  states.dispatchEvent(new Event('change'));
+  states.focus();
 });
 const areaStates: Record<string,string[]> = {
   saved:['Saved. Workspace refreshed.','Interview a buyer · Due today','Test a forecasting studio · Business · Finance'],
@@ -136,5 +146,13 @@ markLocation();
 
 import { createRoot } from 'react-dom/client';
 import { createElement } from 'react';
-import { DiagramExample } from './notes/Diagram.tsx';
+import { DiagramExample } from './ui/knowledge/Diagram.tsx';
 createRoot(document.querySelector('#diagram-demo')!).render(createElement(DiagramExample));
+
+import { NoteRow } from './ui/library/NoteRow';
+createRoot(document.querySelector('#library-row')!).render(createElement(NoteRow, {
+  item: {id:'library-demo', title:'Research journal', path:'wiki/research/journal.md'}
+}));
+
+import { FilingExample } from './ui/filing/FilingExample';
+createRoot(document.querySelector('#filing-demo')!).render(createElement(FilingExample));

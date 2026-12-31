@@ -27,7 +27,7 @@ class Hosted(TestCase):
             (root / "vault.md").write_bytes(MARKERS[-1])
             (root / "vectors.json").write_bytes(MARKERS[-2])
             with patch.object(build, "ROOT", root), patch.object(build, "SRC", root / "src"):
-                catalog = build.SRC / "catalog-data.ts"
+                catalog = build.SRC / build.FILING / "catalog-data.ts"
                 catalog.write_bytes(catalog.read_bytes().replace(b"business-idea", MARKERS[0]))
                 build.build()
                 offline = [root / "filing-desk.html", root / "dist/filing-workbench.html"]
@@ -43,7 +43,7 @@ class Hosted(TestCase):
                     for marker in MARKERS:
                         self.assertFalse(marker in file.read_bytes(), file.name)
                 self.assertIn("Sample forecasting studio", (web / "filing-desk.html").read_text())
-                (build.SRC / "sample-catalog.ts").unlink()
+                (build.SRC / build.FILING / "sample-catalog.ts").unlink()
                 with self.assertRaises(FileNotFoundError):
                     build.build(hosted=True)
                 self.assertFalse(list(web.iterdir()))

@@ -1,0 +1,10 @@
+[Unit]
+Description=Follow local Second Brain main in Intelli
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=2min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

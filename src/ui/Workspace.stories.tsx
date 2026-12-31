@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { action } from 'storybook/actions';
-import { DecisionReview, type ReviewSnapshot } from './Review';
-import { samples, Today } from './Today';
+import { DecisionReview, type ReviewSnapshot } from './review/Review';
+import { samples, Today } from './today/Today';
 
 declare const __STUDIO_REVIEWS__: ReviewSnapshot[];
 
@@ -58,4 +58,9 @@ export const EmptyCalendarAndOutdatedTasks: StoryObj<Controls> = {
 };
 export const StudioReview: StoryObj = {
   render: () => <DecisionReview reviews={__STUDIO_REVIEWS__}/>,
+};
+
+const noon = new Date(2026, 0, 5, 12);
+export const AfterInterview: StoryObj = {
+  render: () => <Today now={noon} briefing={samples(noon)}/>,
 };

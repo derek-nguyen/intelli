@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { stringify } from 'yaml';
 import type pg from 'pg';
 import { digest, encoder, type Encoder } from './embedding.ts';
-import { events, grants, required, saveInput, validateEdits, type Job } from './knowledge.ts';
+import { events, grants, required, queuedSave, validateEdits, type Job } from './knowledge.ts';
 import { captureRecords, markdown, type Note } from './markdown.ts';
 import { currentSQL, git, gitBytes, head, refresh, stale, tree, type Vault } from './vault.ts';
 
@@ -172,7 +172,7 @@ export async function publish(pool: pg.Pool, v: Vault, policy: Policy, model: En
       };
       let merged = false;
       try {
-        job.payload = saveInput.parse(job.payload);
+        job.payload = queuedSave.parse(job.payload);
         const current = head(v);
         const pending = () => git(v.repo, 'for-each-ref', '--format=%(objectname)', branch);
         if (candidate) {

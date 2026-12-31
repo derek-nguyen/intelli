@@ -1,0 +1,523 @@
+.goals {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 780px;
+  min-width: 0;
+  margin-inline: auto;
+  color: var(--ink);
+  font-size: var(--support);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.goals :is(.page-bar, .heading) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.goals :is(.page-bar, .heading, .controls, .item > div, .tier, .compare, .editors) > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.goals .page-bar h1 {
+  margin: 0;
+  font-size: var(--title);
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -.045em;
+}
+.goals :is(h2, h3) {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--section);
+  font-weight: 700;
+  line-height: 1.4;
+}
+.goals .heading {
+  flex-direction: row;
+  padding: var(--space-3) var(--space-4);
+  background: var(--canvas);
+  border-bottom: 1px solid var(--line);
+}
+.goals .subtitle {
+  margin: var(--space-1) 0 0;
+  color: var(--muted);
+  font-size: var(--detail);
+}
+.goals :is(input, select, button, summary):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.goals :is(input, select, button, summary) {
+  scroll-margin-block: var(--space-4);
+}
+.goals > :not(:empty) + :not(:empty),
+.goals > section,
+.goals > .controls {
+  margin-top: 24px;
+}
+.goals [role='status']:not(:empty) {
+  color: var(--muted);
+  font-size: var(--detail);
+  margin-bottom: var(--space-4);
+}
+.goals .page-bar + :is(.warning, [role='status']):not(:empty) {
+  margin-top: var(--space-3);
+}
+.goals .warning {
+  color: var(--warning);
+  margin-bottom: var(--space-4);
+}
+.goals :is(.controls, form) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
+}
+.goals .controls {
+  align-items: end;
+  justify-content: space-between;
+}
+.goals .page-bar .controls {
+  justify-content: flex-start;
+  gap: var(--space-2);
+}
+.goals form {
+  min-width: 0;
+  margin-block: var(--space-4) 0;
+}
+.goals form label,
+.goals .field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  flex: 1 1 170px;
+  gap: var(--space-1);
+  color: var(--muted);
+  font-size: var(--detail);
+  font-weight: 500;
+}
+.goals .sign-in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 420px;
+}
+.goals .sign-in button {
+  width: 100%;
+}
+.goals .heading .field {
+  flex: 0 1 150px;
+}
+.goals .heading h2 {
+  flex: 1 1 200px;
+}
+.goals .heading time { white-space: nowrap }
+@media (max-width: 480px) {
+  .goals #work .heading h2 { flex-basis: 100%; text-wrap: balance }
+}
+.goals :is(input, button, select) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  font: inherit;
+  font-size: var(--support);
+  font-weight: 400;
+  line-height: 1.4;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  background: var(--canvas);
+}
+.goals :is(input, select) {
+  width: 100%;
+  text-overflow: ellipsis;
+}
+.goals input:is([type='date'], [type='number']) {
+  font-variant-numeric: tabular-nums;
+}
+.goals button {
+  cursor: pointer;
+  font-weight: 550;
+  font-size: var(--detail);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.goals button:enabled:hover {
+  background: var(--surface);
+  border-color: var(--muted);
+}
+.goals button.primary:enabled {
+  font-weight: 700;
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.goals button.primary:enabled:hover {
+  background: var(--sample);
+}
+.goals :is(button, select, input):disabled {
+  cursor: not-allowed;
+  color: var(--muted);
+  background: var(--surface);
+  border-color: var(--line);
+  opacity: 1;
+}
+.goals .field {
+  min-width: 0;
+  max-width: 100%;
+}
+.goals summary {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding-block: var(--space-3);
+  color: var(--ink);
+  cursor: pointer;
+  line-height: 1.5;
+  white-space: normal;
+}
+.goals .group > summary {
+  padding: var(--space-3) var(--space-4);
+  background: var(--canvas);
+  font-size: var(--body);
+  font-weight: 700;
+}
+.goals summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.goals .group > summary:focus-visible {
+  outline-offset: -3px;
+}
+.goals details.group form {
+  padding: var(--space-4);
+  border-top: 1px solid var(--line);
+  margin: 0;
+}
+.goals .editors form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+  align-items: end;
+}
+.goals .editors form button {
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+.goals #history details + details {
+  border-top: 1px solid var(--line);
+}
+.goals #history details[open] {
+  padding-bottom: var(--space-3);
+}
+.goals #history details p {
+  margin: var(--space-1) 0 0;
+  color: var(--muted);
+  font-size: var(--detail);
+  font-variant-numeric: tabular-nums;
+}
+.goals .controls details[open] {
+  width: 100%;
+}
+.goals .measurement {
+  padding: var(--space-5);
+  background: var(--canvas);
+}
+.goals .measurement strong {
+  display: block;
+  margin-block: var(--space-1) var(--space-2);
+  color: var(--ink);
+  font-size: clamp(22px, 3vw, 28px);
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.goals small {
+  display: block;
+  color: var(--muted);
+  font-size: var(--detail);
+}
+.goals .tier {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-4);
+  border-top: 1px solid var(--line);
+  padding: var(--space-3) var(--space-5);
+  font-variant-numeric: tabular-nums;
+}
+.goals .tier > div + div {
+  text-align: right;
+  font-weight: 550;
+}
+.goals .tier small {
+  margin-top: var(--space-1);
+  font-weight: 400;
+}
+.goals .editors,
+.goals .compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-3);
+}
+.goals .compare {
+  align-items: stretch;
+  gap: 0;
+  margin-block: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  font-variant-numeric: tabular-nums;
+}
+.goals .compare > div {
+  padding: var(--space-3);
+  background: var(--canvas);
+}
+.goals .compare > div + div {
+  background: var(--wash);
+  border-inline-start: 1px solid var(--line);
+}
+.goals .compare small {
+  margin-bottom: var(--space-1);
+  font-weight: 500;
+}
+.goals .compare b {
+  font-weight: 600;
+}
+.goals .request > p {
+  margin: var(--space-2) 0 0;
+}
+.goals .request > p + p:not(.warning) {
+  color: var(--muted);
+  font-size: var(--detail);
+}
+.goals .request form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, minmax(96px, auto));
+  gap: var(--space-2);
+}
+.goals .request form button {
+  width: 100%;
+}
+.goals .request + .request {
+  margin-top: var(--space-5);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 760px) {
+  .goals > :not(:empty) + :not(:empty),
+  .goals > section,
+  .goals > .controls {
+    margin-top: var(--space-4);
+  }
+  .goals .editors,
+  .goals .compare {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .goals .compare > div + div {
+    border-inline-start: 0;
+    border-top: 1px solid var(--line);
+  }
+  .goals .request form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .goals .request form label {
+    grid-column: 1 / -1;
+  }
+  .goals .tier,
+  .goals .measurement,
+  .goals .heading,
+  .goals .group > summary,
+  .goals details.group form {
+    padding: var(--space-3);
+  }
+  .goals :is(input, select, button) {
+    min-height: 44px;
+  }
+  .goals :is(input, select) {
+    font-size: 16px;
+  }
+}
+
+.goals .period {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  flex: 0 1 164px;
+  gap: 0;
+}
+.goals .period button {
+  position: relative;
+  background: var(--canvas);
+}
+.goals .period button:first-child {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.goals .period button:last-child {
+  margin-inline-start: -1px;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+.goals .period button:focus-visible {
+  z-index: 1;
+}
+.goals .period [aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--selected);
+  border-color: var(--control-border);
+  font-weight: 650;
+  border-color: var(--link);
+}
+.goals .controls > form {
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 1 268px;
+  margin: 0;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.goals .controls > form label {
+  flex: 1 1 170px;
+  font-size: var(--detail);
+  color: var(--muted);
+}
+.goals .controls > form button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.goals .controls > .field {
+  flex: 1 1 170px;
+}
+.goals .controls > details {
+  flex: 0 1 auto;
+}
+.goals .controls > details[open] {
+  flex-basis: 100%;
+}
+.goals .item > div {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.goals .item > div > div:first-child {
+  flex: 1 1 auto;
+}
+.goals .due {
+  font-size: var(--detail);
+  flex: 0 0 auto;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.goals [data-due='overdue'] { color: var(--warning) }
+.goals [data-due='today'] { color: var(--ink); font-weight: 650 }
+.goals [data-due='upcoming'] { color: var(--muted); font-weight: 500 }
+.goals .assignments {
+  list-style: none;
+  padding: 0;
+  font-size: var(--support);
+}
+.goals .assignments li {
+  padding-block: var(--space-3);
+}
+.goals .assignments li:first-child {
+  padding-top: 0;
+}
+.goals .assignments li + li {
+  border-top: 1px solid var(--line);
+}
+.goals .assignments small {
+  margin-top: var(--space-1);
+}
+.goals .assignments + form,
+.goals #projects form + form {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+.goals #projects form > p {
+  flex: 1 1 200px;
+  min-width: 0;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--detail);
+}
+.goals .group .message { padding: var(--space-4) }
+.goals .group > :is(.heading, .measurement):first-child { border-radius: var(--radius-group) var(--radius-group) 0 0 }
+.goals .measurement strong { color: var(--link); font-family: var(--mono); letter-spacing: -.04em }
+.goals .measurement { background: var(--wash) }
+.goals .tier > div + div, .goals .due time { font-family: var(--mono); font-size: var(--detail) }
+.goals .tier small { font-family: var(--font) }
+.goals .request .compare { overflow: hidden }
+.goals details.group { border-radius: var(--radius-control); background: var(--canvas) }
+.goals .group > summary { text-decoration: none; border-radius: var(--radius-control) }
+.goals .group > summary:hover { background: var(--wash) }
+.goals .group[open] > summary { background: var(--wash); border-radius: var(--radius-control) var(--radius-control) 0 0 }
+.goals .controls > details > summary { font-size: 14px; padding-block: 10px }
+.goals summary::marker { color: var(--link) }
+.goals .tier > div:first-child { font-weight: 550 }
+.goals .tier small { font-weight: 400 }
+.goals .request form button { min-height: 44px }
+.goals .request form button:enabled:focus-visible { background: var(--selected); color: var(--frame) }
+.goals .request input { min-height: 44px }
+.goals .request .warning { padding: 10px; border-radius: var(--radius-control); background: var(--warning-bg) }
+@media (max-width: 480px) {
+  .goals .page-bar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .goals .controls > :is(.period, .field, form, details),
+  .goals .heading .field {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+  .goals .editors form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .goals .editors form button,
+  .goals details.group form button,
+  .goals #projects form button {
+    width: 100%;
+  }
+  .goals #projects form label,
+  .goals details.group form label {
+    flex-basis: 100%;
+  }
+  .goals .tier {
+    gap: var(--space-2);
+  }
+  .goals .item > div {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+  .goals .due { text-align: left }
+  .goals .due small { display: inline; margin-left: var(--space-2) }
+  .goals .group .message { padding: var(--space-3) }
+}
+@media (max-width: 350px) {
+  .goals .tier {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .goals .tier > div + div {
+    text-align: left;
+  }
+  .goals .controls > form > :is(label, button) {
+    flex-basis: 100%;
+    width: 100%;
+  }
+}
+
+.goals .review-error {
+  grid-column: 1 / -1;
+  padding: var(--space-3);
+  scroll-margin-block: var(--space-5);
+  background: var(--warning-bg);
+  color: var(--warning);
+  border: 1px solid var(--warning-line);
+  border-radius: var(--radius-group);
+}
+.goals .review-error:focus { outline: 2px solid var(--warning); outline-offset: 2px }
+.goals .review-error p { margin: 0 0 var(--space-2); color: inherit }
+.goals .request .review-error button { width: auto }
