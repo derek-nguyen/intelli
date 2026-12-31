@@ -56,6 +56,7 @@ export default {
     busy: false,
     login: () => {},
     save: action('Save'),
+    navigate: action('Navigate'),
     reload: action('Reload'),
     logout: action('Sign out'),
   },
@@ -94,6 +95,16 @@ export const Pending: Story = {
           reason: 'Allow for seasonal demand.',
         },
       ],
+    },
+  },
+};
+
+export const Conflict: Story = {
+  args: {
+    ...Pending.args,
+    failedProposal: {
+      id: 'proposal',
+      message: 'This record changed. Reload and check the latest version before deciding.',
     },
   },
 };

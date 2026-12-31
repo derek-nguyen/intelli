@@ -1,9 +1,9 @@
 #filing-inbox {
-.fd-evidence{min-width:0;max-width:780px;color:var(--ink);font-size:13px;line-height:1.5;overflow-wrap:anywhere}
-.fd-evidence h3{font-size:15px;line-height:1.35;font-weight:600;margin:0 0 10px}
+.fd-evidence{min-width:0;max-width:780px;color:var(--ink);font-size:15px;line-height:1.55;overflow-wrap:anywhere}
+.fd-evidence h3{font-size:18px;line-height:1.35;font-weight:750;margin:0 0 10px}
 .fd-evidence h4{font-size:12px;font-weight:600;margin:14px 0 4px}
 .fd-evidence dl{margin:0}
-.fd-evidence dt{font-size:11px;font-weight:600;color:var(--muted)}
+.fd-evidence dt{font-size:12px;font-weight:600;color:var(--muted)}
 .fd-evidence dd{margin:2px 0 10px}
 .fd-evidence .ev-group{border-top:1px solid var(--line);padding:0}
 .fd-evidence .ev-group:last-child{border-bottom:1px solid var(--line)}

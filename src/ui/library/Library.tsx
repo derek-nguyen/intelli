@@ -69,7 +69,7 @@ export function Library() {
   const [folder,setFolder]=useState('');
   const [offset,setOffset]=useState(0);
   const [result,setResult]=useState<{url:string;data?:Reading|Listing}>();
-  const url=id?'/note/'+(/^[a-f0-9]{64}$/.test(id)?id:'missing'):'/list?'+new URLSearchParams({q:query,folder,offset:String(offset)});
+  const url=id?'/knowledge/note/'+(/^[a-f0-9]{64}$/.test(id)?id:'missing'):'/knowledge/list?'+new URLSearchParams({q:query,folder,offset:String(offset)});
   useEffect(()=>{
     const change=()=>{setId(location.hash.slice(1));window.scrollTo(0,0)};
     window.addEventListener('hashchange',change);
@@ -98,7 +98,7 @@ export function Library() {
           <h1>{read?.note.title || 'Knowledge Base'}</h1>
           <p className="subtitle">{read?.note.path || 'Second Brain'}{data && ' · '+data.revision.slice(0,8)}</p>
         </div>
-        {read && <a className="library-action" href={'/download/'+read.note.id} download>Download Markdown</a>}
+        {read && <a className="library-action" href={'/knowledge/download/'+read.note.id} download>Download Markdown</a>}
       </header>
       {!id && <div className="library-filter">
         <input type="search" aria-label="Search notes" placeholder="Search titles, paths and text" maxLength={200}

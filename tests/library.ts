@@ -1,3 +1,5 @@
+import {chromium} from 'playwright-core';
+import {readFileSync} from 'node:fs';
 import {execFileSync,spawn} from 'node:child_process';
 import {mkdtempSync,writeFileSync,mkdirSync,rmSync,symlinkSync,existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -9,7 +11,7 @@ import assert from 'node:assert/strict';
 const tmp=mkdtempSync(join(tmpdir(),'library-'));
 const git=(...args:string[])=>execFileSync('git',['-C',tmp,...args]);
 const socket=join(tmp,'http.sock');
-const host='reader.test:8462';
+const host='reader.test:8452';
 const project=()=>execFileSync(process.execPath,['scripts/project-brain.ts',tmp,tmp]);
 const owner='reader@example.test';
 const raw='---\ntitle: Notes\n---\n\nOne exact phrase.\r\n[[wiki/Study]]\n';
@@ -26,6 +28,8 @@ function get(path:string, overrides:Record<string,string>={}, method='GET') {
   });
 }
 try {
+  writeFileSync(join(tmp,'library.html'),'Private reader');
+  writeFileSync(join(tmp,'library.js'),'/* private asset */');
   git('init','-q','-b','main');
   git('config','user.name','Test');
   git('config','user.email',owner);
@@ -39,6 +43,19 @@ try {
   writeFileSync(join(tmp,'home.md'),'Uncommitted');
   project();
   for(let i=0;i<50 && !existsSync(socket);i++) await sleep(40);
+  for (const path of ['/knowledge','/knowledge/library.js','/knowledge/list','/knowledge/note/'+'0'.repeat(64),'/knowledge/download/'+'0'.repeat(64)]) {
+    for (const login of ['', 'other@example.test']) {
+      const denied = await get(path, {'tailscale-user-login':login});
+      assert.equal(denied.status,403);
+      assert.equal(denied.body,'Private workspace');
+    }
+    assert.equal((await get(path,{},'POST')).status,405);
+  }
+  assert.equal((await get('/knowledge')).body,'Private reader');
+  assert.equal((await get('/knowledge/list',{'sec-fetch-site':'cross-site'})).status,403);
+  assert.equal((await get('/knowledge/library.js',{'sec-fetch-site':'same-origin'})).status,200);
+  assert.equal((await get('/knowledge/owner')).status,404);
+  assert.equal(JSON.parse((await get('/knowledge/list')).body).total,2);
   for(const [k,v] of Object.entries({'tailscale-user-login':'','x-forwarded-host':'wrong',origin:'https://other.test','tailscale-funnel-request':'1','x-forwarded-proto':'http'}))
     assert.equal((await get('/list',{[k]:v})).status,403);
   assert.equal((await get('/list',{'tailscale-user-login':'other'})).status,403);
@@ -49,6 +66,58 @@ try {
   const id=results.items[0].id;
   assert.equal((await get('/download/'+id)).body,raw);
   assert.equal((await get('/note/../../owner')).status,404);
+  if (process.argv.includes('--browser')) {
+    for (const name of ['library.html','library.js','library.css']) writeFileSync(join(tmp,name),readFileSync('dist/goals/'+name));
+    symlinkSync(join(process.cwd(),'dist/goals/fonts'),join(tmp,'fonts'));
+    const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+    try {
+      for (const width of [320,1280]) {
+        const page=await browser.newPage({viewport:{width,height:850}});
+        page.setDefaultTimeout(6000);
+        const unexpected: string[]=[];
+        await page.route('**/*',async route=>{
+          const url=new URL(route.request().url());
+          const path=url.pathname;
+          if (url.origin==='https://'+host) {
+            if (['/today.html','/review.html'].includes(path)) return route.fulfill({path:path.slice(1)});
+            if (path.startsWith('/knowledge/') || path==='/knowledge') {
+              const response=await new Promise<{body: Buffer;status: number;headers: Record<string,string>}>((resolve,reject)=>{
+                request({path:path+url.search,socketPath:socket,headers},res=>{
+                  const chunks: Buffer[]=[];
+                  res.on('data',chunk=>chunks.push(chunk)).on('end',()=>resolve({
+                    status:res.statusCode!,body:Buffer.concat(chunks),headers:{
+                      'content-type':res.headers['content-type']!,
+                      'content-security-policy':String(res.headers['content-security-policy']),
+                      ...(res.headers['content-disposition']?{'content-disposition':res.headers['content-disposition']}:{}),
+                    }}));
+                }).on('error',reject).end();
+              });
+              return route.fulfill(response);
+            }
+          }
+          unexpected.push(path);
+          return route.abort();
+        });
+        await page.goto('https://'+host+(width===320?'/today.html':'/review.html'));
+        await page.getByRole('link',{name:'Knowledge Base'}).click();
+        await page.waitForURL('https://'+host+'/knowledge');
+        await page.getByRole('searchbox').fill('exact phrase');
+        await page.getByText('home.md',{exact:true}).click();
+        await page.locator('article').waitFor();
+        const download=await page.getByRole('link',{name:'Download Markdown'}).getAttribute('href');
+        assert.equal(download,'/knowledge/download/'+id);
+        assert.equal((await get(download)).body,raw);
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        await page.locator('article a').first().click();
+        await page.getByText('Research',{exact:true}).first().waitFor();
+        await page.getByRole('navigation').getByRole('link',{name:'Home'}).click();
+        await page.waitForURL('https://'+host+'/today.html');
+        assert.deepEqual(unexpected,[]);
+        await page.close();
+        console.log('Same-origin reader verified at',width);
+      }
+    } finally {await browser.close();}
+  }
   git('rm','-f','home.md');
   git('commit','-qm','remove');
   project();

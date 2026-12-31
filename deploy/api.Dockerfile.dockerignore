@@ -7,6 +7,9 @@
 !src/ui/goals/Areas.tsx
 !src/ui/goals/Reviewer.tsx
 !src/ui/Workspace.tsx
+!src/theme.css
+!src/fonts/*.woff2
+!src/fonts/OFL.txt
 !src/design-system.css
 !src/ui/goals/goals.css
 !src/ui/knowledge/knowledge.css
@@ -16,3 +19,4 @@ src/ui/knowledge/*.stories.tsx
 !ontology/*.ts
 !ontology/relationships.yaml
 !server/*.ts
+server/library.ts

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Panel } from '../Workspace';
-import { Reviewer, submit, type ReviewerProps } from './Reviewer';
+import { Reviewer, VerdictForm, submit, type ReviewerProps } from './Reviewer';
 import type { Change, Event } from '../../../server/contracts.ts';
 import type { GoalView } from '../../../server/queries.ts';
 
@@ -87,13 +87,11 @@ function comparison(goal: GoalView | undefined, change: Change) {
 export function ReviewRequest({
   proposal,
   goal,
-  save,
-  busy,
+  reviewer,
 }: {
   proposal: Event;
   goal?: GoalView;
-  save: Props['save'];
-  busy: boolean;
+  reviewer: ReviewerProps;
 }) {
   const stale = !!goal && proposal.expectedVersion !== goal.version;
   return (
@@ -114,24 +112,8 @@ export function ReviewRequest({
       <p>{proposal.reason}</p>
       {!!proposal.evidenceIds.length && <p>Evidence · {proposal.evidenceIds.join(', ')}</p>}
       {stale && <p className="warning">The goal changed. Reject this suggestion and request a fresh one.</p>}
-      <form
-        onSubmit={submit((get, button) => {
-          if (button === 'approve_change' || button === 'reject_change')
-            save(button, {
-              proposalId: proposal.proposalId,
-              expectedVersion: proposal.expectedVersion,
-              reason: get('reason'),
-            });
-        })}
-      >
-        <Entry name="reason" label="Review reason" />
-        <button className="primary" disabled={busy || stale} value="approve_change">
-          Approve
-        </button>
-        <button disabled={busy} value="reject_change">
-          Reject
-        </button>
-      </form>
+      <VerdictForm {...reviewer} proposalId={proposal.proposalId}
+        expectedVersion={proposal.expectedVersion} stale={stale} />
     </div>
   );
 }
@@ -306,8 +288,7 @@ export function Goals({ data, ...reviewer }: Props) {
                   key={p.proposalId}
                   proposal={p}
                   goal={data.goals.find((g) => g.id === p.goalId)}
-                  busy={busy}
-                  save={save}
+                  reviewer={reviewer}
                 />
               ))}
             </Panel>

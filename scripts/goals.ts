@@ -1,5 +1,5 @@
 import { build } from 'vite';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 
 const pages = ['goals', 'knowledge'];
 if (!process.argv.includes('--studio-only')) pages.push('library');
@@ -17,14 +17,17 @@ for (const page of pages) {
   });
   writeFileSync(
     'dist/goals/' + page + '.css',
-    ['design-system', `ui/${page}/${page}`].map((name) => readFileSync('src/' + name + '.css', 'utf8')).join('\n')
+    '/*! ' + readFileSync('src/fonts/OFL.txt', 'utf8') + '*/\n' +
+    ['theme', 'design-system', `ui/${page}/${page}`].map((name) => readFileSync('src/' + name + '.css', 'utf8')).join('\n')
   );
+  const prefix = page === 'library' ? '/knowledge/' : '/';
   const title = page === 'goals' ? 'Goals' : 'Knowledge Base';
   writeFileSync(
     'dist/goals/' + (page === 'goals' ? 'index' : page) + '.html',
     `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title} · Intelli</title><link rel="stylesheet" href="/${page}.css"></head>
-<body><div id="root"></div><script src="/${page}.js"></script></body></html>`
+<title>${title} · Intelli</title><link rel="stylesheet" href="${prefix}${page}.css"></head>
+<body><div id="root"></div><script src="${prefix}${page}.js"></script></body></html>`
   );
 }
+cpSync('src/fonts', 'dist/goals/fonts', { recursive: true });

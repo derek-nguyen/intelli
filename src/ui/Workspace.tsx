@@ -1,3 +1,4 @@
+import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 type Page = 'knowledge' | 'today' | 'review' | 'filing-desk';
@@ -14,10 +15,8 @@ const links = {
 
 // Only the paired deployment has a private reader. Offline files stay self-contained.
 function destination(page: Page) {
-  if (page === 'knowledge') return 'https://' + location.hostname + ':8462/knowledge';
-  const base = location.port === '8462' && location.protocol === 'https:'
-    ? 'https://' + location.hostname + ':8452/' : './';
-  return base + page + '.html';
+  if (page === 'knowledge') return '/knowledge';
+  return (location.pathname.startsWith('/knowledge') ? '/' : './') + page + '.html';
 }
 
 function WorkspaceLink({ page, active }: { page: Page; active: Page }) {
@@ -27,9 +26,6 @@ function WorkspaceLink({ page, active }: { page: Page; active: Page }) {
     <a aria-current={current ? 'page' : undefined} href={current ? undefined : destination(page)}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={detail ? 1.7 : 1.8} aria-hidden="true">{icon}</svg>
       {detail ? <span><b>{label}</b><small>{detail}</small></span> : label}
-      {detail && <svg className="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-        <path d="M3 12h17m-7-7 7 7-7 7"/>
-      </svg>}
     </a>
   );
 }
@@ -37,6 +33,7 @@ function WorkspaceLink({ page, active }: { page: Page; active: Page }) {
 export function Workspace({ active = 'today', navigation, children, label = 'Sample data' }: { active?: Page; label?: string; navigation?: ReactNode; children: ReactNode }) {
   return (
     <div className="shell">
+      <a className="skip" href="#main-content">Skip to content</a>
       <div className="sidebar">
         <div className="brand">
           <svg viewBox="0 0 32 32" aria-hidden="true">
@@ -57,11 +54,13 @@ export function Workspace({ active = 'today', navigation, children, label = 'Sam
         </nav>
       </div>
       <span className="sample shell-note">{label}</span>
-      <main className="column">{children}</main>
+      <main className="column" id="main-content" tabIndex={-1}>{children}</main>
     </div>
   );
 }
 
-export function Panel({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="panel"><h2>{title}</h2>{children}</section>;
+export function Panel({ title, icon: Icon, children, className }: {
+  title: string; icon?: LucideIcon; children: ReactNode; className?: string;
+}) {
+  return <section className={className ? 'panel ' + className : 'panel'}><h2>{Icon && <Icon size={18} aria-hidden="true"/>}{title}</h2>{children}</section>;
 }

@@ -1,3 +1,4 @@
+import { Inbox, Star, TextSearch, Files } from 'lucide-react';
 import type { Finding } from './filing.ts';
 
 interface NavigationProps {
@@ -12,29 +13,25 @@ interface NavigationProps {
   onScan(scan: string): void;
 }
 
-function Icon({ name, fallback }: { name: string; fallback: string }) {
-  return <span className="nav-icon" aria-hidden="true"><i data-lucide={name}/><span>{fallback}</span></span>;
-}
-
 export function FilingNavigation(props: NavigationProps) {
   const { view, onView } = props;
   return <>
     <div className="brand"><span className="workspace-icon">F</span>Filing desk</div>
     <div className="nav-group">
       <button data-view="review" type="button" aria-pressed={view === 'review'} onClick={() => onView('review')}>
-        <Icon name="inbox" fallback="▱"/>Inbox <small id="fi-inbox-count">{props.inboxCount}</small>
+        <span className="nav-icon" aria-hidden="true"><Inbox size={15}/></span>Inbox <small id="fi-inbox-count">{props.inboxCount}</small>
       </button>
       <button data-view="saved" type="button" aria-pressed={view === 'saved' || view === 'compare'} onClick={() => onView('saved')}>
-        <Icon name="star" fallback="☆"/>Shortlist <small id="fi-count">{props.savedCount}</small>
+        <span className="nav-icon" aria-hidden="true"><Star size={15}/></span>Shortlist <small id="fi-count">{props.savedCount}</small>
       </button>
     </div>
     <div className="nav-group">
       <div className="nav-head">Workspace</div>
       <button data-view="intake" type="button" aria-pressed={view === 'intake'} onClick={() => onView('intake')}>
-        <Icon name="text-search" fallback="⌕"/>Scan a filing
+        <span className="nav-icon" aria-hidden="true"><TextSearch size={15}/></span>Scan a filing
       </button>
       <button id="fi-source-toggle" type="button" aria-expanded={props.sources} aria-controls="fi-sources" onClick={props.onSources}>
-        <Icon name="files" fallback="▤"/>Source filings
+        <span className="nav-icon" aria-hidden="true"><Files size={15}/></span>Source filings
       </button>
     </div>
     <label className="scan-select">Inbox scan

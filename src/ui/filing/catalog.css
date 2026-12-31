@@ -4,7 +4,7 @@
 .fd-catalog .fd-catalog-list li{padding:8px 0;border-bottom:1px solid var(--line)}
 .fd-catalog .fd-catalog-list li:last-child{border-bottom:0}
 .fd-catalog .fd-catalog-list a{display:inline-block;font-weight:550}
-.fd-catalog .fd-catalog-kind,.fd-catalog .fd-catalog-meta{display:block;color:var(--muted);font-size:11px}
+.fd-catalog .fd-catalog-kind,.fd-catalog .fd-catalog-meta{display:block;color:var(--muted);font-size:12px}
 .fd-catalog .fd-catalog-kind{margin-bottom:2px}
 .fd-catalog .fd-catalog-meta{margin-top:3px}
 .fd-catalog .fd-catalog-list p{font-size:12px;margin:4px 0}

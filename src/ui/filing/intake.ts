@@ -1,3 +1,4 @@
+import {createElement as h, type ReactNode} from 'react';
 import type { Finding, Packet } from './filing.ts';
 
 type SourceFields = { origin?: 'bundle'; form?: string; filed?: string };
@@ -69,9 +70,6 @@ function intakeAssessment(passage: string) {
     }
   }
   return null;
-}
-function intakeEscape(value: unknown) {
-  return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]!);
 }
 export function intakeSECLink(input: unknown) {
   if (typeof input !== 'string' || input.length > 600 || /[\\\u0000-\u0020]/.test(input.trim())) return null;
@@ -204,19 +202,24 @@ function* intakeChunks(text: string, coverage: {skippedBlocks: number}) {
     if (priorEnd>start) yield block.slice(start,priorEnd);
   }
 }
-export function intakeFormHTML(draft: Fields = {}) {
-  const field = (name: string, label: string, example: string, max: number,required=false,type='text') =>
-    '<label>'+intakeEscape(label)+'<input name="'+name+'" type="'+type+'" maxlength="'+max+'" placeholder="'+intakeEscape(example)+
-    '" value="'+intakeEscape(draft[name])+'"'+(required?' required':'')+'></label>';
-  return '<div class="fd-intake"><h2>Review a filing excerpt</h2><p class="intake-note">Paste a public SEC passage. The scanner checks your text locally. Open the filing to verify the source.</p>'+
-    '<form data-intake-form><div class="intake-fields">'+
-    field('ticker','Ticker','COCO',12,true)+field('period','Reporting period','2025-12-31 or Q4 2025',24,true)+
-    field('company','Issuer name (optional)','Company name',90)+field('section','Filing section (optional)','Note 2, accrued expenses',120)+'</div>'+
-    field('url','SEC filing URL','https://www.sec.gov/Archives/edgar/data/…',600,true,'url')+
-    '<p id="fi-url-error" class="intake-error" role="alert" hidden></p>'+
-    '<label>Exact public filing text<textarea name="text" rows="6" maxlength="'+intakeLimits.text+'" required placeholder="Paste the paragraph containing the operating issue.">'+intakeEscape(draft.text)+'</textarea></label>'+
-    '<p class="intake-note">Up to 24,000 characters per review. Keep up to six short excerpts.</p><button class="intake-primary" type="submit">Find operating passages</button></form>'+
-    '<div data-intake-output></div></div>';
+export function IntakeForm({draft = {}, error}: {draft?: Fields; error?: string}) {
+  const field = (name: string, label: string, placeholder: string, maxLength: number, required=false, type='text') =>
+    h('label',null,label,h('input',{name,type,maxLength,placeholder,required,defaultValue:String(draft[name] ?? ''),
+      'aria-invalid':name==='url' && error ? true : undefined, 'aria-describedby':name==='url' && error ? 'fi-url-error' : undefined}));
+  return h('div',{className:'fd-intake'},
+    h('h2',null,'Review a filing excerpt'),
+    h('p',{className:'intake-note'},'Paste a public SEC passage. The scanner checks your text locally. Open the filing to verify the source.'),
+    h('form',{'data-intake-form':''},
+      h('div',{className:'intake-fields'},
+        field('ticker','Ticker','COCO',12,true),field('period','Reporting period','2025-12-31 or Q4 2025',24,true),
+        field('company','Issuer name (optional)','Company name',90),field('section','Filing section (optional)','Note 2, accrued expenses',120)),
+      field('url','SEC filing URL','https://www.sec.gov/Archives/edgar/data/…',600,true,'url'),
+      h('p',{id:'fi-url-error',className:'intake-error',role:'alert',hidden:!error},error && 'SEC filing URL error: '+error),
+      h('label',null,'Exact public filing text',h('textarea',{name:'text',rows:6,maxLength:intakeLimits.text,required:true,
+        placeholder:'Paste the paragraph containing the operating issue.',defaultValue:String(draft.text ?? '')})),
+      h('p',{className:'intake-note'},'Up to 24,000 characters per review. Keep up to six short excerpts.'),
+      h('button',{className:'intake-primary',type:'submit'},'Find operating passages')),
+    h('div',{'data-intake-output':''}));
 }
 export function intakeSubmit(form: {elements: {namedItem(name: string): Element | {value: string} | null}}, clips: Clip[] = []) {
   const fields: Fields = {};
@@ -276,9 +279,10 @@ function intakeAnalyze(fields: Fields, maxCharacters: number, previewCount: numb
   scored.sort((a,b)=>b.score-a.score);
   return {candidates:scored.slice(0,previewCount).map(row=>row.candidate),reviewed,qualifying:scored.length,repeated,overlong,skippedBlocks:coverage.skippedBlocks};
 }
-export function intakeResultsHTML(result: ScanResult, clips: Clip[] = []) {
-  if (!result) return '';
-  if (!result.candidates) return '<p class="intake-error" role="alert">'+intakeEscape(result.error)+'</p>';
+export function IntakeResults({result, clips = [], relatedFinding}: {
+  result: ScanResult; clips?: Clip[]; relatedFinding?: (clip: Clip) => ReactNode;
+}) {
+  if (!result.candidates) return h('p',{className:'intake-error'},result.error);
   const candidates = result.candidates || [];
   const n = result.reviewed, total = result.qualifying || 0;
   const summary = n+' '+(n===1?'passage':'passages')+' checked · '+total+' '+(total===1?'candidate':'candidates');
@@ -292,17 +296,22 @@ export function intakeResultsHTML(result: ScanResult, clips: Clip[] = []) {
     const known = clips.find(clip=>intakeSamePassage(clip,candidate));
     const peers = intakeRelated(candidate,clips);
     const previewPeer = candidates.some((c,i)=>i<index && intakeRelated(candidate,[c]).length);
-    const lookup = known ? '<p class="intake-note">Same filing and passage already retained.</p><button type="button" data-open-clip="'+intakeEscape(known.id)+'">Open saved finding</button>' :
-      '<button type="button" data-keep-clip="'+index+'">Keep this excerpt</button>';
-    const related = peers.length ? '<p class="intake-note">Same issuer and workflow as a saved excerpt. Compare events and reporting periods before counting them separately. '+
-      '<button type="button" class="intake-inline" data-open-clip="'+intakeEscape(peers[0].id)+'">Review '+intakeEscape(peers[0].period)+'</button></p>' :
-      (previewPeer ? '<p class="intake-note">An earlier candidate concerns the same workflow. Check whether both describe one event.</p>' : '');
-    return '<article class="intake-candidate"><h3>'+intakeEscape(intakeAssessment(candidate.quote)!.workflow.topic)+'</h3>'+
-      '<p class="intake-info">'+intakeEscape(candidate.ticker)+' · '+intakeEscape(candidate.period)+'</p>'+
-      '<blockquote>'+intakeEscape(candidate.quote)+'</blockquote><p><a href="'+intakeEscape(candidate.url)+'" rel="noopener noreferrer" target="_blank">Check SEC filing ↗</a></p>'+related+lookup+'</article>';
-  }).join('');
-  return '<section class="fd-intake intake-preview" aria-label="Passage preview"><h2>Review passages</h2><p class="intake-info" role="status">'+intakeEscape(summary)+'</p>'+
-    notes.map(note=>'<p class="intake-note">'+intakeEscape(note)+'</p>').join('')+cards+'</section>';
+    return h('article',{className:'intake-candidate',key:index},
+      h('h3',null,intakeAssessment(candidate.quote)!.workflow.topic),
+      h('p',{className:'intake-info'},candidate.ticker+' · '+candidate.period),
+      h('blockquote',null,candidate.quote),
+      h('p',null,h('a',{href:candidate.url,rel:'noopener noreferrer',target:'_blank'},'Check SEC filing ↗')),
+      peers.length ? h('p',{className:'intake-note'},'Same issuer and workflow as a saved excerpt. Compare events and reporting periods before counting them separately. ',
+        h('button',{type:'button',className:'intake-inline','data-open-clip':peers[0].id},'Review '+peers[0].period)) :
+        previewPeer && h('p',{className:'intake-note'},'An earlier candidate concerns the same workflow. Check whether both describe one event.'),
+      known && h('p',{className:'intake-note'},'Same filing and passage already retained.'),
+      known ? h('button',{type:'button','data-open-clip':known.id},'Open saved finding') :
+        h('button',{type:'button','data-keep-clip':index},'Keep this excerpt'),
+      relatedFinding?.(candidate));
+  });
+  return h('section',{className:'fd-intake intake-preview','aria-label':'Passage preview'},
+    h('h2',null,'Review passages'),h('p',{className:'intake-info',role:'status'},summary),
+    notes.map(note => h('p',{className:'intake-note',key:note},note)),cards);
 }
 export function intakeFinding(clip: Clip): Finding {
   const workflow = intakeAssessment(clip.quote)!.workflow;

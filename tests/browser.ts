@@ -48,13 +48,28 @@ for (const embedded of [false, true]) {
       const scan = await edges('#fi-scan');
       assert.ok(scan.height >= 44);
       assert.deepEqual(await edges('#fi-picker'), scan);
-      const brief = await edges('#fi-brief');
-      assert.equal(brief.left, (await edges('.scan-select')).left);
-      assert.equal(brief.right, scan.right);
-      assert.ok(brief.height >= 44);
+      assert.ok((await edges('#fi-more')).height >= 44);
+      assert.ok(await page.locator('#fi-save').evaluate(el =>
+        el.getBoundingClientRect().top === document.querySelector('#fi-more')!.getBoundingClientRect().top));
+      assert.equal(await page.locator('#fi-save').innerText(), 'Shortlist');
+      assert.equal(await page.locator('#fi-brief').isVisible(), false);
+      if (width === 390) {
+        assert.ok(await page.locator('.fd-evidence h3').first().evaluate(el => el.getBoundingClientRect().bottom <= 844));
+        await page.locator('#fi-picker').press('Tab');
+        for (const selector of ['#fi-save','#fi-more', '[data-section="evidence"]', '[data-section="test"]',
+          '[data-section="fit"]', '[data-section="catalog"]', '.ev-group summary']) {
+          assert.ok(await page.locator(selector + ':focus').count(), selector);
+          await page.keyboard.press('Tab');
+        }
+      }
       await checkLayout(page, 'filing controls at ' + width);
     }
   });
+}
+
+async function exportBrief(page: Page) {
+  await page.locator('#fi-more').press('Enter');
+  await page.locator('#fi-brief').click();
 }
 
 async function selectFinding(page: Page, id: string) {
@@ -145,7 +160,7 @@ async function checkOwnershipAndExport(page: Page) {
   await checkLayout(page, 'comparison');
   await showView(page, 'review');
   await selectFinding(page, 'price-drift');
-  await page.locator('#fi-brief').click();
+  await exportBrief(page);
   const output = reader.locator('textarea[readonly]');
   const brief = await output.inputValue();
   assert.match(brief, /https:\/\/www\.sec\.gov/);
@@ -169,9 +184,10 @@ async function checkOwnershipAndExport(page: Page) {
   assert.equal(await output.evaluate(el => el instanceof HTMLTextAreaElement && el.selectionEnd - el.selectionStart), brief.length);
   await checkLayout(page, 'export');
   await reader.locator('[data-return]').click();
+  assert.ok(await page.locator('#fi-more:focus').isVisible());
   await selectSection(page, 'catalog');
   await reader.locator('[data-unlink]').click();
-  await page.locator('#fi-brief').click();
+  await exportBrief(page);
   assert.doesNotMatch(await page.locator('#fi-output').inputValue(), /Reviewer-linked idea:/);
 }
 
@@ -241,7 +257,7 @@ async function checkIntake(page: Page) {
   assert.equal(await intake.locator('[data-keep-clip]').count(), 0);
   await intake.locator('[data-open-clip]').first().click();
   assert.match(await page.locator('#fi-detail h1').innerText(), /QA & Co/);
-  await page.locator('#fi-brief').click();
+  await exportBrief(page);
   assert.ok((await page.locator('#fi-output').inputValue()).includes(quote));
   await page.locator('[data-return]').click();
   const manualId = await page.locator('#fi-picker').inputValue();
@@ -269,7 +285,7 @@ async function checkIntake(page: Page) {
   await showView(page, 'intake');
   await intake.locator('[data-keep-clip]').click();
   await intake.getByRole('button', {name: 'Open saved finding'}).click();
-  await page.locator('#fi-brief').click();
+  await exportBrief(page);
   const imported = await page.locator('#fi-output').inputValue();
   assert.ok(imported.includes('~~~text\n' + shippingExcerpt + '\n~~~'));
   assert.ok(imported.includes(annualAccession) && imported.includes(annualURL));

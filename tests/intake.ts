@@ -1,3 +1,7 @@
+import {renderToStaticMarkup} from 'react-dom/server';
+const formMarkup = (draft = {}) => renderToStaticMarkup(ctx.IntakeForm({draft}));
+const resultsMarkup = (result: ctx.ScanResult, clips: ctx.Clip[] = []) =>
+  renderToStaticMarkup(ctx.IntakeResults({result,clips}));
 import assert from 'node:assert/strict';
 import * as ctx from '../src/ui/filing/intake.ts';
 
@@ -27,7 +31,7 @@ function keep(record: ctx.Clip, clips: ctx.Clip[] = []) {
   return kept;
 }
 const one=(text: string,overrides={})=>scan({...f,text,...overrides}).candidates[0];
-assert.equal(ctx.intakeFormHTML().includes('data-intake-output'),true);
+assert.equal(formMarkup().includes('data-intake-output'),true);
 const testDoc = ctx.intakeSECLink(doc);
 assert.ok(testDoc);
 assert.equal(testDoc.cik,'123'); assert.equal(testDoc.accession,'0000000123-26-000001');
@@ -46,24 +50,24 @@ for(const txt of ops) assert.equal(one(txt)?.quote,txt);
 const result=scan({...f,text:[risk,generic,...ops,promo].join('\n\n')});
 assert.equal(result.reviewed,9);assert.equal(result.qualifying,6);assert.equal(result.repeated,1);assert.equal(result.candidates.length,5);
 assert.equal(result.candidates[0].quote,freight);
-assert.match(ctx.intakeResultsHTML(result),/Showing the first 5 ranked candidates/);
-assert.match(ctx.intakeResultsHTML(result),/data-keep-clip="0"/);
+assert.match(resultsMarkup(result),/Showing the first 5 ranked candidates/);
+assert.match(resultsMarkup(result),/data-keep-clip="0"/);
 const complete=scan({...f,text:ops.join('\n\n')},[],{document:true});
 assert.equal(complete.candidates.length,6);assert.equal(complete.qualifying,6);
 const shortfall=scan({...f,text:('1'.repeat(650)+' '+freight)});
-assert.equal(shortfall.overlong,1);assert.match(ctx.intakeResultsHTML(shortfall),/exceeded 650 characters/);
+assert.equal(shortfall.overlong,1);assert.match(resultsMarkup(shortfall),/exceeded 650 characters/);
 const first=one(promo);const saved=keep(first);
 assert.equal(saved.clips.length,1);assert.equal(saved.existing,false);assert.equal(first.quote,promo);
 const duplicate=one(promo.replace('retailer promotion','retailer    promotion'),{url:doc+'?utm_source=test'});
 const same=keep(duplicate,saved.clips);
 assert.equal(same.existing,true);assert.equal(same.id,first.id);assert.equal(same.clips.length,1);
-assert.match(ctx.intakeResultsHTML(scan({...f,text:promo}),saved.clips),/data-open-clip=/);
+assert.match(resultsMarkup(scan({...f,text:promo}),saved.clips),/data-open-clip=/);
 const laterQuote=one(promo,{url:later,period:'2026-09-30'});
 assert.notEqual(laterQuote.id,first.id);
 assert.equal(keep(laterQuote,saved.clips).clips.length,2);
-assert.match(ctx.intakeResultsHTML(scan({...f,text:promo,url:later,period:'2026-09-30'}),saved.clips),/Compare events and reporting periods/);
+assert.match(resultsMarkup(scan({...f,text:promo,url:later,period:'2026-09-30'}),saved.clips),/Compare events and reporting periods/);
 const dupsWithin=scan({...f,text:[promo,'We reconciled retailer promotion charges to each signed agreement during month-end close.'].join('\n\n')});
-assert.match(ctx.intakeResultsHTML(dupsWithin),/earlier candidate concerns the same workflow/);
+assert.match(resultsMarkup(dupsWithin),/earlier candidate concerns the same workflow/);
 let clips: ctx.Clip[]=[];
 for(const text of ops){const added=keep(one(text),clips);assert.ifError(added.error);clips=added.clips;}
 assert.equal(clips.length,6);assert.match(ctx.intakeKeep(laterQuote,clips).error!,/Six excerpts/);
@@ -76,8 +80,8 @@ assert.equal(ctx.intakeMeta(example).scanId,'manual');
 const injectedText='We reconciled <img src=x onerror=1> retailer promotion invoices during the quarter.';
 const injected=scan({...f,text:injectedText});
 assert.equal(injected.candidates[0].quote,injectedText);
-assert.match(ctx.intakeResultsHTML(injected),/&lt;img/);assert.ok(!ctx.intakeResultsHTML(injected).includes('<img'));
-assert.ok(!ctx.intakeFormHTML({text:'</textarea><script>alert(1)</script>'}).includes('<script>'));
+assert.match(resultsMarkup(injected),/&lt;img/);assert.ok(!resultsMarkup(injected).includes('<img'));
+assert.ok(!formMarkup({text:'</textarea><script>alert(1)</script>'}).includes('<script>'));
 const pkt=ctx.intakePacket(first);assert.equal(pkt.sourceFacts[0].statement,promo);assert.equal(pkt.sourceFacts[0].accession,testDoc.accession);
 assert.ok(ctx.intakeFinding(first).test.length);
 const formFields={...f,text:promo};const domForm={elements:{namedItem:(key: string)=>({value:formFields[key as keyof typeof formFields]})}};
@@ -93,7 +97,7 @@ assert.equal(keep(bundleClip,saved.clips).existing,true);
 assert.equal(successful(ctx.intakeDocument({...f,text:'x'.repeat(12005)+'. '+freight})).skippedBlocks,1);
 const huge=successful(ctx.intakeDocument({...f,text:'x'.repeat(910000)+'. '+freight+' '+promo}));
 assert.equal(huge.skippedBlocks,1);assert.equal(huge.reviewed,2);assert.equal(huge.candidates.length,2);
-assert.match(ctx.intakeResultsHTML(huge),/could not be checked/);
+assert.match(resultsMarkup(huge),/could not be checked/);
 assert.equal(ctx.intakeDocument({...f,text:'🙂'.repeat(1000001)}).candidates,undefined);
 assert.equal(successful(ctx.intakeDocument({...f,text:'🙂'.repeat(1000000)})).skippedBlocks,1);
 const unique = Array.from({length:32},(_,i)=>'We reconciled retailer promotion invoices against '+(i+1)+' different agreements after the quarter closed.');

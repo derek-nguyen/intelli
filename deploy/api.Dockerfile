@@ -8,7 +8,8 @@ RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 FROM base AS goals
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY scripts/goals.ts scripts/
-COPY src/design-system.css src/
+COPY src/fonts/ src/fonts/
+COPY src/theme.css src/design-system.css src/
 COPY src/ui/Workspace.tsx src/ui/
 COPY src/ui/goals/ src/ui/goals/
 COPY src/ui/knowledge/ src/ui/knowledge/

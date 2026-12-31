@@ -1,3 +1,4 @@
+import { BookOpen, Target } from 'lucide-react';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Workspace } from '../Workspace.tsx';
@@ -11,9 +12,9 @@ function App() {
       navigation={
         <>
           <h2>Local workspace</h2>
-          <a href="/">Goals</a>
+          <a href="/"><Target aria-hidden="true"/>Goals</a>
           <a aria-current="page" href="/knowledge">
-            Knowledge Base
+            <BookOpen aria-hidden="true"/>Knowledge Base
           </a>
         </>
       }

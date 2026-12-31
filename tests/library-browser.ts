@@ -6,7 +6,7 @@ import {readFileSync} from 'node:fs';
 const origin=new URL(process.argv[2]);
 assert.equal(origin.protocol,'https:');
 assert.equal(origin.port,'8452');
-const privateOrigin='https://'+origin.hostname+':8462';
+const reader = origin.origin + '/knowledge';
 const preview=process.argv[3]==='--preview';
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
 try {
@@ -19,13 +19,13 @@ try {
       const url=new URL(route.request().url());
       if(url.origin===origin.origin && preview && ['/','/today.html','/review.html'].includes(url.pathname)) {
         await route.fulfill({contentType:'text/html',body:readFileSync('dist/hosted/'+(url.pathname==='/'?'index.html':url.pathname.slice(1)))});
-      } else if([origin.origin,privateOrigin].includes(url.origin)) await route.continue();
+      } else if(url.origin === origin.origin) await route.continue();
       else { errors.push('unexpected outbound request');await route.abort(); }
     });
     const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.goto(origin.origin+(width===375?'/review.html':'/'));
     await page.getByRole('link',{name:'Knowledge Base'}).click();
-    await page.waitForURL(privateOrigin+'/knowledge');
+    await page.waitForURL(url => url.origin === origin.origin && /^\/knowledge\/?$/.test(url.pathname));
     const search=page.getByRole('searchbox');
     await page.locator('.library-row').first().waitFor();
     await fits();
@@ -41,7 +41,7 @@ try {
     const link=page.getByRole('link',{name:'Download Markdown'});
     const [download]=await Promise.all([page.waitForEvent('download'),link.click()]);
     const raw=readFileSync(await download.path());
-    const note=await page.request.get(privateOrigin+'/note/'+new URL(page.url()).hash.slice(1));
+    const note=await page.request.get(reader+'/note/'+new URL(page.url()).hash.slice(1));
     assert.ok(raw.equals(Buffer.from((await note.json()).note.raw)));
     await article.locator('a[href^="#"]').first().click();
     await article.waitFor();

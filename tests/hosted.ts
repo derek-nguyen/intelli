@@ -22,8 +22,8 @@ try {
   for (const path of ['/.env','/src/catalog-data.ts','/src/ui/filing/catalog-data.ts','/src/catalog-data.js','/sec-cache/private.html','/.git/config','/filings.json','/scripts/build.py']) {
     assert.equal((await request(base + path)).status, 404, path);
   }
-  for (const width of [320,1280]) {
-    const context = await browser.newContext({viewport:{width,height:850}});
+  for (const width of [320,390,1280]) {
+    const context = await browser.newContext({viewport:{width,height:844}});
     const page = await context.newPage();
     const errors: string[] = [];
     page.setDefaultTimeout(5000);
@@ -39,7 +39,7 @@ try {
       const origin = new URL(base);
       if (origin.protocol === 'https:' && origin.port === '8452') {
         assert.ok(await link.isVisible());
-        assert.equal(await link.getAttribute('href'), 'https://' + origin.hostname + ':8462/knowledge');
+        assert.equal(await link.getAttribute('href'), '/knowledge');
       } else assert.equal(await link.count(), 0);
     }
     await checkLibrary();
@@ -49,6 +49,14 @@ try {
     await page.getByRole('link',{name:"Home"}).click();
     await page.getByRole('link',{name:'SEC Filing Analysis'}).click();
     assert.match(await page.locator('aside').first().innerText(), /Sample data.*this browser/);
+    if (width === 390) {
+      const question = page.locator('.fd-evidence h3').first();
+      assert.ok(await question.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+      const notice = page.locator('.storage summary');
+      await notice.press('Enter');
+      assert.match(await page.locator('.storage').innerText(), /does not sync/);
+      await notice.press('Enter');
+    }
     assert.equal(await page.locator('#fi-count').innerText(),'0');
     await page.locator('#fi-detail [data-section="catalog"]').click();
     assert.match(await page.locator('[data-catalog-results]').innerText(), /Sample forecasting studio/);

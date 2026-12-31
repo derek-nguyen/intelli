@@ -8,12 +8,6 @@ export interface Filing {
   text: string;
 }
 
-export function importBox() {
-  return '<details class="import-box"><summary>Load a filing bundle</summary><p>Choose the JSON produced by the SEC filing downloader. Select a filing to scan its text.</p>'+
-    '<label>SEC source bundle (.json)<input type="file" accept=".json,application/json" id="fi-bundle"></label>'+
-    '<div id="fi-import-list" aria-live="polite"></div></details>';
-}
-
 export function parseBundle(text: string) {
   const importedSources: Filing[] = [];
   const data=JSON.parse(text);

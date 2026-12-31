@@ -59,3 +59,8 @@ export const EmptyCalendarAndOutdatedTasks: StoryObj<Controls> = {
 export const StudioReview: StoryObj = {
   render: () => <DecisionReview reviews={__STUDIO_REVIEWS__}/>,
 };
+
+const noon = new Date(2026, 0, 5, 12);
+export const AfterInterview: StoryObj = {
+  render: () => <Today now={noon} briefing={samples(noon)}/>,
+};

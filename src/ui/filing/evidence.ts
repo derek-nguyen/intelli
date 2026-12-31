@@ -147,26 +147,3 @@ export function evidencePacket(finding: Finding): Packet {
     sourceFacts:[]
   };
 }
-
-export function evidenceHTML(finding: Finding) {
-  const packet = evidencePacket(finding);
-  const escape = (value: unknown) => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]!);
-  const factsByPublisher = new Map<string, SourceFact[]>();
-  for (const fact of packet.sourceFacts) {
-    if (!factsByPublisher.has(fact.group)) factsByPublisher.set(fact.group, []);
-    factsByPublisher.get(fact.group)!.push(fact);
-  }
-  const groups = Array.from(factsByPublisher, ([publisher,facts]) => {
-    const entries = facts.map(fact => {
-      const timing = [fact.period,fact.filed && 'Filed '+fact.filed,fact.accessed && 'Checked '+fact.accessed].filter(Boolean).join(' · ');
-      return '<div class="ev-source"><a href="'+escape(fact.url)+'" target="_blank" rel="noopener noreferrer">'+escape(fact.label)+' ↗</a>'+
-        '<p>'+escape(fact.statement)+'</p><p class="ev-origin">'+escape(fact.independence)+'</p>'+
-        '<p class="ev-locator">'+escape(fact.section)+'<br>'+escape(timing)+(fact.accession?'<br>Accession '+escape(fact.accession):'')+'</p></div>';
-    }).join('');
-    return '<details class="ev-group"><summary>'+escape(publisher)+' <small>'+facts.length+' '+(facts.length===1?'source':'sources')+'</small></summary>'+entries+'</details>';
-  }).join('');
-  return '<section class="fd-evidence" aria-label="Evidence and decision"><h3>'+escape(packet.decision)+'</h3>'+
-    '<dl><dt>Decisive unknown</dt><dd>'+escape(packet.unknown)+'</dd><dt>Next test</dt><dd>'+escape(packet.nextTest)+'</dd>'+
-    '<dt>Stop or reopen if</dt><dd>'+escape(packet.stop)+'</dd></dl>'+
-    (groups?'<h4>Sources by publisher</h4>'+groups:'<p>No source supplied.</p>')+'</section>';
-}

@@ -1,8 +1,9 @@
 import { useId, useRef, type ReactNode } from 'react';
+import { ArrowUpRight, CalendarDays, Clock3, Layers3, ListOrdered } from 'lucide-react';
 import { Workspace } from '../Workspace';
 
 type Note = { title: string; date: string; excerpt: string; body: string };
-type Item = { title: string; detail: string; note?: Note };
+type Item = { title: string; detail: string; scheduled?: Date; note?: Note };
 type Event = Item & { start: Date };
 type Source<T> = { refreshed: Date; items: T[] } | null;
 export type Briefing = { calendar: Source<Event>; priorities: Source<Item> };
@@ -12,9 +13,10 @@ const validDate = (value: unknown): value is Date => value instanceof Date && Nu
 
 export function samples(now: Date) {
   const start = (hour: number, offset = 0) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, hour);
+  const interview = start(10);
   return {
     priorities: { refreshed: now, items: [
-      { title: 'Prepare for the buyer interview', detail: 'Forecasting studio · 10:00 AM',
+      { title: 'Prepare for the buyer interview', detail: 'Forecasting studio', scheduled: interview,
         note: {
           title: 'Buyer interview notes',
           date: start(9, -1).toLocaleDateString('en-US', {month:'short', day:'numeric'}),
@@ -28,13 +30,13 @@ export function samples(now: Date) {
     calendar: { refreshed: now, items: [
       { title: 'Forecasting workshop', detail: '60 min · Online', start: start(14) },
       { title: 'Morning planning', detail: '15 min · Focus time', start: start(8) },
-      { title: 'Buyer interview', detail: '30 min · Video call', start: start(10) },
+      { title: 'Buyer interview', detail: '30 min · Video call', start: interview },
       { title: 'Portfolio review', detail: '45 min · Focus time', start: start(9, 1) },
     ] },
   };
 }
 
-function Detail({ action, title, children }: { action: string; title: string; children: ReactNode }) {
+function Detail({ action, title, children, icon }: { action: string; title: string; children: ReactNode; icon?: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   return <>
@@ -43,7 +45,7 @@ function Detail({ action, title, children }: { action: string; title: string; ch
         // Touch activation in WebKit may leave focus on the document.
         event.currentTarget.focus({preventScroll:true});
         dialog.current?.showModal();
-      }}>{action}</button>
+      }}>{action}{icon}</button>
     <dialog className="home-detail" ref={dialog} aria-labelledby={titleId}>
       <header>
         <h2 id={titleId}>{title}</h2>
@@ -74,9 +76,30 @@ function Week({ now, events }: { now: Date; events: Event[] }) {
   </Detail>;
 }
 
+// Decorative landscape stays inside the lead priority, away from the reading column.
+function Ridgeline() {
+  return <svg className="ridgeline" aria-hidden="true" viewBox="0 0 340 220">
+    <circle cx="177" cy="84" r="53" fill="none" stroke="var(--canvas)" strokeWidth="1.5"/>
+    <circle cx="177" cy="84" r="44" fill="var(--sample)"/>
+    <path fill="var(--canvas)" d="M52 83h122c-4-6-11-8-22-7-9-19-34-22-49-1-17-5-24 8-51 8M228 49h110c-14-7-19-6-30-8-8-15-33-15-42-2-20-1-17 8-38 10"/>
+    <path fill="none" stroke="var(--link)" strokeWidth="1.6" strokeLinecap="round" d="M95 44q8-2 12 4 2-7 10-9m6-16q6-2 10 3 2-6 8-7m-6 38q5-2 8 2 2-5 7-6"/>
+    <path fill="var(--selected)" d="M0 220 49 147l42-35 27 12 47-31 62 32 45-18 68-44v157H0z"/>
+    <path fill="#52D8BC" d="M0 220 59 158l44-12 23-27 17-2 18-11 21 7 52-54 18 13 12-1 39 44 37-16v121H0z"/>
+    <path fill="var(--background)" d="m182 113 52-54 18 13 12-1 24 28-31-17-1 9-14-10-7 13-6-19-21 29 2-9z"/>
+    <path fill="var(--secondary)" d="m234 59 18 13 12-1 39 44-30 33-28-40-3-27zM161 106l22 6 29 34-41-15z"/>
+    <path fill="var(--primary)" d="m15 220 96-49 55-8 52-28 70-9 52-35v129H15z"/>
+    <path fill="var(--link)" d="m61 220 54-16 42-19 39-6 64-26 38-4 42-17v88z"/>
+    <path fill="var(--ink)" d="m147 220 69-22 47-5 77-30v57z"/>
+    {[225,240,264,276,286,309,326,340].map((x,i) =>
+      <path key={x} fill="var(--ink)" transform={`translate(${x} ${204-i*5}) scale(${[.48,.3,.74,.42,.6,1,.75,1.3][i]})`}
+        d="M-1 0v-11h-10l7-13h-4l6-12h-3l5-14 6 14H3l6 12H5l7 13H2V0z"/>)}
+  </svg>;
+}
+
 function InterviewNote({ note }: { note: Note }) {
   if (![note.title, note.date, note.excerpt, note.body].every(value => typeof value === 'string' && value.trim())) return null;
   return <div className="priority-note">
+    <Ridgeline/>
     <blockquote>
       <p>{note.excerpt}</p>
       <footer>
@@ -86,7 +109,7 @@ function InterviewNote({ note }: { note: Note }) {
         {note.title} · {note.date}
       </footer>
     </blockquote>
-    <Detail action="Open interview notes" title={note.title}>
+    <Detail action="Open interview notes" title={note.title} icon={<ArrowUpRight size={16} aria-hidden="true"/>}>
       <p className="subtitle">Sample note · {note.date}</p>
       <p>{note.excerpt}</p>
       <p>{note.body}</p>
@@ -130,8 +153,12 @@ export function AgendaGroup(props: GroupProps) {
     <li key={index} className={calendar ? 'session' : index === 0 ? 'item lead' : 'item'}>
       {item.marker}
       <div>
-        <b>{item.title}</b>
-        <small>{item.detail}</small>
+        <b>{item.title}{calendar && index === 0 && <> <span className="next-event">Next</span></>}</b>
+        <small>{item.detail} {validDate(item.scheduled) && (
+          <span className={item.scheduled < now ? 'elapsed' : 'scheduled'}>
+            <Clock3 size={14} aria-hidden="true"/>{item.scheduled < now ? 'Scheduled time passed · ' : ''}{time(item.scheduled)}
+          </span>
+        )}</small>
         {!calendar && index === 0 && item.note && <InterviewNote note={item.note}/>}
       </div>
     </li>
@@ -140,7 +167,8 @@ export function AgendaGroup(props: GroupProps) {
   return (
     <section className="group" id={kind} aria-labelledby={kind + '-title'}>
       <div className="heading">
-        <h2 id={kind + '-title'}>{calendar ? 'Upcoming' : 'Needs attention'} <span className="count">{result.items?.length}</span></h2>
+        <h2 id={kind + '-title'}>{calendar ? <CalendarDays aria-hidden="true" size={18}/> : <Layers3 aria-hidden="true" size={18}/>}
+          {calendar ? 'Upcoming' : 'Needs attention'} <span className="count">{result.items?.length}</span></h2>
         {calendar && source && (result.state === 'current' || result.state === 'empty') &&
           <Week now={now} events={source.items}/>}
         <p className="source" data-state={result.state}>
@@ -151,7 +179,7 @@ export function AgendaGroup(props: GroupProps) {
         {entries ? (calendar ? entries : entries.slice(0, 1)) : <li className="message">{result.message}</li>}
       </List>
       {!calendar && entries && entries.length > 1 && <>
-        <h3 className="other-work" id="other-work-title">Other work</h3>
+        <h3 className="other-work" id="other-work-title"><ListOrdered size={18} aria-hidden="true"/>Other work</h3>
         <ol className="priorities" start={2} aria-labelledby="other-work-title">
           {entries.slice(1)}
         </ol>
@@ -165,7 +193,7 @@ export function Today({ now, briefing }: { now: Date; briefing: Briefing }) {
     <Workspace active="today">
       <header className="page-bar">
         <h1>Home</h1>
-        <p className="subtitle" id="date">{now.toLocaleDateString('en-US', { dateStyle: 'full' })}</p>
+        <p className="subtitle" id="date"><CalendarDays size={16} aria-hidden="true"/>{now.toLocaleDateString('en-US', { dateStyle: 'full' })}</p>
       </header>
       <AgendaGroup kind="priorities" source={briefing.priorities} now={now}/>
       <AgendaGroup kind="calendar" source={briefing.calendar} now={now}/>

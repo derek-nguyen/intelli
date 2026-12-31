@@ -1,3 +1,4 @@
+import {createElement as h, type ReactNode} from 'react';
 type Amount = number | null | 'invalid';
 type OwnerRecord = Record<keyof typeof ownerLimits, Amount> & {
   mode: 'buy' | 'build';
@@ -12,8 +13,6 @@ type OwnerInput = {
   checked?: boolean;
   validity?: Pick<ValidityState, 'badInput'>;
   value?: string;
-  closest?: Element['closest'];
-  setAttribute?: Element['setAttribute'];
 };
 
 const ownerDefaults: OwnerRecord = {mode:'build', goal:'large', revenue:null, costs:null, tax:null, remote:'unknown', share:null, legacy:false, people:null, legacyShare:null, maxShare:null};
@@ -145,35 +144,42 @@ export function ownerSummary(f: Subject, options: Ownership | null) {
   return summary.join('\n');
 }
 function ownerChoices(key: string, label: string, choices: Record<string, string>, current: string) {
-  const entries = Object.entries(choices).map(([value,text])=>'<option value="'+value+'"'+(value===current?' selected':'')+'>'+text+'</option>');
-  return '<label class="owner-input"><span>'+label+'</span><select data-owner-field="'+key+'">'+entries.join('')+'</select></label>';
+  return h('label',{className:'owner-input'},h('span',null,label),
+    h('select',{'data-owner-field':key,defaultValue:current},
+      Object.entries(choices).map(([value,text]) => h('option',{key:value,value},text))));
 }
 function ownerField(key: keyof typeof ownerLimits, label: string, value: Amount) {
   const max = ownerLimits[key];
   const count = key==='people';
   const err = count?'Enter a whole number from 1 to 1,000,000.':max===100?'Enter 0–100, with up to two decimals.':'Enter $0–$1 trillion, with up to two decimals.';
-  return '<label class="owner-input"><span>'+label+'</span><input type="number" inputmode="'+(count?'numeric':'decimal')+'" min="'+(count?1:0)+'" max="'+max+'" step="'+(count?'1':'.01')+'" placeholder="Unknown" data-owner-field="'+key+'" aria-invalid="'+(value==='invalid')+'" value="'+(ownerHas(value)?value:'')+'"><small class="owner-error">'+err+'</small></label>';
+  return h('label',{className:'owner-input'},h('span',null,label),
+    h('input',{type:'number',inputMode:count?'numeric':'decimal',min:count?1:0,max,step:count?'1':'.01',
+      placeholder:'Unknown','data-owner-field':key,'aria-invalid':value==='invalid',defaultValue:ownerHas(value)?value:''}),
+    h('small',{className:'owner-error'},err));
 }
-function ownerOutput(f: Subject, m: OwnerRecord) {
-  return ownerLines(f,m).map(([label,body])=>'<div><dt>'+label+'</dt><dd>'+body+'</dd></div>').join('');
-}
-export function ownerHTML(f: Subject, options: Ownership | null) {
-  const m = ownerRecord(options?.byFinding?.[f.id]);
-  return '<div class="owner-model"><p class="owner-intro">Model the proposed business using your own assumptions. These figures apply only to this finding.</p>'+
-    '<div class="owner-fields">'+ownerChoices('mode','Ownership path',{build:'Build',buy:'Buy'},m.mode)+
-    ownerChoices('goal','Annual revenue scenario',{large:'$10M or more',small:'Under $2M'},m.goal)+'</div>'+
-    '<div class="owner-fields">'+ownerField('revenue','Annual recognized revenue ($)',m.revenue)+ownerField('costs','All-in annual costs before tax ($)',m.costs)+ownerField('tax','Effective tax rate (%)',m.tax)+'</div>'+
-    '<p class="owner-help">Include market pay for working owners, managers and contractors, operating expenses, and interest. Losses receive no tax credit.</p>'+
-    '<div class="owner-fields">'+ownerChoices('remote','Remote operating coverage',{unknown:'Unverified',digital:'All work can be done remotely',covered:'Paid operator and backup cover on-site work',onsite:'Owner must be on site'},m.remote)+'</div>'+
-    '<div class="owner-exposure"'+(m.mode==='buy'?'':' hidden')+'>'+ownerField('share','Largest paying group (% of revenue)',m.share)+
-    '<p class="owner-help">Use the business you would buy. Count brands with the same parent or a shared cancellation right together.</p></div>'+
-    '<details class="owner-historical"'+(m.legacy?' open':'')+'><summary>Earlier search limits (optional)</summary>'+
-    '<label class="owner-check"><input type="checkbox" data-owner-field="legacy"'+(m.legacy?' checked':'')+'>Apply earlier limits to this scenario</label>'+
-    '<div class="owner-legacy-fields"'+(m.legacy?'':' hidden')+'>'+ownerField('people','Total people, including the owner',m.people)+
-    '<p class="owner-help">Count each person needed, including regular contractors. The earlier ceiling was nine people.</p>'+
-    '<div class="owner-legacy-build"'+(m.mode==='build'?'':' hidden')+'><div class="owner-fields">'+ownerField('legacyShare','Largest paying group (% of sales)',m.legacyShare)+ownerField('maxShare','Your maximum group share (%)',m.maxShare)+'</div>'+
-    '<p class="owner-help">Group customers under common control. Choose your own maximum for this build.</p></div></div></details>'+
-    '<dl class="owner-output">'+ownerOutput(f,m)+'</dl></div>';
+export function OwnershipPanel({id, options}: {id: string; options: Ownership | null}) {
+  const m = ownerRecord(options?.byFinding?.[id]);
+  const fields = (...children: ReactNode[]) => h('div',{className:'owner-fields'},...children);
+  const help = (text: string) => h('p',{className:'owner-help'},text);
+  return h('div',{className:'owner-model'},
+    h('p',{className:'owner-intro'},'Model the proposed business using your own assumptions. These figures apply only to this finding.'),
+    fields(ownerChoices('mode','Ownership path',{build:'Build',buy:'Buy'},m.mode),
+      ownerChoices('goal','Annual revenue scenario',{large:'$10M or more',small:'Under $2M'},m.goal)),
+    fields(ownerField('revenue','Annual recognized revenue ($)',m.revenue),ownerField('costs','All-in annual costs before tax ($)',m.costs),ownerField('tax','Effective tax rate (%)',m.tax)),
+    help('Include market pay for working owners, managers and contractors, operating expenses, and interest. Losses receive no tax credit.'),
+    fields(ownerChoices('remote','Remote operating coverage',{unknown:'Unverified',digital:'All work can be done remotely',covered:'Paid operator and backup cover on-site work',onsite:'Owner must be on site'},m.remote)),
+    h('div',{className:'owner-exposure',hidden:m.mode!=='buy'},ownerField('share','Largest paying group (% of revenue)',m.share),
+      help('Use the business you would buy. Count brands with the same parent or a shared cancellation right together.')),
+    h('details',{className:'owner-historical',open:m.legacy},
+      h('summary',null,'Earlier search limits (optional)'),
+      h('label',{className:'owner-check'},h('input',{type:'checkbox','data-owner-field':'legacy',defaultChecked:m.legacy}),'Apply earlier limits to this scenario'),
+      h('div',{className:'owner-legacy-fields',hidden:!m.legacy},ownerField('people','Total people, including the owner',m.people),
+        help('Count each person needed, including regular contractors. The earlier ceiling was nine people.'),
+        h('div',{className:'owner-legacy-build',hidden:m.mode!=='build'},
+          fields(ownerField('legacyShare','Largest paying group (% of sales)',m.legacyShare),ownerField('maxShare','Your maximum group share (%)',m.maxShare)),
+          help('Group customers under common control. Choose your own maximum for this build.')))),
+    h('dl',{className:'owner-output'},ownerLines({id},m).map(([label,body]) =>
+      h('div',{key:label},h('dt',null,label),h('dd',null,body)))));
 }
 export function ownerChange(event: {target: OwnerInput}, state: Subject & {ownership: Ownership}) {
   const target = event.target;
@@ -185,13 +191,5 @@ export function ownerChange(event: {target: OwnerInput}, state: Subject & {owner
   const next = ownerRecord({...current,[key]:raw});
   options.byFinding[state.id] = next;
   state.ownership = options;
-  const panel = target.closest?.('.owner-model');
-  if (panel) {
-    if (Object.hasOwn(ownerLimits,key)) target.setAttribute?.('aria-invalid',String(next[key as keyof OwnerRecord]==='invalid'));
-    panel.querySelector<HTMLElement>('.owner-exposure')!.hidden = next.mode!=='buy';
-    panel.querySelector<HTMLElement>('.owner-legacy-fields')!.hidden = !next.legacy;
-    panel.querySelector<HTMLElement>('.owner-legacy-build')!.hidden = next.mode!=='build';
-    panel.querySelector<HTMLElement>('.owner-output')!.innerHTML = ownerOutput({id:state.id},next);
-  }
   return true;
 }

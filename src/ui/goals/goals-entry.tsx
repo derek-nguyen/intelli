@@ -25,7 +25,9 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [failedProposal, setFailedProposal] = useState<ReviewerProps['failedProposal']>();
   function clear() {
+    setFailedProposal(undefined);
     setSession('');
     setData(undefined);
     setAreas(undefined);
@@ -41,9 +43,10 @@ function App() {
     payload?: Record<string, unknown>
   ) {
     setBusy(true);
-    setError('');
     setMessage('');
+    setError('');
     if (target !== page) {
+      setFailedProposal(undefined);
       setPage(target);
       setData(undefined);
       setAreas(undefined);
@@ -98,16 +101,18 @@ function App() {
         const history = decisions.filter((e) => 'requestId' in e);
         setData({ goals, history, pending: pending(history) });
       }
+      setFailedProposal(undefined);
       setSession(token);
       if (action) setMessage('Saved. Workspace refreshed.');
     } catch (e) {
       const code = e instanceof Error ? e.message : '';
       if (code === '401') clear();
       if (code === '403' || code === '404') {
+        setFailedProposal(undefined);
         setAreas(undefined);
         setFilter(daily());
       }
-      setError(
+      const message =
         code === '409'
           ? 'This record changed. Reload and check the latest version before deciding.'
           : code === '401'
@@ -117,8 +122,13 @@ function App() {
               : code === '400'
                 ? 'Check the values, dates and units.'
                 : 'Workspace unavailable. ' +
-                  (session ? 'Reload to check what was saved.' : 'Try signing in again.')
-      );
+                  (session ? 'Reload to check what was saved.' : 'Try signing in again.');
+      const id = action ? payload?.proposalId : target === page ? failedProposal?.id : undefined;
+      if (typeof id === 'string' && !['401', '403', '404'].includes(code)) {
+        setFailedProposal({ id, message });
+      } else {
+        setError(message);
+      }
     } finally {
       setBusy(false);
     }
@@ -127,6 +137,7 @@ function App() {
     signedIn: !!session,
     busy,
     error,
+    failedProposal,
     message,
     login: (token) => void run(token),
     reload: () => void run(session),

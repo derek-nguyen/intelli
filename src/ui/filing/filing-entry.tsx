@@ -1,15 +1,16 @@
+import { Brief, Comparison, Evidence, FindingActions, SourceLink } from './FindingViews';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { FilingNavigation, FindingQueue } from './FilingNavigation';
 import { findings, sources } from './beverage.ts';
-import { scanFilingKeys, extraFindings, scanMeta, evidencePacket, evidenceHTML } from './evidence.ts';
-import type { Finding, StudyItem } from './filing.ts';
-import { catalogMatches, catalogHTML, catalogSearch } from './catalog.ts';
+import { scanFilingKeys, extraFindings, scanMeta, evidencePacket } from './evidence.ts';
+import type { Finding } from './filing.ts';
+import { catalogMatches, Catalog } from './Catalog';
 import { filingCatalog } from './sample-catalog.ts';
-import { ownerChange, ownerHTML, ownerRestore, ownerSummary } from './ownership.ts';
-import { intakeDocument, intakeFinding, intakeFormHTML, intakeKeep, intakeMeta, intakePacket,
-  intakeRestore, intakeResultsHTML, intakeSubmit, type Clip, type ScanResult } from './intake.ts';
-import { importBox, parseBundle, type Filing } from './import.ts';
+import { ownerChange, OwnershipPanel, ownerRestore, ownerSummary } from './ownership.ts';
+import { intakeDocument, intakeFinding, IntakeForm, intakeKeep, intakeMeta, intakePacket,
+  intakeRestore, IntakeResults, intakeSubmit, type Clip, type ScanResult } from './intake.ts';
+import { parseBundle, type Filing } from './import.ts';
 
 type Ownership = ReturnType<typeof ownerRestore>;
 interface Workspace {
@@ -35,7 +36,6 @@ declare global {
       widgetState?: SavedState | null;
       setWidgetState?(next: SavedState): Promise<void>;
     };
-    lucide?: { createIcons(options: { attrs: {width: number; height: number} }): void };
   }
   interface WindowEventMap {
     'openai:set_globals': CustomEvent<{ globals?: { widgetState?: SavedState } }>;
@@ -43,8 +43,10 @@ declare global {
 }
 
 const root = document.getElementById('filing-inbox')!;
-const navigation = createRoot(root.querySelector('nav.workspace')!);
-const queue = createRoot(root.querySelector('aside.queue')!);
+const app = createRoot(root);
+let importedSources: Filing[] = [];
+let importNotices: string[] = [];
+let importSequence = 0;
 
 function get(id: 'output'): HTMLTextAreaElement;
 function get(id: string): HTMLElement;
@@ -54,7 +56,6 @@ function get(id: string) {
 
 const sections: Record<string, string> = {evidence:'Evidence', test:'Buyer test', fit:'Ownership fit', catalog:'Catalog check'};
 const reviews: Record<string, string> = {open:'Unreviewed', investigate:'Investigate', related:'Use existing research', setAside:'Set aside'};
-const html = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]!);
 const routeNames: Record<string, string> = {review:'Inbox', saved:'Shortlist', compare:'Compare shortlist', intake:'Scan a filing'};
 const knownScans: Record<string, string> = {all:'All scans',beverage:'Beverage brands',industrial:'Industrial supply',manual:'Your filings'};
 findings.push(...extraFindings);
@@ -100,11 +101,6 @@ function restore(value?: SavedState | null) {
     scan:Object.hasOwn(knownScans,v.scan)?v.scan:'all',section:Object.hasOwn(sections,v.section)?v.section:'evidence',
     sources:v.sources===true,clips,saved,ownership,reviews:checked,linked,verified:ids.filter(id=>Array.isArray(v.verified)&&v.verified.includes(id))};
 }
-const releaseLink = (label: string, url: string) => '<a href="'+html(url)+'" target="_blank" rel="noopener noreferrer">'+html(label)+' ↗</a>';
-function studyItems(items: StudyItem[]) {
-  return (items || []).map(([label,body,source])=>'<div class="entry"><h3>'+html(label)+'</h3><p>'+html(body)+'</p>'+
-    (source && Object.hasOwn(sources,source)?releaseLink(...sources[source]):'')+'</div>').join('');
-}
 const suggestedGrowth: Record<string, string> = {
   promos:'Compare controller referrals with unaided trials. Among eligible controllers, count who completes a retailer close, pays for the next close, and how much staff time each path needs.',
   region:'Start with direct sales to private-label planning leads. Compare with a retailer adviser’s introduction. Count usable historical notices and paid replays per qualified lead in each channel.',
@@ -112,17 +108,6 @@ const suggestedGrowth: Record<string, string> = {
   tariff:'Reopen the buyer question only if another importer can document a recurring unpaid claim.'
 };
 function growth(f: Finding) { return packet(f).growth || suggestedGrowth[f.id] || ''; }
-function buyerTest(f: Finding) {
-  const route=growth(f);
-  return studyItems(f.test)+(route?'<div class="entry"><h3>Growth route to test</h3><p>'+html(route)+'</p></div>':'');
-}
-function renderEvidence(f: Finding) {
-  if (!clipFor(f)) return evidenceHTML(f);
-  const p=packet(f);
-  return '<section class="fd-evidence"><h3>'+html(p.decision)+'</h3><dl><dt>Decisive unknown</dt><dd>'+html(p.unknown)+'</dd><dt>Next test</dt><dd>'+html(p.nextTest)+'</dd><dt>Stop or reopen if</dt><dd>'+html(p.stop)+'</dd></dl>'+
-    p.sourceFacts.map(fact=>'<details class="ev-group"><summary>'+html(fact.label)+'</summary><div class="ev-source"><blockquote>'+html(fact.statement)+'</blockquote>'+
-    '<p>'+html(fact.independence)+'</p><p>'+html([fact.period,fact.section,fact.accession].filter(Boolean).join(' · '))+'</p>'+releaseLink('Open filing',fact.url)+'</div></details>').join('')+'</section>';
-}
 function candidateText(f: Finding) {
   const p=packet(f), m=metadata(f), lines=['# '+f.title,'',m.company+' · '+m.code+' · '+m.scanLabel,'',
     '## Decision',p.decision,'','Desk review: '+(reviews[state.reviews[f.id]]||reviews.open)+'.',
@@ -149,12 +134,6 @@ function candidateText(f: Finding) {
   lines.push('','## Ownership fit',ownerSummary(f,state.ownership));
   return lines.join('\n');
 }
-function briefUI() {
-  const download=document.documentElement.hasAttribute('data-filing-standalone')?'<button type="button" data-download>Download .md</button>':'';
-  return '<section class="brief-panel" aria-label="Export research brief"><h1>Export research brief</h1><p>Source-linked Markdown for this finding and its current ownership scenario.</p>'+
-    '<div class="brief-actions"><button type="button" data-copy>Copy Markdown</button>'+download+'<button type="button" data-return>Back to finding</button></div>'+
-    '<p class="feedback" id="fi-copy-status" aria-live="polite"></p><label>Markdown<textarea id="fi-output" readonly spellcheck="false" rows="17"></textarea></label></section>';
-}
 async function copyBrief() {
   const field=get('output'), feedback=get('copy-status');
   if(!field)return;
@@ -168,40 +147,47 @@ async function copyBrief() {
     feedback.textContent=copied?'Copied to clipboard.':'Markdown selected. Use your device’s Copy command.';
   }
 }
-function properties(f: Finding) {
+function FindingRecord({f}: {f: Finding}) {
   const [department,topic]=f.meta.split(' · '), m=metadata(f);
-  const choices=Object.entries(sections).map(([key,label])=>'<button data-section="'+key+'" aria-pressed="'+(state.section===key)+'" class="section-choice" type="button">'+html(label)+'</button>').join('');
-  const reviewOptions=Object.entries(reviews).map(([key,label])=>'<option value="'+key+'"'+((state.reviews[f.id]||'open')===key?' selected':'')+'>'+html(label)+'</option>').join('');
-  return '<aside class="properties" aria-label="Finding properties"><section class="property-summary"><h2>Properties</h2><div class="prop"><span class="dot '+html(f.tone || 'resolved')+'"></span>'+html(f.tag)+'</div>'+
-    '<div class="prop">'+html(m.company)+'</div><div class="prop">'+html(department)+'</div></section>'+
-    '<section class="brief-sections" aria-label="Finding views"><h2>Review</h2>'+choices+'</section>'+
-    '<section class="review-choice"><label>My decision<select id="fi-disposition">'+reviewOptions+'</select></label>'+
-    '<label class="verified"><input type="checkbox" id="fi-verified"'+(state.verified.includes(f.id)?' checked':'')+'>I checked the filing</label>'+
-    (clipFor(f)?'<button class="remove-clip" type="button" data-remove>Remove excerpt</button>':'')+'</section>'+
-    (topic?'<section class="project"><h2>Topic</h2><span class="label">'+html(topic)+'</span></section>':'')+'</aside>';
-}
-function record(f: Finding) {
-  let content;
-  switch(state.section) {
-    case 'catalog': {
-      const linked=filingCatalog.find(r=>r.path===state.linked[f.id]);
-      content=(linked?'<div class="attached-idea"><b>Linked by you</b><p>'+releaseLink(linked.title,linked.url)+'</p><button class="attach-idea" data-unlink type="button">Remove link</button></div>':'')+catalogHTML(f,catalogQuery);break;
+  const actions = <FindingActions saved={state.saved.includes(f.id)} brief={briefOpen}/>;
+  if (briefOpen) return <>{actions}<Brief text={candidateText(f)}/></>;
+  const linked=filingCatalog.find(r=>r.path===state.linked[f.id]);
+  const content = () => {
+    switch (state.section) {
+      case 'catalog': return <>
+        {linked && <div className="attached-idea"><b>Linked by you</b><p><SourceLink label={linked.title} url={linked.url}/></p>
+          <button className="attach-idea" data-unlink="" type="button">Remove link</button></div>}
+        <Catalog f={f} query={catalogQuery} onSearch={query => { catalogQuery=query; render(); }}/>
+      </>;
+      case 'fit': return <><h2>Ownership fit</h2><OwnershipPanel id={f.id} options={state.ownership}/></>;
+      case 'test': return <><h2>Buyer test</h2>
+        {f.test.map(([label,body,key],i) => <div className="entry" key={i}><h3>{label}</h3><p>{body}</p>
+          {key && Object.hasOwn(sources,key) && <SourceLink label={sources[key][0]} url={sources[key][1]}/>}</div>)}
+        {growth(f) && <div className="entry"><h3>Growth route to test</h3><p>{growth(f)}</p></div>}</>;
+      default: return <><h2>Evidence</h2><Evidence packet={packet(f)} excerpt={!!clipFor(f)}/></>;
     }
-    case 'fit': content='<h2>Ownership fit</h2>'+ownerHTML(f,state.ownership);break;
-    case 'test': content='<h2>Buyer test</h2>'+buyerTest(f);break;
-    default: content='<h2>Evidence</h2>'+renderEvidence(f);
-  }
-  return '<div class="record"><div class="body"><h1>'+html(f.title)+'</h1><p class="lead">'+html(f.lead)+'</p><section class="reading">'+content+'</section></div>'+properties(f)+'</div>';
-}
-function compareHTML(rows: Finding[]) {
-  const cards=rows.map(f=>{
-    const p=packet(f), buyer=f.test?.find(([key])=>/buyer|customer/i.test(key));
-    const fact=p.sourceFacts[0];
-    return '<article class="comparison"><button data-open="'+html(f.id)+'" type="button">'+html(f.name)+' ↗</button><dl>'+
-      '<dt>Likely buyer</dt><dd>'+html(buyer?.[1] || 'Unverified')+'</dd><dt>Best available evidence</dt><dd>'+html(fact?.statement || 'Unverified')+'</dd>'+
-      '<dt>Biggest unknown</dt><dd>'+html(p.unknown)+'</dd><dt>Cheapest next test</dt><dd>'+html(p.nextTest)+'</dd></dl></article>';
-  }).join('');
-  return '<section class="comparison-page"><h1>Compare shortlist</h1><p>Compare the evidence, buyer access and time to a measurable paid test.</p>'+cards+'</section>';
+  };
+  return <div className="record"><div className="body">
+    <h1>{f.title}</h1><p className="lead">{f.lead}</p>{actions}
+    <section className="brief-sections" aria-label="Finding views">
+      {Object.entries(sections).map(([key,label]) => <button key={key} data-section={key}
+        aria-pressed={state.section===key} className="section-choice" type="button">{label}</button>)}
+    </section>
+    <section className="reading">{content()}</section>
+  </div><aside className="properties" aria-label="Finding properties">
+    <section className="property-summary"><h2>Properties</h2>
+      <div className="prop"><span className={'dot '+(f.tone || 'resolved')}/>{f.tag}</div>
+      <div className="prop">{m.company}</div><div className="prop">{department}</div>
+    </section>
+    <section className="review-choice"><label>My decision
+      <select id="fi-disposition" defaultValue={state.reviews[f.id] || 'open'}>
+        {Object.entries(reviews).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
+      </select></label>
+      <label className="verified"><input type="checkbox" id="fi-verified" defaultChecked={state.verified.includes(f.id)}/>I checked the filing</label>
+      {clipFor(f) && <button className="remove-clip" type="button" data-remove="">Remove excerpt</button>}
+    </section>
+    {topic && <section className="project"><h2>Topic</h2><span className="label">{topic}</span></section>}
+  </aside></div>;
 }
 function sourceDrawer(rows: Finding[]) {
   const groups=new Map<string,string>();
@@ -210,7 +196,8 @@ function sourceDrawer(rows: Finding[]) {
     for (const key of scanFilingKeys[value.scanId] || []) groups.set(sources[key][1],sources[key][0]);
     if(clipFor(f)) for(const fact of packet(f).sourceFacts)groups.set(fact.url,fact.label);
   }
-  return '<strong>Source filings</strong>'+([...groups].map(([url,label])=>releaseLink(label,url)).join('') || '<p>No filings in this view.</p>');
+  return <><strong>Source filings</strong>{groups.size ? [...groups].map(([url,label]) =>
+    <SourceLink key={url} label={label} url={url}/>) : <p>No filings in this view.</p>}</>;
 }
 function showView(view: string) {
   state.view = view;
@@ -243,38 +230,42 @@ function render() {
   if (rows.length && !rows.some(f=>f.id===state.id))state.id=rows[0].id;
   const f=rows.find(f=>f.id===state.id);
   const view=state.view, reading=view==='review'||view==='saved';
-  // The reader moves focus and initializes icons immediately after render().
-  flushSync(() => {
-    navigation.render(<FilingNavigation view={view} inboxCount={allFindings().length} savedCount={state.saved.length}
-      sources={state.sources} scan={state.scan} scans={Object.entries(knownScans).filter(([key]) => key !== 'manual' || state.clips.length)}
-      onView={showView} onScan={selectScan} onSources={toggleSources}/>);
-    queue.render(<FindingQueue rows={rows.map(row => ({ ...row, ...metadata(row) }))} selectedId={state.id}
-      view={view} savedCount={state.saved.length} onPick={openFinding} onCompare={compareShortlist}/>);
-  });
-  get('crumb').textContent=reading&&f?metadata(f).scanLabel:'Filing desk';
-  get('number').textContent=reading&&f?metadata(f).code:routeNames[view];
-  get('save').hidden=!reading||!f;
-  const saved=state.saved.includes(state.id);
-  get('save').textContent=saved?'★':'☆';get('save').setAttribute('aria-pressed',String(saved));
-  get('save').setAttribute('aria-label',saved?'Remove finding from shortlist':'Shortlist finding');
-  get('brief').hidden=!reading || !f || briefOpen;
-  get('sources').hidden=!state.sources;
-  get('undo').hidden=!removed;
-  get('sources').innerHTML=state.sources?sourceDrawer(rows):'';
-  get('intake').hidden=view!=='intake';
-  get('detail').hidden=view==='intake';
-  if (view==='intake') return;
-  if (view==='compare') {get('detail').innerHTML=compareHTML(rows);return;}
-  if(!f) {
-    get('detail').innerHTML='<section class="zero"><h1>Your shortlist is empty</h1><p>Star a finding to keep it here.</p><button type="button" data-view="review">Review findings</button></section>';
-    return;
-  }
-  get('detail').innerHTML=briefOpen?briefUI():record(f);
-  if(briefOpen) get('output').value=candidateText(f);
+  // Focus restoration and widget callbacks need the committed controls immediately.
+  flushSync(() => app.render(<>
+    <a className="skip" href="#fi-reader">Skip to finding</a>
+    <nav className="workspace" aria-label="Workspace">
+      <FilingNavigation view={view} inboxCount={allFindings().length} savedCount={state.saved.length}
+        sources={state.sources} scan={state.scan} scans={Object.entries(knownScans).filter(([key]) => key !== 'manual' || state.clips.length)}
+        onView={showView} onScan={selectScan} onSources={toggleSources}/>
+    </nav>
+    <div className="surface">
+      <aside className="queue" aria-label="Findings">
+        <FindingQueue rows={rows.map(row => ({ ...row, ...metadata(row) }))} selectedId={state.id}
+          view={view} savedCount={state.saved.length} onPick={openFinding} onCompare={compareShortlist}/>
+      </aside>
+      <main className="reader" id="fi-reader" tabIndex={-1}>
+        <header className="topline crumb"><span className="nav-icon quiet" aria-hidden="true">
+          <svg viewBox="0 0 24 24" stroke="currentColor" strokeLinejoin="round" fill="none"><path d="M3 6h7l2 2h9v12H3z"/></svg>
+        </span><span id="fi-crumb">{reading && f ? metadata(f).scanLabel : 'Filing desk'}</span>
+          <span className="quiet" aria-hidden="true">›</span><span id="fi-number">{reading && f ? metadata(f).code : routeNames[view]}</span>
+        </header>
+        <section id="fi-sources" hidden={!state.sources} aria-label="Source filings">{state.sources && sourceDrawer(rows)}</section>
+        <div id="fi-undo" className="feedback removal" hidden={!removed}>Excerpt removed. <button type="button" data-undo="">Undo</button></div>
+        <div id="fi-detail" hidden={view==='intake'}>
+          {view==='compare' ? <Comparison rows={rows} packet={packet}/> : reading && (f ?
+            <FindingRecord key={f.id} f={f}/> :
+            <section className="zero"><h1>Your shortlist is empty</h1><p>Star a finding to keep it here.</p>
+              <button type="button" data-view="review">Review findings</button></section>)}
+        </div>
+        <Intake hidden={view!=='intake'}/>
+      </main>
+    </div>
+    <span className="announce" id="fi-status" aria-live="polite"/>
+  </>));
 }
 function update(label: string, focus?: string) {
   render();
-  if(focus)root.querySelector<HTMLElement>(focus)?.focus({preventScroll:true});
+  if(focus)root.querySelector<HTMLElement>(focus)?.focus({preventScroll:focus!=='#fi-more' && focus!=='[data-copy]'});
   get('status').textContent=label;
   persist();
 }
@@ -287,36 +278,32 @@ function openFinding(id?: string) {
   state.id=f.id;state.section='evidence';briefOpen=false;catalogQuery='';
   update('Selected '+f.name);
 }
-function showResults() {
-  const panel=get('results'), message=get('url-error');
-  const url=get('intake').querySelector<HTMLInputElement>('[data-intake-form] input[name="url"]')!;
-  if (intakeResult?.error !== undefined && intakeResult.field==='url') {
-    panel.removeAttribute('role');
-    panel.textContent='';
-    url.setAttribute('aria-invalid','true');
-    url.setAttribute('aria-describedby',message.id);
-    message.hidden=false;
-    message.textContent='SEC filing URL error: '+intakeResult.error;
-    return;
-  }
-  url.removeAttribute('aria-invalid');
-  url.removeAttribute('aria-describedby');
-  message.hidden=true;
-  message.textContent='';
-  if (intakeResult?.error) { panel.textContent=intakeResult.error;panel.setAttribute('role','alert');return; }
-  panel.removeAttribute('role');
-  panel.innerHTML=intakeResult?intakeResultsHTML(intakeResult,state.clips):'';
-  const candidates = intakeResult?.candidates ?? [];
+function relatedFinding(clip: Clip) {
   const known: Record<string, Record<string, string>> = {COCO:{'Retail promotions':'promos','Freight and shipping':'freight','Retail distribution':'region','Claims and refunds':'tariff'},MSM:{'Purchasing and invoices':'price-drift'}};
-  panel.querySelectorAll('.intake-candidate').forEach((card,i)=>{
-    const clip=candidates[i];
-    const match=known[clip.ticker]?.[intakeFinding(clip).name];
-    const example=findings.find(item=>item.id===match);
-    if(!example)return;
-    const link=document.createElement('button');
-    link.type='button';link.className='intake-inline';link.dataset.open=example.id;link.textContent='Compare existing finding · '+example.name;
-    card.append(document.createElement('br'),link);
-  });
+  const match=known[clip.ticker]?.[intakeFinding(clip).name];
+  const example=findings.find(item=>item.id===match);
+  return example && <><br/><button type="button" className="intake-inline" data-open={example.id}>Compare existing finding · {example.name}</button></>;
+}
+function Intake({hidden}: {hidden: boolean}) {
+  const urlError = intakeResult?.error && intakeResult.field==='url' ? intakeResult.error : undefined;
+  return <section id="fi-intake" hidden={hidden} aria-label="Scan a filing section">
+    <IntakeForm error={urlError}/>
+    <details className="import-box"><summary>Load a filing bundle</summary>
+      <p>Choose the JSON produced by the SEC filing downloader. Select a filing to scan its text.</p>
+      <label>SEC source bundle (.json)<input type="file" accept=".json,application/json" id="fi-bundle"/></label>
+      <div id="fi-import-list" aria-live="polite">
+        {importedSources.length > 0 && <p>{importedSources.length} filing{importedSources.length===1?'':'s'} available.</p>}
+        {importedSources.map((d,i) => <div key={i} className="import-item">
+          <span>{d.ticker} · {d.form} · {d.period}</span>
+          <button className="import-action" data-import-index={i} type="button">Scan filing</button>
+        </div>)}
+        {importNotices.map((notice,i) => <p key={i}>{notice}</p>)}
+      </div>
+    </details>
+    <p className="feedback" id="fi-intake-feedback" aria-live="polite"/>
+    <div id="fi-results" role={intakeResult?.error && !urlError ? "alert" : undefined}>{intakeResult && !urlError &&
+      <IntakeResults result={intakeResult} clips={state.clips} relatedFinding={relatedFinding}/>}</div>
+  </section>;
 }
 root.addEventListener('click',event=>{
   if (!(event.target instanceof Element)) return;
@@ -340,7 +327,7 @@ root.addEventListener('click',event=>{
   } else if(b.id==='fi-brief') {
     briefOpen=true;update('Research brief ready','[data-copy]');
   } else if(b.hasAttribute('data-return')) {
-    briefOpen=false;update('Back to finding','#fi-brief');
+    briefOpen=false;update('Back to finding','#fi-more');
   } else if(b.hasAttribute('data-copy')) {copyBrief();}
   else if(b.hasAttribute('data-download') && get('output')) {
     const a=document.createElement('a');const url=URL.createObjectURL(new Blob([get('output').value],{type:'text/markdown;charset=utf-8'}));
@@ -359,7 +346,7 @@ root.addEventListener('click',event=>{
     state.saved=state.saved.filter(id=>id!==clip.id);
     delete state.reviews[clip.id];delete state.ownership.byFinding[clip.id];delete state.linked[clip.id];state.verified=state.verified.filter(id=>id!==clip.id);
     state.section='evidence';briefOpen=false;
-    update('Excerpt removed. Undo available.','[data-undo]');showResults();
+    update('Excerpt removed. Undo available.','[data-undo]');
   } else if(b.hasAttribute('data-undo') && removed) {
     const prior=removed;
     const check=intakeKeep(prior.clip,state.clips);
@@ -370,14 +357,14 @@ root.addEventListener('click',event=>{
     if(prior.linked)state.linked[prior.clip.id]=prior.linked;
     if(prior.verified&&!state.verified.includes(prior.clip.id))state.verified.push(prior.clip.id);
     if(prior.owner)state.ownership.byFinding[prior.clip.id]=prior.owner;
-    removed=null;state.view='review';openFinding(prior.clip.id);showResults();
+    removed=null;state.view='review';openFinding(prior.clip.id);
   }
   else if(b.hasAttribute('data-import-index')) {scanImported(Number(b.dataset.importIndex));}
   else if(b.hasAttribute('data-keep-clip')) {
     const candidate=intakeResult?.candidates?.[Number(b.dataset.keepClip)];
     if(!candidate)return;
     const kept=retainExcerpt(candidate);
-    showResults();get('intake-feedback').textContent=kept;
+    render();get('intake-feedback').textContent=kept;
   }
 });
 function retainExcerpt(candidate: Clip) {
@@ -392,7 +379,7 @@ function retainExcerpt(candidate: Clip) {
 root.addEventListener('change',event=>{
   const el=event.target;
   if (!(el instanceof HTMLInputElement || el instanceof HTMLSelectElement)) return;
-  if(ownerChange({target:el},state)) {persist();return;}
+  if(ownerChange({target:el},state)) {render();persist();return;}
   if(el instanceof HTMLInputElement && el.id==='fi-bundle'){loadBundle(el.files?.[0]);}
   else if(el instanceof HTMLInputElement && el.id==='fi-verified') {
     state.verified=state.verified.filter(id=>id!==state.id);
@@ -405,15 +392,14 @@ root.addEventListener('change',event=>{
 });
 root.addEventListener('input',event=>{
   if (!(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) return;
-  if(event.target.matches('[data-catalog-search]')) {catalogQuery=event.target.value;catalogSearch(root,catalogQuery);}
   if(event.target.closest<HTMLFormElement>('[data-intake-form]') && intakeResult) {
-    intakeResult=null;showResults();get('intake-feedback').textContent='';
+    intakeResult=null;render();get('intake-feedback').textContent='';
   }
 });
 function runPastedScan(form: HTMLFormElement) {
   if(!form.reportValidity())return;
   intakeResult=intakeSubmit(form,state.clips);
-  get('intake-feedback').textContent='';showResults();
+  get('intake-feedback').textContent='';render();
   if (intakeResult.error !== undefined) {
     get('status').textContent='';
     if (intakeResult.field==='url') {
@@ -436,45 +422,47 @@ root.addEventListener('keydown',event=>{
     event.preventDefault();runPastedScan(form);
   }
 });
-get('intake').innerHTML=intakeFormHTML()+importBox()+'<p class="feedback" id="fi-intake-feedback" aria-live="polite"></p><div id="fi-results"></div>';
 window.addEventListener('openai:set_globals',event=>{
   if(!event.detail?.globals?.widgetState)return;
   const incoming=event.detail.globals.widgetState;
   if(JSON.stringify(incoming.privateContent)===JSON.stringify(snapshot().privateContent))return;
-  restore(incoming);render();showResults();
+  restore(incoming);render();
 });
 restore(window.openai?.widgetState);
 render();
-window.lucide?.createIcons?.({attrs:{width:15,height:15}});
 
-let importedSources: Filing[] = [];
-let importSequence = 0;
 async function loadBundle(file?: File) {
   const sequence=++importSequence;
-  const list=get('import-list');
   importedSources=[];
-  list.textContent='';intakeResult=null;showResults();
+  importNotices=[];
+  intakeResult=null;
+  render();
   get('intake-feedback').textContent='';
-  if(!file)return;
-  if(file.size>16*1024*1024){list.textContent='The file exceeds the 16 MiB bundle limit.';return;}
+  if (!file) return;
+  if (file.size>16*1024*1024) {
+    importNotices=['The file exceeds the 16 MiB bundle limit.'];
+    render();
+    return;
+  }
   try {
     const data = parseBundle(await file.text());
     if (sequence !== importSequence) return;
-    if (data.error !== undefined) { list.textContent = data.error; return; }
-    importedSources = data.filings;
-    const { notices } = data;
-    list.innerHTML='<p>'+importedSources.length+' filing'+(importedSources.length===1?'':'s')+' available.</p>'+
-      importedSources.map((d,i)=>'<div class="import-item"><span>'+html(d.ticker)+' · '+html(d.form)+' · '+html(d.period)+'</span><button class="import-action" data-import-index="'+i+'" type="button">Scan filing</button></div>').join('')+
-      (notices.length?'<p>'+notices.map(html).join('<br>')+'</p>':'');
+    if (data.error !== undefined) importNotices=[data.error];
+    else {
+      importedSources=data.filings;
+      importNotices=data.notices;
+    }
   } catch {
-    if(sequence===importSequence)list.textContent='This file could not be read as a filing source bundle.';
+    if (sequence !== importSequence) return;
+    importNotices=['This file could not be read as a filing source bundle.'];
   }
+  render();
 }
 function scanImported(index: number) {
   const doc=importedSources[index];if(!doc)return;
   const fields={ticker:doc.ticker,company:doc.company,period:doc.period,url:doc.url,section:doc.form+' narrative',text:doc.text,origin:'bundle',filed:doc.filed,form:doc.form};
   intakeResult=intakeDocument(fields,state.clips);
-  showResults();
+  render();
   const message=intakeResult.error ?? ('Scanned '+doc.ticker+' '+doc.form+' for '+doc.period+'. '+intakeResult.candidates.length+' candidate passages shown.');
   get('intake-feedback').textContent=message;get('status').textContent=message;
   get('intake-feedback').scrollIntoView?.({block:'nearest'});

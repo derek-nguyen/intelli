@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Design system · Intelli</title>
+<style>/* THEME */</style>
 <link rel="stylesheet" href="../../src/design-system.css">
 <link rel="stylesheet" href="../../src/ui/goals/goals.css">
 <link rel="stylesheet" href="../../src/ui/knowledge/knowledge.css">
@@ -19,8 +20,9 @@ section { scroll-margin-top: var(--space-8) }
 .swatches { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-3) }
 .swatch { display: grid; gap: 2px; font-size: var(--label); font-weight: 550 }
 .swatch i { height: 84px; border-radius: var(--radius-control); margin-bottom: var(--space-1) }
-.swatch i.light { box-shadow: inset 0 0 0 1px var(--line) }
-.swatch small, .measure { font-variant-numeric: tabular-nums; font-weight: 400 }
+.swatch i.light { border: 1px solid var(--line) }
+.swatch { overflow-wrap: anywhere; font-size: 13px }
+.swatch small, .measure { font-family: var(--mono); font-variant-numeric: tabular-nums; font-weight: 400 }
 .specimen, .ruler { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; border-top: 1px solid var(--line) }
 .specimen:last-child { border-bottom: 1px solid var(--line) }
 .specimen .measure { text-align: end }
@@ -71,7 +73,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface)
 <main class="column">
   <header class="page-bar">
     <h1>Design system</h1>
-    <p class="subtitle">Neutral workspace</p>
+    <p class="subtitle">Flat Design · Productivity Tool</p>
   </header>
   <section id="color">
     <div class="heading"><h2>Color</h2><small>Core palette</small></div>
@@ -82,10 +84,11 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface)
     </details>
   </section>
   <section id="type">
-    <div class="heading"><h2>Typography</h2><small>System UI</small></div>
+    <div class="heading"><h2>Typography</h2><small>Plus Jakarta Sans + Fira Code</small></div>
     <div class="specimen"><span class="page-title">Home</span><span class="measure">Page title</span></div>
     <div class="specimen"><span class="section-title">Needs attention</span><span class="measure">Section</span></div>
     <div class="specimen"><span>Prepare for the buyer interview</span><span class="measure">Body</span></div>
+    <div class="specimen"><span class="data">$78,000 · 10:00 AM</span><span class="measure">Data</span></div>
     <div class="specimen"><span class="message">No upcoming events today.</span><span class="measure">Supporting text</span></div>
     <div class="specimen"><span class="sample">Sample data</span><span class="measure">Detail</span></div>
     <div class="specimen"><span class="source" data-state="current">Calendar · Refreshed 9:00 AM</span><span class="measure">Source</span></div>
@@ -102,11 +105,11 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface)
         <select id="state"><option value="current">Current</option><option value="empty">Empty</option><option value="outdated">Outdated</option><option value="unavailable">Unavailable</option></select>
       </label>
     </div>
-    <p class="message">Lead with a priority and its evidence. Keep unavailable sources separate.</p>
+    <p class="message">Lead with a priority and its evidence. A later visit can show <span class="elapsed">Scheduled time passed · 10:00 AM</span> while the task stays open.</p>
     <div class="example group" id="tasks">
       <div class="heading"><h3 class="section-title">Needs attention <span class="count">2</span></h3><p class="source" data-state="current">Tasks · Refreshed 9:00 AM</p></div>
       <ol class="priorities">
-        <li class="item lead"><span class="rank">1</span><div><b>Prepare for the buyer interview</b><small>Forecasting studio · 10:00 AM</small>
+        <li class="item lead"><span class="rank">1</span><div><b>Prepare for the buyer interview</b><small>Forecasting studio <span class="scheduled">10:00 AM</span></small>
           <div class="priority-note"><blockquote><p>Spreadsheet reconciliation takes two hours.</p><footer>Buyer interview notes · Jan 4</footer></blockquote>
           <a class="detail-action" href="../../today.html">Open Home</a></div>
         </div></li>
@@ -119,7 +122,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface)
     <div class="example group" id="calendar" aria-live="polite">
       <div class="heading"><h3 class="section-title">Upcoming <span class="count">2</span></h3><p class="source" data-state="current">Calendar · Refreshed 9:00 AM</p></div>
       <ul class="schedule">
-        <li class="session"><time>10:00 AM</time><div><b>Buyer interview</b><small>30 min · Video call</small></div></li>
+        <li class="session"><time>10:00 AM</time><div><b>Buyer interview <span class="next-event">Next</span></b><small>30 min · Video call</small></div></li>
         <li class="session"><time>2:00 PM</time><div><b>Forecasting workshop</b><small>60 min · Online</small></div></li>
       </ul>
     </div>
@@ -151,6 +154,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface)
           <option value="empty">Empty</option>
           <option value="unavailable">Unavailable</option>
           <option value="pending">Pending review</option>
+          <option value="conflict">Decision conflict</option>
         </select>
       </label>
     </div>
@@ -165,6 +169,16 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface)
           <div id="goal-compare" hidden>
             <div class="compare"><div><small>Current minimum</small><b>90,000 USD</b></div>
               <div><small>Proposed minimum</small><b>95,000 USD</b></div></div>
+            <div class="request" id="goal-conflict" hidden>
+              <form id="example-verdict">
+                <label>Review reason<input readonly value="Check the reporting period"></label>
+                <button type="button" disabled>Approve</button><button type="button" disabled>Reject</button>
+                <div class="review-error" tabindex="-1" role="alert">
+                  <p>This record changed. Reload and check the latest version before deciding.</p>
+                  <button type="button">Refresh request</button>
+                </div>
+              </form>
+            </div>
           </div>
         </div>
       </div>

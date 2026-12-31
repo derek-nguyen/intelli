@@ -17,10 +17,14 @@ for (const width of [320, 1280]) {
     page.on('pageerror', e => issues.push(e.message));
     page.on('request', req => { if (!req.url().startsWith('file:')) issues.push(req.url()); });
     await page.goto(url('doc/design/system'));
-    assert.equal(await page.locator('h1').evaluate(el => getComputedStyle(el).fontSize), width === 320 ? '22px' : '24px');
+    assert.equal(await page.locator('h1').evaluate(el => getComputedStyle(el).fontSize), width === 320 ? '28px' : '34px');
     const colors = await page.locator('#tokens .ruler > small').allTextContents();
-    assert.ok(colors.includes('#01639A'));
+    for (const color of ['#0D9488', '#EA580C', '#134E4A', '#F0FDFA']) assert.ok(colors.includes(color));
     await capture(page, 'guide');
+    await page.locator('#goal-state').selectOption('conflict');
+    assert.ok(await page.locator('.review-error:focus').isVisible());
+    await page.getByRole('button', { name: 'Refresh request' }).click();
+    assert.equal(await page.locator('#goal-state').inputValue(), 'saved');
     await page.getByLabel('Area view').selectOption('pending');
     assert.ok(await page.locator('#area-compare').isVisible());
     await page.getByRole('button', {name:'Week',exact:true}).press('Enter');
@@ -69,6 +73,7 @@ for (const width of [320, 390, 1280]) {
     const layout = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await layout();
     await capture(page, 'today');
+    assert.match(await page.locator('.session time').first().evaluate(el => getComputedStyle(el).fontFamily), /Fira Code/);
     const agenda = await page.locator('main').boundingBox();
     const links = await page.getByRole('navigation', {name:'Workspaces'}).boundingBox();
     const calendar = await page.locator('#calendar').boundingBox();
@@ -78,8 +83,17 @@ for (const width of [320, 390, 1280]) {
     assert.equal(calendar.x, priorities.x);
     assert.ok(priorities.width <= 780);
     assert.deepEqual(await page.locator('main > section.group').evaluateAll(nodes => nodes.map(node => node.id)), ['priorities', 'calendar']);
-    if (width <= 390) assert.ok(links.y >= agenda.y + agenda.height);
+    if (width <= 390) assert.ok(links.y + links.height <= agenda.y);
     else assert.ok(links.x + links.width <= agenda.x);
+    const skip = async () => {
+      await page.keyboard.press('Tab');
+      assert.ok(await page.locator('.skip:focus').isVisible());
+      assert.equal(await page.evaluate(() => scrollY), 0);
+      await page.keyboard.press('Enter');
+      assert.ok(await page.locator('main:focus').isVisible());
+    };
+    await skip();
+    assert.equal(await page.locator('.elapsed').count(), 0);
     assert.equal(await page.locator('#date').innerText(), 'Monday, January 5, 2026');
     assert.ok(await page.getByText('Sample data').isVisible());
     assert.equal((await page.locator('[aria-current="page"]').textContent())?.trim(), 'Home');
@@ -124,6 +138,10 @@ for (const width of [320, 390, 1280]) {
     assert.deepEqual(await dialog.locator('strong').allTextContents(),
       ['Morning planning', 'Buyer interview', 'Forecasting workshop']);
     await page.keyboard.press('Escape');
+    await page.clock.setFixedTime(new Date('2026-01-04T22:00:00Z'));
+    await page.reload();
+    assert.match(await page.locator('.elapsed').innerText(), /Scheduled time passed · 10:00 AM/);
+    assert.match(await page.locator('.session:has(.next-event)').innerText(), /Forecasting workshop/);
     await page.clock.setFixedTime(new Date('2026-01-05T03:00:00Z'));
     await page.reload();
     assert.match(await page.locator('#calendar .message').innerText(), /No upcoming events today/);
@@ -136,6 +154,13 @@ for (const width of [320, 390, 1280]) {
     await layout();
     await page.getByRole('link',{name:'Decision review'}).click();
     assert.equal(await page.locator('[aria-current="page"] b').textContent(), 'Decision review');
+    await skip();
+    await page.keyboard.press('Tab');
+    assert.ok(await page.locator('#day:focus').isVisible());
+    await page.keyboard.press('Shift+Tab');
+    assert.ok(await page.locator('.workspace-nav a[href="./filing-desk.html"]:focus').isVisible());
+    await page.keyboard.press('Tab');
+    assert.ok(await page.locator('#day:focus').isVisible());
     for (const [index, expected] of [/No work sample/,/Delivered in 7 hours/,/Pause the service/].entries()) {
       await page.locator('select').selectOption({index});
       assert.match(await page.locator('#review').innerText(), expected);
@@ -151,7 +176,12 @@ for (const width of [320, 390, 1280]) {
         range.selectNodeContents(node);
         return range.getClientRects().length === 1;
       })), 'Each income amount stays with its label and qualifier');
-      await page.locator('summary').nth(1).click();
+      assert.deepEqual(await page.locator('.milestone h3').allTextContents(),
+        ['Minimum · $90,000', index === 2 ? 'Target · $160,000' : 'Target · $150,000', 'Aspiration · $300,000']);
+      assert.match(await page.locator('.income-summary').innerText(), /\$12,000 below minimum/);
+      if (index === 2) assert.equal(await page.locator('.milestone small').innerText(), 'Previously $150,000');
+      if (index === 0) await page.locator('summary').nth(1).click();
+      assert.ok(await page.locator('details').nth(1).evaluate(d => d.hasAttribute('open')));
       assert.match(await page.locator('#review').innerText(), /70,000/);
       await layout();
       if (index === 0) {
@@ -164,6 +194,7 @@ for (const width of [320, 390, 1280]) {
     await page.getByRole('link',{name:'Home', exact:true}).click();
     await page.waitForURL(url('today'));
     await page.getByRole('heading', {name:'Home', exact:true}).waitFor();
+    await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
     assert.ok(await page.getByRole('link', {name:/SEC Filing Analysis.*Market research/})
       .evaluate(link => link === document.activeElement));

@@ -23,7 +23,7 @@ const server = createServer((req,res) => {
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Cross-Origin-Resource-Policy','same-origin');
-  res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+  res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
   function reply(status:number, body:string|Buffer='', type='text/plain') {
     res.writeHead(status,{'Content-Type':type+'; charset=utf-8'});
     res.end(body);
@@ -35,12 +35,18 @@ const server = createServer((req,res) => {
   if (req.method!=='GET') return reply(405);
   try {
     const url=new URL(req.url!, 'https://'+host);
-    const path=url.pathname;
-    if (path==='/' || path==='/knowledge') return reply(200,readFileSync(join(assets,'library.html')),'text/html');
+    if (url.origin !== 'https://' + host || !req.url?.startsWith('/') || req.url.startsWith('//')) return reply(400);
+    // Serve may strip the mount prefix before forwarding to this private socket.
+    const path = url.pathname.replace(/^\/knowledge(?=\/|$)/, '') || '/';
+    if (path==='/') return reply(200,readFileSync(join(assets,'library.html')),'text/html');
     if (h['sec-fetch-site'] && !['same-origin','none'].includes(h['sec-fetch-site'])) return reply(403);
     if (path==='/library.js' || path==='/library.css') {
       return reply(200,readFileSync(join(assets,path)),path.endsWith('.js')?'text/javascript':'text/css');
     }
+    if (path === '/fonts/fira-code.woff2' || path === '/fonts/plus-jakarta-sans.woff2') {
+      return reply(200,readFileSync(join(assets,path)),'font/woff2');
+    }
+    if (path !== '/list' && !/^\/(note|download)\/[a-f0-9]{64}$/.test(path)) return reply(404);
     const stat = statSync(file);
     const next = stat.ino + ':' + stat.mtimeMs;
     if (!current || stamp!==next) {
