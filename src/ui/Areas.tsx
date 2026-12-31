@@ -1,6 +1,6 @@
 import type { WorkspaceEvent } from '../../server/contracts.ts';
 import { useState } from 'react';
-import { Reviewer, submit, type ReviewerProps } from './Reviewer';
+import { Reviewer, VerdictForm, submit, type ReviewerProps } from './Reviewer';
 import { Panel } from './Workspace';
 
 export type AreaFilter = { day: string; period: 'today' | 'week'; area: string };
@@ -113,7 +113,7 @@ function LinkProject({
   );
 }
 
-function Contents({ data, filter, currentDay, browse, busy, save, error }: Props & { data: AreaData }) {
+function Contents({ data, filter, currentDay, browse, busy, save, error, failedProposal, reload }: Props & { data: AreaData }) {
   const { day, period, area } = filter;
   const areas = names(data.areas);
   const projects = names(data.projects);
@@ -122,7 +122,7 @@ function Contents({ data, filter, currentDay, browse, busy, save, error }: Props
     (p) => !area || (area === '*' ? !p.areaIds.length : p.areaIds.includes(area))
   );
   const historical = day !== currentDay;
-  const locked = busy || !!error;
+  const locked = busy || !!error || !!failedProposal;
   return (
     <>
       <div className="controls">
@@ -279,36 +279,9 @@ function Contents({ data, filter, currentDay, browse, busy, save, error }: Props
                   {stale && (
                     <p className="warning">The assignment changed. Reject this suggestion to close it.</p>
                   )}
-                  <form
-                    onSubmit={submit((get, button) => {
-                      if (button === 'approve_change' || button === 'reject_change')
-                        save(button, {
-                          proposalId: p.proposalId,
-                          expectedVersion: p.version,
-                          reason: get('reason'),
-                        });
-                    })}
-                  >
-                    <label>
-                      Review reason
-                      <input
-                        required
-                        maxLength={200}
-                        name="reason"
-                        pattern=".*\S.*"
-                        onKeyDown={(event) => {
-                          // Enter in the reason field must never choose the first verdict.
-                          if (event.key === 'Enter') event.preventDefault();
-                        }}
-                      />
-                    </label>
-                    <button className="primary" disabled={locked || stale} value="approve_change">
-                      Approve
-                    </button>
-                    <button disabled={locked} value="reject_change">
-                      Reject
-                    </button>
-                  </form>
+                  <VerdictForm proposalId={p.proposalId} expectedVersion={p.version} stale={stale}
+                    busy={failedProposal ? busy : locked} save={save}
+                    failedProposal={failedProposal} reload={reload} />
                 </div>
               );
             })}

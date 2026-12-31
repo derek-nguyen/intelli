@@ -9,7 +9,7 @@
 .fd-intake textarea{resize:vertical;line-height:1.5}
 .fd-intake input::placeholder,.fd-intake textarea::placeholder{color:var(--muted)}
 .fd-intake button{border:1px solid var(--control);border-radius:5px;padding:7px 12px;width:max-content;max-width:100%;font-weight:550}
-.fd-intake .intake-primary:enabled{background:#01639a;border-color:#01639a;color:#fff}
+.fd-intake .intake-primary:enabled{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .fd-intake .intake-primary:enabled:hover{text-decoration:underline;text-underline-offset:3px}
 .fd-intake .intake-inline{border:0;padding:0;text-decoration:underline;text-underline-offset:3px}
 .intake-preview{margin-top:24px}

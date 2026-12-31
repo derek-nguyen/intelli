@@ -32,7 +32,6 @@ declare global {
       widgetState?: SavedState | null;
       setWidgetState?(next: SavedState): Promise<void>;
     };
-    lucide?: { createIcons(options: { attrs: {width: number; height: number} }): void };
   }
   interface WindowEventMap {
     'openai:set_globals': CustomEvent<{ globals?: { widgetState?: SavedState } }>;
@@ -165,17 +164,24 @@ async function copyBrief() {
 }
 function properties(f: Finding) {
   const [department,topic]=f.meta.split(' · '), m=metadata(f);
-  const choices=Object.entries(sections).map(([key,label])=>'<button data-section="'+key+'" aria-pressed="'+(state.section===key)+'" class="section-choice" type="button">'+html(label)+'</button>').join('');
   const reviewOptions=Object.entries(reviews).map(([key,label])=>'<option value="'+key+'"'+((state.reviews[f.id]||'open')===key?' selected':'')+'>'+html(label)+'</option>').join('');
   return '<aside class="properties" aria-label="Finding properties"><section class="property-summary"><h2>Properties</h2><div class="prop"><span class="dot '+html(f.tone || 'resolved')+'"></span>'+html(f.tag)+'</div>'+
     '<div class="prop">'+html(m.company)+'</div><div class="prop">'+html(department)+'</div></section>'+
-    '<section class="brief-sections" aria-label="Finding views"><h2>Review</h2>'+choices+'</section>'+
     '<section class="review-choice"><label>My decision<select id="fi-disposition">'+reviewOptions+'</select></label>'+
     '<label class="verified"><input type="checkbox" id="fi-verified"'+(state.verified.includes(f.id)?' checked':'')+'>I checked the filing</label>'+
     (clipFor(f)?'<button class="remove-clip" type="button" data-remove>Remove excerpt</button>':'')+'</section>'+
     (topic?'<section class="project"><h2>Topic</h2><span class="label">'+html(topic)+'</span></section>':'')+'</aside>';
 }
+function findingActions(f: Finding) {
+  const saved=state.saved.includes(f.id);
+  return '<div class="finding-actions"><button id="fi-save" type="button" class="star" aria-pressed="'+saved+'" aria-label="'+
+    (saved?'Shortlisted, remove from shortlist':'Shortlist finding')+'">'+
+    '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="'+(saved?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 2 15 9 22 10 17 15 18 22 12 18 6 22 7 15 2 10 9 9z"/></svg>'+
+    (saved?'Shortlisted':'Shortlist')+'</button>'+
+    (briefOpen?'':'<details><summary id="fi-more">More</summary><button id="fi-brief" type="button">Export brief</button></details>')+'</div>';
+}
 function record(f: Finding) {
+  const choices=Object.entries(sections).map(([key,label])=>'<button data-section="'+key+'" aria-pressed="'+(state.section===key)+'" class="section-choice" type="button">'+html(label)+'</button>').join('');
   let content;
   switch(state.section) {
     case 'catalog': {
@@ -186,7 +192,8 @@ function record(f: Finding) {
     case 'test': content='<h2>Buyer test</h2>'+buyerTest(f);break;
     default: content='<h2>Evidence</h2>'+renderEvidence(f);
   }
-  return '<div class="record"><div class="body"><h1>'+html(f.title)+'</h1><p class="lead">'+html(f.lead)+'</p><section class="reading">'+content+'</section></div>'+properties(f)+'</div>';
+  return '<div class="record"><div class="body"><h1>'+html(f.title)+'</h1><p class="lead">'+html(f.lead)+'</p>'+
+    findingActions(f)+'<section class="brief-sections" aria-label="Finding views">'+choices+'</section><section class="reading">'+content+'</section></div>'+properties(f)+'</div>';
 }
 function compareHTML(rows: Finding[]) {
   const cards=rows.map(f=>{
@@ -231,11 +238,6 @@ function render() {
   get('compare').hidden=state.saved.length<2 || view!=='saved'&&view!=='compare';
   get('crumb').textContent=reading&&f?metadata(f).scanLabel:'Filing desk';
   get('number').textContent=reading&&f?metadata(f).code:routeNames[view];
-  get('save').hidden=!reading||!f;
-  const saved=state.saved.includes(state.id);
-  get('save').textContent=saved?'★':'☆';get('save').setAttribute('aria-pressed',String(saved));
-  get('save').setAttribute('aria-label',saved?'Remove finding from shortlist':'Shortlist finding');
-  get('brief').hidden=!reading || !f || briefOpen;
   get('sources').hidden=!state.sources;
   get('source-toggle').setAttribute('aria-expanded',String(state.sources));
   get('undo').hidden=!removed;
@@ -248,12 +250,12 @@ function render() {
     get('detail').innerHTML='<section class="zero"><h1>Your shortlist is empty</h1><p>Star a finding to keep it here.</p><button type="button" data-view="review">Review findings</button></section>';
     return;
   }
-  get('detail').innerHTML=briefOpen?briefUI():record(f);
+  get('detail').innerHTML=briefOpen?findingActions(f)+briefUI():record(f);
   if(briefOpen) get('output').value=candidateText(f);
 }
 function update(label: string, focus?: string) {
   render();
-  if(focus)root.querySelector<HTMLElement>(focus)?.focus({preventScroll:true});
+  if(focus)root.querySelector<HTMLElement>(focus)?.focus({preventScroll:focus!=='#fi-more' && focus!=='[data-copy]'});
   get('status').textContent=label;
   persist();
 }
@@ -327,7 +329,7 @@ root.addEventListener('click',event=>{
   } else if(b.id==='fi-brief') {
     briefOpen=true;update('Research brief ready','[data-copy]');
   } else if(b.hasAttribute('data-return')) {
-    briefOpen=false;update('Back to finding','#fi-brief');
+    briefOpen=false;update('Back to finding','#fi-more');
   } else if(b.hasAttribute('data-copy')) {copyBrief();}
   else if(b.hasAttribute('data-download') && get('output')) {
     const a=document.createElement('a');const url=URL.createObjectURL(new Blob([get('output').value],{type:'text/markdown;charset=utf-8'}));
@@ -435,7 +437,6 @@ window.addEventListener('openai:set_globals',event=>{
 });
 restore(window.openai?.widgetState);
 render();
-window.lucide?.createIcons?.({attrs:{width:15,height:15}});
 
 let importedSources: Filing[] = [];
 let importSequence = 0;

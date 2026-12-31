@@ -2,6 +2,7 @@
 """Build the offline tools or a separate sample-only web root."""
 
 import argparse
+from base64 import b64encode
 import json
 from pathlib import Path
 import re
@@ -23,9 +24,19 @@ def insert(template, marker, content):
     return template.replace(marker, content)
 
 
-def workspace(title, script, snapshots=None):
+def inline_theme():
+    """Keep the sample pages and embedded filing desk self-contained."""
+    css = source("theme.css")
+    for font in ("plus-jakarta-sans", "fira-code"):
+        path = f"fonts/{font}.woff2"
+        data = b64encode((SRC / path).read_bytes()).decode("ascii")
+        css = insert(css, "./" + path, "data:font/woff2;base64," + data)
+    return "/*! " + source("fonts/OFL.txt") + "*/\n" + css
+
+
+def workspace(title, script, theme, snapshots=None):
     template = insert(source("workspace.html"), "<!-- TITLE -->", title)
-    template = insert(template, "/* STYLES */", source("design-system.css"))
+    template = insert(template, "/* STYLES */", theme + source("design-system.css"))
     data = f'<script type="application/json" id="snapshots">{snapshots}</script>' if snapshots else ""
     template = insert(template, "<!-- SNAPSHOTS -->", data)
     return insert(template, "/* SCRIPTS */", script.replace("</script", r"<\/script"))
@@ -47,23 +58,24 @@ def build(hosted=False, version="development"):
     if not catalog.read_text(encoding="utf-8").strip():
         raise ValueError("Missing catalog data")
     bundles = json.loads(subprocess.check_output(["node", ROOT / "scripts/bundle.ts", catalog]))
-    styles = source("base.css") + "\n".join(source(name + ".css") for name in STYLES)
+    theme = inline_theme()
+    filing_theme = insert(theme, ":root", "#filing-inbox, html[data-filing-standalone]")
+    styles = filing_theme + source("base.css") + "\n".join(source(name + ".css") for name in STYLES)
     fragment = insert(source("app.html"), "/* STYLES */", styles)
     fragment = insert(fragment, "/* SCRIPTS */", bundles["filing"].replace("</script", r"<\/script"))
     standalone = insert(source("standalone.html"), "/* STORAGE */", bundles["storage"])
     standalone = insert(standalone, "<!-- APP -->", fragment)
     snapshots = subprocess.check_output(["node", ROOT / "scripts/reviews.ts"], text=True).strip()
-    today = workspace("Home", bundles["today"])
-    review = workspace("Decision review", bundles["review"], snapshots)
+    today = workspace("Home", bundles["today"], theme)
+    review = workspace("Decision review", bundles["review"], theme, snapshots)
     if hosted:
-        notice = ('<body><aside style="padding:10px;font-size:14px"><a href="./today.html">Home</a>'
-                  ' · Sample data · Saved research stays in this browser at this address. '
-                  'It does not sync with other devices or offline files.</aside>')
-        standalone = insert(standalone, "<body>", notice)
+        standalone = insert(standalone, "<!-- HOME -->", '<a href="./today.html">Home</a>')
+        standalone = insert(standalone, "<!-- SAMPLE -->", 'Sample data · ')
         (output / "index.html").write_text(today, encoding="utf-8")
         (output / "version.txt").write_text(version + "\n", encoding="utf-8")
     else:
-        guide = insert(source("guide.html"), "/* SCRIPTS */", bundles["guide"])
+        guide = insert(source("guide.html"), "/* THEME */", theme)
+        guide = insert(guide, "/* SCRIPTS */", bundles["guide"])
         design = ROOT / "doc" / "design"
         design.mkdir(parents=True, exist_ok=True)
         (design / "system.html").write_text(guide, encoding="utf-8")

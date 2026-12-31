@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { chromium, type Page } from 'playwright-core';
+import { checkTypography } from './visual.ts';
 import { randomUUID } from 'node:crypto';
 import type { Receipt } from '../server/contracts.ts';
 import type { GoalView } from '../server/queries.ts';
@@ -21,6 +22,7 @@ export async function exerciseGoals(
     await page.getByLabel('Reviewer token').fill(token);
     await page.keyboard.press('Enter');
     await page.locator('#requests').waitFor();
+    await checkTypography(page);
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
     return page;
   }
@@ -101,22 +103,49 @@ export async function exerciseGoals(
     const requests = (page: Page) => page.locator('.request').filter({ hasText: 'Browser review' });
     const last = requests(desktop).last();
     assert.match(await last.innerText(), /175,000/);
+    for (const page of [desktop, phone]) {
+      const field = requests(page).last().getByLabel('Review reason');
+      await field.fill('Reject this request');
+      const verdicts: string[] = [];
+      const observe = (r: import('playwright-core').Request) => {
+        if (/\/(approve|reject)_change$/.test(r.url())) verdicts.push(r.url());
+      };
+      page.on('request', observe);
+      await field.press('Enter');
+      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+      page.off('request', observe);
+      assert.deepEqual(verdicts, [], 'A reason alone cannot decide a proposal');
+    }
     await last.getByLabel('Review reason').fill('Confirmed new target');
-    await last.getByText('Approve', { exact: true }).click();
+    await last.getByText('Approve', { exact: true }).press('Enter');
     await desktop.getByText('189,000 USD', { exact: true }).first().waitFor();
     assert.match((await desktop.locator('#history').textContent()) ?? '', /Previous value · 175,000 USD/);
     assert.equal((await income()).milestones.find((m) => m.label === 'target')?.value, 189000);
+    await phone.setViewportSize({ width: 390, height: 844 });
     const stale = requests(phone).first();
     await stale.getByLabel('Review reason').fill('Stale tab');
     await stale.getByText('Approve', { exact: true }).click();
-    await phone.getByText(/This record changed/).waitFor();
-    await phone.getByRole('button', { name: 'Reload' }).click();
+    const conflict = stale.getByRole('alert');
+    await conflict.waitFor();
+    assert.match(await conflict.innerText(), /This record changed/);
+    assert.ok(await conflict.evaluate(el => document.activeElement === el &&
+      el.getBoundingClientRect().top >= 0 && el.getBoundingClientRect().bottom <= innerHeight));
+    assert.equal(await stale.getByLabel('Review reason').inputValue(), 'Stale tab');
+    for (const name of ['Approve', 'Reject'])
+      assert.ok(await stale.getByRole('button', { name }).isDisabled());
+    const refresh = conflict.getByRole('button', { name: 'Refresh request' });
+    await phone.route('**/api/goals?*', route => route.abort(), { times: 1 });
+    await refresh.click();
+    await conflict.getByText(/Workspace unavailable/).waitFor();
+    assert.equal(await stale.getByLabel('Review reason').inputValue(), 'Stale tab');
+    assert.ok(await stale.getByRole('button', { name: 'Reject' }).isDisabled());
+    await refresh.click();
     await phone
       .getByText(/Reject this suggestion/)
       .first()
       .waitFor();
     await requests(phone).first().getByLabel('Review reason').fill('Superseded');
-    await requests(phone).first().getByText('Reject', { exact: true }).click();
+    await requests(phone).first().getByText('Reject', { exact: true }).press('Space');
     await phone.getByText('Saved. Workspace refreshed.').waitFor();
     const workspace = async (page: Page) => {
       await page.getByRole('link', { name: 'Workspace', exact: true }).press('Enter');
@@ -127,6 +156,7 @@ export async function exerciseGoals(
       );
       await fits(page);
     };
+    await phone.setViewportSize({ width: 320, height: 940 });
     await workspace(phone);
     await phone.getByText(/No areas yet/).waitFor();
     const area = (page: Page) => page.getByLabel('Area', { exact: true });

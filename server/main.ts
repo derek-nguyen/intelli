@@ -27,6 +27,8 @@ const files = new Map([
   ['/knowledge.js', ['knowledge.js', 'text/javascript']],
   ['/knowledge.css', ['knowledge.css', 'text/css']],
   ['/goals.css', ['goals.css', 'text/css']],
+  ['/fonts/plus-jakarta-sans.woff2', ['fonts/plus-jakarta-sans.woff2', 'font/woff2']],
+  ['/fonts/fira-code.woff2', ['fonts/fira-code.woff2', 'font/woff2']],
 ]);
 
 export function app(pool: pg.Pool, load: () => Access = configuration) {
@@ -56,7 +58,7 @@ export function app(pool: pg.Pool, load: () => Access = configuration) {
       const asset = files.get(url.pathname);
       if (asset && req.method === 'GET') {
         const data = readFileSync(new URL('../dist/goals/' + asset[0], import.meta.url));
-        res.writeHead(200, { 'Content-Type': asset[1] + '; charset=utf-8' });
+        res.writeHead(200, { 'Content-Type': asset[1].startsWith('text/') ? asset[1] + '; charset=utf-8' : asset[1] });
         res.end(
           url.pathname === '/' && !workspaceEnabled()
             ? data.toString().replace('<body>', '<body data-workspace="off">')

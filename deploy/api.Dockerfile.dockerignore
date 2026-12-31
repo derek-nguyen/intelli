@@ -8,6 +8,9 @@
 !src/ui/Areas.tsx
 !src/ui/Reviewer.tsx
 !src/ui/Workspace.tsx
+!src/theme.css
+!src/fonts/*.woff2
+!src/fonts/OFL.txt
 !src/design-system.css
 !src/goals.css
 !src/knowledge.css

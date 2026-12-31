@@ -1,5 +1,5 @@
 import { build } from 'vite';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 
 for (const page of ['goals', 'knowledge']) {
   await build({
@@ -15,7 +15,8 @@ for (const page of ['goals', 'knowledge']) {
   });
   writeFileSync(
     'dist/goals/' + page + '.css',
-    ['design-system', page].map((name) => readFileSync('src/' + name + '.css', 'utf8')).join('\n')
+    '/*! ' + readFileSync('src/fonts/OFL.txt', 'utf8') + '*/\n' +
+    ['theme', 'design-system', page].map((name) => readFileSync('src/' + name + '.css', 'utf8')).join('\n')
   );
   const title = page === 'goals' ? 'Goals' : 'Knowledge Base';
   writeFileSync(
@@ -26,3 +27,4 @@ for (const page of ['goals', 'knowledge']) {
 <body><div id="root"></div><script src="/${page}.js"></script></body></html>`
   );
 }
+cpSync('src/fonts', 'dist/goals/fonts', { recursive: true });

@@ -51,7 +51,7 @@ for (const width of [320, 1280]) {
       await story('components-diagram--' + shape, 'button.drawing');
     for (const [state, selector] of Object.entries({
       'sign-in':'input[type=password]', loading:'[role=status]', empty:'#requests',
-      unavailable:'[role=alert]', saved:'.measurement', pending:'.request'
+      unavailable:'[role=alert]', saved:'.measurement', pending:'.request', conflict:'.request [role=alert]'
     })) {
       await story('workspaces-goals--'+state, selector);
       if (state === 'saved') { await checkGroupHeading(); await capture(page, 'goals'); }
@@ -80,6 +80,8 @@ for (const width of [320, 1280]) {
     assert.deepEqual(await page.locator('.count').allTextContents(), ['3', '2']);
     await page.getByRole('link', {name:'Decision review'}).click();
     assert.match(page.url(), /workspaces--daily-briefing/);
+    await story('workspaces--after-interview', '.elapsed');
+    assert.match(await page.locator('.session:has(.next-event)').innerText(), /Forecasting workshop/);
     await story('workspaces--priorities-unavailable', '#priorities .message');
     assert.equal(await page.getByRole('button', {name:'Open interview notes'}).count(), 0);
     assert.ok(await page.getByRole('button', {name:'View week'}).isVisible());

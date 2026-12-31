@@ -21,8 +21,24 @@ export function directory() {
   return 'dist/visual/' + sha;
 }
 
+// A computed family name alone does not tell us whether the browser fell back.
+export async function checkTypography(page: Page) {
+  const result = await page.evaluate(async () => {
+    const families = ['Plus Jakarta Sans', 'Fira Code'];
+    const faces = await Promise.all(families.map(family => document.fonts.load('500 16px "' + family + '"')));
+    await document.fonts.ready;
+    return {
+      loaded: faces.map(list => list.some(face => face.status === 'loaded')),
+      family: getComputedStyle(document.querySelector('main')!).fontFamily,
+    };
+  });
+  assert.deepEqual(result.loaded, [true, true]);
+  assert.match(result.family, /^["']?Plus Jakarta Sans/);
+}
+
 // Only call from isolated fixtures, after sign-in. Never collect HTML, form values or network logs.
 export async function capture(page: Page, state: State) {
+  if (['guide', 'today', 'review', 'inbox', 'note', 'goals', 'areas'].includes(state)) await checkTypography(page);
   if (!process.env.INTELLI_VISUAL) return;
   const width = page.viewportSize()!.width;
   const dir = directory();

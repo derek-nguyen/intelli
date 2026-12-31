@@ -258,7 +258,7 @@
     background: var(--canvas);
     border-radius: var(--radius-control);
     padding: 8px 12px;
-    min-height: 40px;
+    min-height: 44px;
   }
   & button {
     cursor: pointer;
@@ -278,7 +278,7 @@
   & button.primary:enabled,
   & button.primary:enabled:hover {
     background: var(--accent);
-    color: var(--canvas);
+    color: var(--on-accent);
     border-color: var(--accent);
   }
   & button.primary:enabled:hover {
@@ -379,8 +379,8 @@
   }
   & .rows button[aria-pressed='true'],
   & .rows button[aria-pressed='true']:enabled:hover {
-    background: var(--rank-fill);
-    box-shadow: inset 3px 0 var(--ink);
+    background: var(--wash);
+    box-shadow: inset 3px 0 var(--primary);
   }
   & [role='alert'] {
     color: var(--warning);
@@ -393,8 +393,9 @@
     text-wrap: pretty;
   }
   & h1 {
-    font-size: 24px;
-    letter-spacing: -0.025em;
+    font-size: var(--title);
+    font-weight: 800;
+    letter-spacing: -.045em;
     color: var(--ink);
     text-wrap: balance;
     margin: 0;
@@ -579,9 +580,8 @@
   box-sizing: border-box;
   width: min(100%, 720px);
   margin-inline: auto;
-  padding-block: 8px max(32px, env(safe-area-inset-bottom));
-  background: var(--canvas);
-  font-size: 15px;
+  padding-block: 20px max(32px, env(safe-area-inset-bottom));
+  font-size: var(--body);
   line-height: 1.55;
 }
 .kb.reading:has(.landing) > header button,
@@ -620,8 +620,9 @@
   & h2 {
     margin: 0;
     padding: 12px;
-    font-size: 15px;
-    background: var(--surface);
+    font-size: var(--section);
+    border-radius: 12px 12px 0 0;
+    background: var(--wash);
   }
   & .browse-warning {
     display: flex;
@@ -634,6 +635,9 @@
     margin: 0;
   }
   & ul.rows {
+    background: var(--canvas);
+    border: 1px solid var(--line);
+    border-radius: 0 0 12px 12px;
     list-style: none;
     margin: 0;
     padding: 0;
@@ -644,7 +648,7 @@
     column-gap: 12px;
   }
   & .rows strong {
-    font-size: 14px;
+    font-size: 16px;
   }
   & .rows small {
     grid-column: 1;
@@ -656,6 +660,7 @@
     align-self: center;
     color: var(--muted);
     font-size: 13px;
+    font-family: var(--mono);
     font-variant-numeric: tabular-nums;
   }
   @media (max-width: 760px) {
@@ -785,9 +790,6 @@ dialog.kb header {
   }
   .kb button {
     min-height: 44px;
-  }
-  .kb h1 {
-    font-size: 22px;
   }
   .kb h2 {
     font-size: 18px;

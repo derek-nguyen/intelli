@@ -45,9 +45,9 @@ Before importing personal records, define who can access them, how to revoke acc
 The hosted studio uses synthetic records. One Composio connection supports six [assistant views](doc/ontology-api.md#assistant-walkthrough) and, with permission, progress reports and change proposals. See the [single-project deployment guide](deploy/studio.md) for studio deployment.
 
 - **Knowledge Base** — [Capture, find, correct and export notes](doc/knowledge-base.md#search-and-inspect) with synthetic data. Use the [Tiptap note view](doc/knowledge-base.md#tiptap-note-view) to edit diagrams and restore a version with supporting evidence. [Default search](doc/knowledge-base.md#generated-housekeeping-and-compiled-search) skips explicitly marked reports. Use `scope: all` to include them. Verify current grants before using the time-limited Composio pilot.
-- **Workspace** — Open [Home](today.html) offline for sample priorities and events. In the [local synthetic pilot](README.md#private-workspace), group projects by area, review Today or Week and decide [assistant suggestions](doc/ontology-api.md#workspace-through-one-connection). The isolated hosted pilot uses synthetic data.
-- **Goals** — Use [local Goals](doc/ontology-api.md#start) to track milestones, record progress and review proposed changes.
-- **Opportunities** — Compare findings in [SEC Filing Analysis](README.md#sec-filing-analysis) and revisit a sample choice in [Decision review](review.html).
+- **Workspace** — Open [Home](today.html) offline for sample priorities, elapsed appointment times and the next event. In the [local synthetic pilot](README.md#private-workspace), group projects by area, review Today or Week and decide [assistant suggestions](doc/ontology-api.md#workspace-through-one-connection). The isolated hosted pilot uses synthetic data.
+- **Goals** — Use [local Goals](doc/ontology-api.md#start) to track milestones, record progress and explicitly approve or reject proposed changes. Refresh a conflicting request without losing the reason.
+- **Opportunities** — Compare findings in [SEC Filing Analysis](README.md#sec-filing-analysis) and track changes to income targets across dates in [Decision review](review.html).
 
 ## Maintaining this roadmap
 
