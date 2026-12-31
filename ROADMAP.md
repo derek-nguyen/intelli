@@ -42,7 +42,7 @@ Before importing personal records, define who can access them, how to revoke acc
 
 ## Available today
 
-The hosted studio uses synthetic records. One Composio connection supports six [assistant views](doc/ontology-api.md#assistant-walkthrough) and, with permission, progress reports and change proposals. See the [single-project deployment guide](deploy/studio.md) for the three-container setup.
+The hosted studio uses synthetic records. One Composio connection supports six [assistant views](doc/ontology-api.md#assistant-walkthrough) and, with permission, progress reports and change proposals. See the [single-project deployment guide](deploy/studio.md) for studio deployment.
 
 - **Knowledge Base** — [Capture, find, correct and export notes](doc/knowledge-base.md#search-and-inspect) with synthetic data. Use the [Tiptap note view](doc/knowledge-base.md#tiptap-note-view) to edit diagrams and restore a version with supporting evidence. [Default search](doc/knowledge-base.md#generated-housekeeping-and-compiled-search) skips explicitly marked reports. Use `scope: all` to include them. Verify current grants before using the time-limited Composio pilot.
 - **Workspace** — Open [Home](today.html) offline for sample priorities and events. In the [local synthetic pilot](README.md#private-workspace), group projects by area, review Today or Week and decide [assistant suggestions](doc/ontology-api.md#workspace-through-one-connection). The isolated hosted pilot uses synthetic data.

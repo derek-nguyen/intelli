@@ -321,7 +321,7 @@ try {
         reader,
         writer,
         () => config,
-        () => ({ clientId: client.id, knowledge: v.collection, proposal })
+        () => ({ clientId: client.id, knowledge: v.collection, proposal }), true
       );
       async function start(server: typeof web) {
         server.listen(0, '127.0.0.1');
@@ -339,8 +339,8 @@ try {
           method: body ? 'POST' : 'GET',
           body: JSON.stringify(body),
         });
-      async function request(name?: string, args?: object, token = client.token) {
-        const response = await fetch(endpoint + '/mcp', {
+      async function request(name?: string, args?: object, token = client.token, base = endpoint) {
+        const response = await fetch(base + '/mcp', {
           method: 'POST',
           headers: {
             accept: 'application/json, text/event-stream',
@@ -378,7 +378,7 @@ try {
           const response = await http('recent-notes');
           assert.equal(response.status, 200);
           assert.match(response.headers.get('cache-control') ?? '', /no-store/);
-          const result = knowledgeTools.list_recent_notes.output.parse(await call(recentTool, {}));
+          const result = knowledgeTools.list_recent_notes.output.parse((await request(recentTool, {}, client.token, url)).structuredContent);
           assert.deepEqual(await response.json(), result);
           assert.deepEqual(Object.keys(result).sort(), ['checkedAt', 'items', 'snapshot', 'stale']);
           for (const item of result.items) {
@@ -391,7 +391,7 @@ try {
           const response = await http('recent-notes');
           assert.equal(response.status, status);
           assert.deepEqual(await response.json(), { code });
-          assert.deepEqual(await call(recentTool, {}), { code });
+          assert.deepEqual((await request(recentTool, {}, client.token, url)).structuredContent, { code });
         };
         assert.ok(!(await call()).includes(recentTool));
         await recentError(403, 'forbidden');
@@ -415,10 +415,11 @@ try {
         assert.equal(find('Checklist').document.links[3].id, quote.id);
         await pool.query(grantSQL, ['read']);
         const readTools = await call();
-        assert.equal(readTools.length, 10);
-        assert.ok(readTools.includes(recentTool));
+        assert.equal(readTools.length, 9);
+        assert.ok(!readTools.includes(recentTool));
+        assert.deepEqual(await call(recentTool, {}), { code: 'forbidden' });
         assert.ok(!readTools.includes('save_notes'));
-        const recentDiscovery = (await request()).tools.find(
+        const recentDiscovery = (await request(undefined, undefined, client.token, url)).tools.find(
           (tool: { name: string }) => tool.name === recentTool
         );
         assert.ok(recentDiscovery);
@@ -428,7 +429,7 @@ try {
         assert.deepEqual(await call(recentTool, {}, hiddenToken), { code: 'forbidden' });
         assert.equal((await http('recent-notes', undefined, reviewer.token)).status, 403);
         for (const field of ['limit', 'cursor', 'query', 'scope', 'id', 'collection']) {
-          assert.deepEqual(await call(recentTool, { [field]: '1' }), { code: 'invalid_input' });
+          assert.deepEqual((await request(recentTool, { [field]: '1' }, client.token, url)).structuredContent, { code: 'invalid_input' });
           const response = await http('recent-notes?' + field + '=1');
           assert.equal(response.status, 400);
           assert.deepEqual(await response.json(), { code: 'invalid_input' });
@@ -465,7 +466,7 @@ try {
         assert.deepEqual(await dispatchResponse.json(), openedDispatch);
         assert.deepEqual(await recentBoth(), initialRecent);
         assert.deepEqual(await knowledge(reader, null, current, recentTool, {}, offline), initialRecent);
-        const recentMessage = await request(recentTool, {});
+        const recentMessage = await request(recentTool, {}, client.token, url);
         assert.deepEqual(recentMessage.structuredContent, initialRecent);
         for (const item of initialRecent.items) {
           assert.ok(!JSON.stringify(recentMessage.content).includes(item.path));
@@ -794,12 +795,39 @@ try {
           expectedVersion: 0,
           edits: [capture, revise],
         };
-        const send = (input: object) => call('save_notes', input);
+        // Direct saves, sourced captures and promotions belong to the local editor.
+        // Exercise the narrower remote writer under the actual split DB roles below.
+        // tests/reviewed covers both remote operations through owner confirmation.
+        const send = async (input: object) => (await request('save_notes', input, client.token, url)).structuredContent;
         const receipt = (id: string) => call('get_note_change', { id });
         await pool.query(grantSQL, ['capture']);
-        assert.equal((await call()).length, 11);
+        assert.equal((await call()).length, 10);
+        assert.equal((await call('save_notes', save)).code, 'invalid_input');
+        const heldCapture = {
+          requestId: 'review-only',
+          reason: 'Remote approval gate',
+          expectedVersion: 0,
+          snapshot: head(v),
+          hold: true,
+          pins: [],
+          edits: [{op:'capture', captureId:'review-only', expectedVersion:0, title:'Held', text:'Hold me.'}],
+        };
+        assert.equal((await call('save_notes', {...heldCapture, hold:false})).code, 'invalid_input');
+        assert.equal((await call('save_notes', {...heldCapture, approved:true})).code, 'invalid_input');
+        assert.equal((await call('save_notes', {...heldCapture, edits:[revise]})).code, 'forbidden');
         assert.equal((await send(save)).code, 'forbidden');
         assert.equal((await pool.query('SELECT * FROM kb_requests')).rowCount, 0);
+        const remoteJob = await call('save_notes', heldCapture);
+        assert.equal(remoteJob.status, 'queued');
+        assert.deepEqual(await call('save_notes', heldCapture), remoteJob);
+        await publish(pool, v, policy);
+        assert.equal((await receipt(remoteJob.id)).status, 'held');
+        await publish(pool, v, {
+          ...policy,
+          check: async (stage, repo, revision) => ({ revision, decision: stage === 'review' ? 'reject' : 'pass' }),
+        });
+        assert.equal((await receipt(remoteJob.id)).status, 'rejected');
+        assert.equal(head(v), heldCapture.snapshot);
         await pool.query(grantSQL, ['revise']);
         assert.equal(
           (await send({ ...save, edits: [capture, { ...revise, id: quote.id }] })).code,

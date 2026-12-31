@@ -34,8 +34,17 @@ export function fromFile(path: string | undefined): unknown {
 }
 
 export function delegated(owner: string, client: string, collection: string) {
-  const config = binding.parse(fromFile(process.env.INTELLI_REMOTE_FILE));
-  const scope = delegation.parse(fromFile(process.env.INTELLI_GRANTS_FILE));
+  return bound(
+    owner,
+    client,
+    collection,
+    fromFile(process.env.INTELLI_REMOTE_FILE),
+    fromFile(process.env.INTELLI_GRANTS_FILE)
+  );
+}
+export function bound(owner: string, client: string, collection: string, access: unknown, grants: unknown) {
+  const config = binding.parse(access);
+  const scope = delegation.parse(grants);
   return (
     config.owner === owner &&
     scope.clientId === client &&

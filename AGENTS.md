@@ -57,3 +57,11 @@ The PR preparation skill owns Intelli's PR template. Use its bundled asset for e
 Use strict TypeScript for app code, Storybook, Node scripts, and tests. Use `.tsx` for JSX and `.ts` elsewhere. Run `npm run typecheck` to check all of them.
 
 For Intelli UI work, follow [DESIGN.md](doc/DESIGN.md) and reuse [the shared stylesheet](src/design-system.css). Develop new reusable components and states in [Storybook](src/ui/) and show them in the [offline guide](doc/design/system.html). Rebuild the pages with `npm run build` and check desktop and phone layouts with `npm run test:browser`.
+
+## Deployment
+
+Komodo manages the `intelli` stack on the VPS. Follow `/docker/personal/intelli/KOMODO.md` and the [studio migration guide](deploy/studio.md). Stage only tested, approved image IDs and keep automatic updates disabled.
+
+Check the installed Compose file and Komodo targets before running `deploy-intelli`. Before the Horizon migration the procedure targets `app` and `mcp`. Follow the staged migration for the switch. After cutover the procedure must target only `app`. Leave `db` running and coordinate the external publisher separately. For a sample-only update, deploy only `app` through Komodo.
+
+Check the child deployment and verify container health and image IDs with Docker. Confirm the private sample version, anonymous denial, and authorized discovery through the original Composio connection. After migration the private API serves `/api/v1` and Horizon hosts remote MCP. Keep the reviewer and local MCP on internal loopback.

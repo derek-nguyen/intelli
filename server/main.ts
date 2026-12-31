@@ -151,7 +151,7 @@ if (import.meta.main) {
     const address = server.address();
     if (address && typeof address !== 'string') console.log('Intelli · http://127.0.0.1:' + address.port);
   });
-  for (const signal of ['SIGINT', 'SIGTERM'])
+  for (const signal of ['SIGINT', 'SIGTERM', 'disconnect'])
     process.once(signal, () => {
       stopPublisher?.();
       site?.close();
