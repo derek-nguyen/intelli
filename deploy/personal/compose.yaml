@@ -11,7 +11,10 @@ services:
     security_opt: [no-new-privileges:true]
     restart: unless-stopped
     command: ["node","--env-file=/run/config/env","scripts/personal-knowledge.ts","run"]
+    environment:
+      INTELLI_KB_MODEL: /run/model
     volumes:
+      - ${INTELLI_BACKEND}/model:/run/model:ro
       - ${INTELLI_BACKEND:?Private backend root required}/personal/config:/run/config:ro
       - ${INTELLI_BACKEND}/remote:/run/remote:ro
 

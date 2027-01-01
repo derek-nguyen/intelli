@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { type Principal, Problem, parse, id, workspaceEnabled } from './contracts.ts';
 import { lock, transaction } from './db.ts';
 import { publication, publications } from './activity.ts';
+import { personalVectors } from './personal-index.ts';
 import { currentSQL } from './vault.ts';
 import { encoder, type Encoder } from './embedding.ts';
 import { captureRecords, type Note } from './markdown.ts';
@@ -522,7 +523,9 @@ export async function knowledge(
     if (query) {
       if (n && !focus) throw new Problem('not_found');
       let vectors: Map<string, number[]> | null = null;
-      if (snap.model === model.version + ':passages-v1' && snap.dimensions === model.dimensions) {
+      if (who.client.personal) {
+        vectors = await personalVectors(db, snap, notes, model);
+      } else if (snap.model === model.version + ':passages-v1' && snap.dimensions === model.dimensions) {
         await db.query('SAVEPOINT vectors');
         try {
           const rows = await db.query(
@@ -549,6 +552,7 @@ export async function knowledge(
         ...page(hits.items, query, who.client.token, [
           ...binding,
           hits.branches,
+          ...(who.client.personal && vectors ? [model.version, model.dimensions] : []),
           s?.scope === 'compiled' ? 'rrf60-v1:compiled-v2' : 'rrf60-v1',
         ]),
       };

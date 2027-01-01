@@ -14,6 +14,8 @@ import { once } from 'node:events';
 import { setTimeout as wait } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { databaseReader, verifyWebRole } from '../server/library-database.ts';
+import { buildIndex, prepareIndex } from '../server/personal-index.ts';
+import { knowledge } from '../server/knowledge.ts';
 import { digest } from '../server/embedding.ts';
 import { readExport } from '../server/personal-export.ts';
 import { migrate } from '../server/db.ts';
@@ -151,6 +153,31 @@ await isolated(async (studio,_connect,container)=>{
     personal=false;
     assert.equal((await server.raw('/api/v1/notes/'+id,{headers})).status,403);
     personal=true;
+    const principal = () => ({owner:'studio',client:{...client,personal:true as const,knowledge:'personal'}});
+    const encoded:string[] = [];
+    const model = {version:'synthetic',dimensions:2,async encode(text:string) {
+      encoded.push(text);
+      return /kite|toy/i.test(text) ? [1,0] : [0,1];
+    }};
+    const search = (encoder=model) => knowledge(reader,null,principal,'search_notes',
+      {query:'flying toy',pattern:'Once'},encoder);
+    const beforeIndex=await search();
+    assert.equal(beforeIndex.status,'degraded');
+    assert.deepEqual(beforeIndex.branches,{semantic:'model_or_index_unavailable',regex:'ok'});
+    assert.ok(!('index' in beforeIndex));
+    await assert.rejects(prepareIndex(studio));
+    await prepareIndex(pool);
+    await prepareIndex(pool);
+    assert.equal((await search()).status,'degraded');
+    await buildIndex(pool,{...model,async encode(){return [Number.NaN,0];}});
+    const checkpoint=async ()=>(await pool.query('SELECT semantic_index FROM kb_collections')).rows[0].semantic_index;
+    assert.equal((await checkpoint()).reason,'encoding_failed');
+    assert.equal((await search()).status,'degraded');
+    await buildIndex(pool,model);
+    assert.equal((await search()).status,'complete');
+    encoded.length=0;
+    await buildIndex(pool,model);
+    assert.deepEqual(encoded,[]);
     const first = await session();
     const current=await first.call('get_note',{id});
     assert.equal(current.markdown,source.notes[0].raw);
@@ -169,6 +196,19 @@ await isolated(async (studio,_connect,container)=>{
     assert.equal((await second.call('save_notes',capture)).id,receipt.id);
     const found=await second.call('search_notes',{query:'ultramarine'});
     assert.equal((found.items as {id:string}[])[0].id,noteId);
+    assert.equal((await search()).status,'degraded');
+    await buildIndex(pool,model);
+    assert.equal(encoded.length,1);
+    const mixed = await search();
+    assert.equal(mixed.status,'complete');
+    assert.deepEqual((mixed.items as {id:string;matchedBy:string[]}[]).map(i=>[i.id,i.matchedBy]).sort(),
+      [[id,['regex']],[noteId,['semantic']]].sort());
+    assert.equal((await search({...model,version:'new'})).status,'degraded');
+    const broken = await search({...model,async encode(){throw Error('private');}});
+    assert.deepEqual(broken.branches,{semantic:'model_or_index_unavailable',regex:'ok'});
+    assert.doesNotMatch(JSON.stringify(broken),/private/);
+    await pool.query("UPDATE kb_vectors SET vector=ARRAY[0::real] WHERE fingerprint LIKE $1",['%'+digest(encoded[0])]);
+    assert.equal((await search()).status,'degraded');
     const created=await second.call('get_note',{id:noteId});
     assert.match(String(created.markdown),/bright ultramarine/);
     const saved=(await read()).byId.get(noteId)!;
@@ -180,7 +220,21 @@ await isolated(async (studio,_connect,container)=>{
     const accepted=await post(save);
     assert.equal(accepted.status,200);
     const competing=await second.call('save_notes',{...save,requestId:'other'});
-    await processNext(pool,()=>true);
+    // A concurrent edit invalidates an in-flight repair before it can publish.
+    const superseded=await buildIndex(pool,{...model,async encode(text) {
+      assert.equal(await processNext(pool,()=>true),true);
+      return model.encode(text);
+    }});
+    assert.equal(superseded,undefined);
+    assert.equal((await search()).status,'degraded');
+    encoded.length=0;
+    await buildIndex(pool,model);
+    assert.equal(encoded.length,1);
+    assert.match(encoded[0],/purple/);
+    const ready=await search();
+    assert.equal(ready.status,'complete');
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM kb_vectors')).rows[0].n,
+      (await checkpoint()).total);
     await processNext(pool,()=>true);
     assert.equal((await second.call('get_note_change',{id:competing.id})).status,'conflict');
     assert.equal((await post({...save,requestId:'stale'})).status,409);
@@ -213,7 +267,7 @@ await isolated(async (studio,_connect,container)=>{
     execFileSync('docker',['exec','-i',container,'pg_restore','-U','postgres','-e','-d','restored'],{input:encryptedCopy(dump)});
     const restored=new pg.Pool({...db,database:'restored'});
     try {
-      for (const table of ['kb_collections','kb_revisions','kb_current','kb_grants','kb_requests','kb_journal']) {
+      for (const table of ['kb_collections','kb_revisions','kb_current','kb_grants','kb_requests','kb_journal','kb_vectors']) {
         const sql='SELECT to_jsonb(t) FROM '+table+' t ORDER BY 1';
         assert.deepEqual((await restored.query(sql)).rows,(await pool.query(sql)).rows);
       }
@@ -234,6 +288,28 @@ await isolated(async (studio,_connect,container)=>{
         for (let i=0;i<100 && !(await read()).index.some(n=>n.item.title==='Worker check');i++) await wait(50);
         assert.equal((await second.call('get_note_change',{id:automatic.id})).status,'verified');
         assert.ok((await read()).index.some(n=>n.item.title==='Worker check'));
+        if (process.env.INTELLI_KB_MODEL) {
+          for (let i=0;i<50;i++) {
+            const result=await second.call('search_notes',{query:'a violet kite',pattern:'Direct worker'});
+            if (result.status==='complete') {
+              assert.ok(!('index' in result));
+              assert.deepEqual(result.branches,{semantic:'ok',regex:'ok'});
+              const hits=result.items as {matchedBy:string[];id:string}[];
+              assert.ok(hits.some(hit=>hit.id===noteId && hit.matchedBy.includes('semantic')));
+              assert.ok(hits.some(hit=>hit.matchedBy.includes('regex')));
+              const plain=await second.call('search_notes',{query:'bright purple kite'});
+              assert.equal(plain.status,'complete');
+              assert.deepEqual(plain.branches,{semantic:'ok',regex:'ok'});
+              assert.ok(!('index' in plain));
+              assert.ok((plain.items as typeof hits).some(hit=>hit.id===noteId &&
+                hit.matchedBy.includes('semantic') && hit.matchedBy.includes('regex')));
+              console.log('Local MiniLM verified query-only hybrid search and separate pattern matching');
+              break;
+            }
+            if (i===49) assert.fail(JSON.stringify(result.branches));
+            await wait(250);
+          }
+        }
         if (process.env.INTELLI_HORIZON_TEST_DIR && process.env.INTELLI_HORIZON_PYTHON) {
           await promisify(execFile)(process.env.INTELLI_HORIZON_PYTHON,['-m','unittest','test_personal'],{
             cwd:process.env.INTELLI_HORIZON_TEST_DIR,timeout:30000,
@@ -260,9 +336,30 @@ await isolated(async (studio,_connect,container)=>{
     await pool.query('DELETE FROM kb_grants');
     await processNext(pool,()=>true);
     await second.call('get_note',{id:noteId},'forbidden');
+    await second.call('search_notes',{query:'purple'},'forbidden');
     assert.equal((await pool.query("SELECT event->>'status' AS status FROM kb_journal WHERE job=$1",[pending.id])).rows[0].status,'revoked');
     assert.equal((await pool.query('SELECT count(*) FROM kb_current')).rows[0].count,count);
     await second.close();
+
+    // Force multiple batches using only disposable documents. A model failure
+    // must not erase the completed first batch or leak its exception to clients.
+    const paragraphs=Array.from({length:67},(_,i)=>'Synthetic section '+i);
+    const next=prepareImport({...source,notes:[{...source.notes[1],raw:[...paragraphs,paragraphs[0]].join('\n\n')}]});
+    await pool.query('UPDATE kb_revisions SET document=$1 WHERE id=$2',[next.notes[0].document,source.notes[1].noteId]);
+    let attempts=0;
+    await buildIndex(pool,{...model,version:'batch',async encode(){
+      if (++attempts===35) throw Error('sensitive model error');
+      return [0,1];
+    }});
+    const partial=await checkpoint();
+    assert.equal(partial.indexed,32);
+    assert.equal(partial.reason,'encoding_failed');
+    assert.doesNotMatch(JSON.stringify(partial),/sensitive/);
+    encoded.length=0;
+    await buildIndex(pool,{...model,version:'batch'});
+    assert.equal(encoded.length,partial.total-32);
+    assert.equal((await checkpoint()).status,'ready');
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM kb_vectors')).rows[0].n,partial.total);
     console.log('Independent personal MCP sessions, API, version conflicts, links, permissions, database reader and encrypted recovery passed');
   } finally {
     await server.close();

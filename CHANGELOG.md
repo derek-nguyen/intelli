@@ -4,6 +4,10 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+### Added
+
+- The personal worker indexes existing notes and edits locally so ordinary searches can match both meaning and exact wording.
+
 ### Changed
 
 - Browse the current personal Knowledge Base revision after an MCP save and download individual notes as Markdown. The reader reports an error when it cannot verify the current database revision.
