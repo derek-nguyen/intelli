@@ -55,3 +55,14 @@ The sample SHALL keep navigation in reading order and present relevant context b
 - **WHEN** opening a filing at 390 by 844
 - **THEN** its title, excerpt and first evidence question are visible before scrolling, the storage boundary and shortlist action are labeled, and export is available as a secondary action
 - **AND** section controls precede the content they change in keyboard order and the saved shortlist survives reload
+
+### Requirement: Two levels of navigation
+Intelli SHALL keep Home, Goals and Opportunities available above local navigation and include Knowledge Base in the paired workspace. Goals SHALL use the available sample milestones without exposing reviewer access.
+
+#### Scenario: Move between tools
+- **WHEN** a reader switches from Home to Goals and then Opportunities
+- **THEN** local links change to match the selected section and both Decision review and SEC Filing Analysis remain reachable on phone and desktop
+
+#### Scenario: Standalone boundaries
+- **WHEN** opening offline Home or the standalone filing page
+- **THEN** sample destinations work without private routes or network requests and the embedded filing widget stays independent

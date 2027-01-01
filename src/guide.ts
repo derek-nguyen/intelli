@@ -149,10 +149,8 @@ import { createElement } from 'react';
 import { DiagramExample } from './ui/knowledge/Diagram.tsx';
 createRoot(document.querySelector('#diagram-demo')!).render(createElement(DiagramExample));
 
-import { NoteRow } from './ui/library/NoteRow';
-createRoot(document.querySelector('#library-row')!).render(createElement(NoteRow, {
-  item: {id:'library-demo', title:'Research journal', path:'wiki/research/journal.md'}
-}));
+import { LibraryExample } from './ui/library/LibraryExample';
+createRoot(document.querySelector('#library-row')!).render(createElement(LibraryExample,{prefix:"../../"}));
 
 import { FilingExample } from './ui/filing/FilingExample';
 createRoot(document.querySelector('#filing-demo')!).render(createElement(FilingExample));

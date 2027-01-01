@@ -70,7 +70,6 @@ def build(hosted=False, version="development"):
     today = workspace("Home", bundles["today"], theme)
     review = workspace("Decision review", bundles["review"], theme, snapshots)
     if hosted:
-        standalone = insert(standalone, "<!-- HOME -->", '<a href="./today.html">Home</a>')
         standalone = insert(standalone, "<!-- SAMPLE -->", 'Sample data · ')
         (output / "index.html").write_text(today, encoding="utf-8")
         (output / "version.txt").write_text(version + "\n", encoding="utf-8")
