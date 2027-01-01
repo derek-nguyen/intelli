@@ -70,6 +70,7 @@ await isolated(async studio=>{
     await assert.rejects(reader.query('SELECT * FROM intelli_records'));
     await projectPersonal(pool,view,dest);
     const initial=snapshot();
+    assert.equal(initial.format,3);
     assert.equal(initial.personal,true);
     assert.deepEqual(initial.notes.find((n:{noteId:string})=>n.noteId===id),source.notes[0]);
     assert.equal(readFileSync(join(dest,'current/wiki/start.md'),'utf8'),source.notes[0].raw);

@@ -1,4 +1,4 @@
-// Shared by the read-only projector and the separate, offline backfill.
+// Offline UUID migration for legacy checkouts. The personal worker and reader never load this module.
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {isMap, parseDocument} from 'yaml';

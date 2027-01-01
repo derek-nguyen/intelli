@@ -71,7 +71,7 @@ The published catalog contains a dated snapshot of idea metadata. The source-not
 
 Start with the [backend architecture guide](doc/architecture.md) to trace HTTP and MCP requests, follow note publication and recovery, and find the tests for each change.
 
-The opt-in [Knowledge Base](doc/knowledge-base.md) uses Git, PostgreSQL and local hybrid search. Run `npm run knowledge:model` once, then `npm run test:knowledge` with Docker available. The suite creates and removes a synthetic vault and database.
+The [personal Knowledge Base](deploy/personal/README.md) stores notes in PostgreSQL and exports Markdown independently of Git. The separate [synthetic studio](doc/knowledge-base.md) uses Git, PostgreSQL and local hybrid search. Run `npm run knowledge:model` once, then `npm run test:knowledge` with Docker available. The suite creates and removes a synthetic vault and database.
 
 Use [Intelli’s design system](doc/DESIGN.md) for new screens. Open the [interactive guide](doc/design/system.html) locally to inspect colors and typography, try the calendar states and reuse the component HTML. The guide, app and Storybook share [one stylesheet](src/design-system.css).
 
@@ -87,7 +87,7 @@ Each frontend feature keeps its React entry point, components and feature-specif
 | [filing](src/ui/filing/) | React Filing Desk, including navigation, findings, evidence, import and local storage |
 | [goals](src/ui/goals/) | Goals, areas and approval workflows |
 | [knowledge](src/ui/knowledge/) | Markdown editor and diagrams for the local studio |
-| [library](src/ui/library/) | Read-only personal Second Brain reader with its own access checks in [server/library.ts](server/library.ts) |
+| [library](src/ui/library/) | Read-only personal Knowledge Base reader with its own access checks in [server/library.ts](server/library.ts) |
 | [server](server/) and [ontology](ontology/) | TypeScript services and domain model |
 | [scripts](scripts/), [tests](tests/) and [deploy](deploy/) | Build tools, regression checks and deployment files |
 

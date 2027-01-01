@@ -4,7 +4,7 @@ import { readFileSync, statSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 type Note = {id:string; noteId?:string; key?:string; path:string; title:string; raw:string; updated?:string};
-type Snapshot = {personal?:boolean; revision:string; notes:Note[]};
+type Snapshot = {format:number; personal:boolean; revision:string; notes:Note[]};
 const [socket, directory, assets, ownerFile, host] = process.argv.slice(2);
 const owner = readFileSync(ownerFile,'utf8').trim();
 if (!owner || !host) throw Error('Missing identity configuration');
@@ -55,7 +55,8 @@ function excerpt(entry: Entry, words: string[]) {
 }
 
 function load() {
-  const {revision,notes,personal}: Snapshot = JSON.parse(readFileSync(file,'utf8'));
+  const {format,revision,notes,personal}: Snapshot = JSON.parse(readFileSync(file,'utf8'));
+  if (format!==3 || personal!==true) throw Error('Personal snapshot required');
   const index = notes.map(describe).sort((a,b) => a.title.localeCompare(b.title) || a.path.localeCompare(b.path));
   const counts = new Map<string,number>();
   for (const {folders} of index) {
@@ -66,7 +67,7 @@ function load() {
     }
   }
   const facets = {
-    personal:personal===true,
+    personal,
     folders:[...new Set(index.flatMap(n=>n.folders.slice(0,1)))].sort(),
     collections:[...counts].sort(([a],[b])=>a.localeCompare(b)).map(([path,count])=>({path,count})),
     types:[...new Set(index.map(n=>n.item.type))].sort(),
