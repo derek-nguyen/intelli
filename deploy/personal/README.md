@@ -15,13 +15,13 @@ Use this path for an active personal collection. Skip the seed import, role setu
 ## Personal semantic indexing
 
 1. Rehearse with the pinned local MiniLM files. Set `INTELLI_KB_MODEL` to the model directory on the test host. Run `node tests/personal.ts` with the Horizon test variables below. Check a semantic match and a separate pattern hit from the same search.
-2. After review, deploy the compatible Horizon catalog first. Its personal search schema accepts both API versions. Keep the existing connection and permissions. Follow the approved API rollout, then update only the personal worker in its separate project. The worker needs the same read-only model directory as the private API. Keep the web reader and database running.
+2. Follow the approved API rollout, then update only the personal worker in its separate project. The worker needs the same read-only model directory as the private API. Keep the web reader, database, Horizon deployment and Composio connection unchanged.
 3. On first startup the dedicated operator adds a nullable `semantic_index` JSONB column to `kb_collections`. The migration has a short lock timeout and retries in the indexing thread. No reader grant changes or reimport are needed. Include derived vectors in capacity and encrypted backup checks.
-4. Use the original authorized MCP connection to check `search_notes` with a paraphrase and an independent `pattern`. Confirm that `index.indexed` reaches `index.total`, the state is `ready`, the overall result is `complete`, and both methods appear in `matchedBy` across the results. Compare the IDs and passages to the expected notes. Check freshness separately.
+4. Use the original authorized MCP connection to call `search_notes` with only `query` and a known distinctive phrase. Verify fresh results, `status` of `complete`, both `branches` reporting `ok` and semantic and regex evidence in `matchedBy`. Each result may match one or both methods. While the index is incomplete the existing semantic branch reports `model_or_index_unavailable`.
 
 The worker commits groups of up to 32 distinct embeddings. It retries after failure, reuses completed work after restart and rechecks stored coverage every 15 minutes. A new note generation invalidates old readiness immediately. Verify receipts independently of indexing. If coverage stops advancing, check worker health, operator migration permissions and the read-only pinned model files. Never change the personal collection marker to force readiness.
 
-For rollback restore the previous worker and app images under the usual lock before reverting the Horizon catalog. Keep all note revisions and the additive column. The previous builds ignore it and continue serving literal search. The next enabled worker reconciles the current generation.
+For rollback restore the previous worker and app images under the usual lock. Keep all note revisions and the additive column. The previous builds ignore it and continue serving literal search. The next enabled worker reconciles the current generation.
 
 ## Reader setup
 

@@ -8,8 +8,8 @@ Enable local retrieval by meaning and preserve exact reads, current grants and a
 
 ## Decisions
 
-Use a background thread in the personal worker so local inference cannot stall the save loop. Store resumable batches in the existing scoped vector table. Qualify fingerprints by model, dimensions and passage format. Add nullable collection metadata for generation, state and coverage. Check the generation at publication and validate all current vectors in the same read snapshot as search. Project only aggregate status to personal clients. Update the optional Horizon contract first so both API versions remain readable.
+Use a background thread in the personal worker so local inference cannot stall the save loop. Store resumable batches in the existing scoped vector table. Qualify fingerprints by model, dimensions and passage format. Add nullable collection metadata for generation, state and coverage. Check the generation at publication and validate all current vectors in the same read snapshot as search. Keep checkpoints internal. Supply the existing ranker with compatible vectors or its usual unavailable signal. A query alone runs both branches. The optional pattern overrides only literal matching.
 
 ## Risks / Trade-offs
 
-Indexing consumes CPU and storage. Bound transactions, retry failed builds and keep literal fallback. Downgrade the app before reverting the gateway. A previous worker ignores the additive metadata and old generations cannot pass readiness checks.
+Indexing consumes CPU and storage. Bound transactions, retry failed builds and keep literal fallback. The gateway stays unchanged during rollout and rollback. A previous worker ignores the additive metadata and old generations cannot pass readiness checks.

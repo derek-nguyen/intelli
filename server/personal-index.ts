@@ -10,12 +10,12 @@ const collection = "owner=$1 AND collection=$2 AND model='personal-markdown-v1'"
 const batchSize = 32;
 const stamp = (model: Encoder) => digest([model.version, model.dimensions, 'passages-v1'].join(':'));
 
-export const indexHealth = z.strictObject({
+const indexHealth = z.strictObject({
   status: z.enum(['building', 'ready', 'unavailable']),
   indexed: z.number().int().nonnegative(),
   total: z.number().int().nonnegative(),
   reason: z
-    .enum(['pending', 'incomplete', 'model_mismatch', 'encoding_failed', 'index_unavailable', 'query_failed'])
+    .enum(['incomplete', 'encoding_failed'])
     .optional(),
 });
 type Health = z.infer<typeof indexHealth>;
@@ -150,26 +150,12 @@ export async function personalVectors(
   snap: Snapshot,
   notes: Note[],
   model: Encoder,
-): Promise<{ health: Health; vectors: Map<string, number[]> | null }> {
-  const current = passages(notes.map((n) => n.document));
-  const total = current.size;
+): Promise<Map<string, number[]> | null> {
   const saved = checkpoint.safeParse(snap.semantic_index).data;
-  const unavailable = (reason: Health['reason'], indexed = 0): { health: Health; vectors: null } => ({
-    health: { status: 'unavailable', indexed, total, reason },
-    vectors: null,
-  });
-  if (snap.semantic_index === undefined || (snap.semantic_index !== null && !saved))
-    return unavailable('index_unavailable');
-  if (!saved || saved.generation !== snap.generation)
-    return { health: { status: 'building', indexed: 0, total, reason: 'pending' }, vectors: null };
-  if (saved.model !== stamp(model)) return unavailable('model_mismatch');
-  if (saved.total !== total || saved.indexed > total) return unavailable('incomplete');
-  if (saved.status !== 'ready')
-    return {
-      health: { status: saved.status, indexed: saved.indexed, total, reason: saved.reason },
-      vectors: null,
-    };
-  if (saved.indexed !== total) return unavailable('incomplete');
+  if (saved?.status !== 'ready' || saved.generation !== snap.generation || saved.model !== stamp(model))
+    return null;
+  const current = passages(notes.map((n) => n.document));
+  if (saved.total !== current.size || saved.indexed !== current.size) return null;
   const prefix = saved.model + ':';
   const vectors = new Map<string, number[]>();
   await db.query('SAVEPOINT personal_vectors');
@@ -194,8 +180,7 @@ export async function personalVectors(
     await db.query('CLOSE personal_scan');
   } catch {
     await db.query('ROLLBACK TO SAVEPOINT personal_vectors');
-    return unavailable('index_unavailable');
+    return null;
   }
-  if (vectors.size !== total) return unavailable('incomplete', vectors.size);
-  return { health: { status: 'ready', indexed: total, total }, vectors };
+  return vectors.size === current.size ? vectors : null;
 }
