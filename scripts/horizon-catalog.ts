@@ -21,9 +21,11 @@ const pool = {
     return { rows: ['read', 'capture', 'revise'].map(capability => ({ capability, grant_id: capability })) };
   },
 } as unknown as pg.Pool;
-async function catalog(workspace: boolean) {
+async function catalog(workspace: boolean, personal = false) {
   process.env.INTELLI_WORKSPACE = workspace ? '1' : '0';
-  const test = await wire(remote(pool, pool, binding, grants, true));
+  const test = await wire(remote(pool, pool, binding,
+    personal ? ()=>({...grants(),knowledge:'personal',personal:true}) : grants, true,
+    personal ? {reader:pool,writer:pool} : undefined));
   try {
     const c = await test.client('Bearer ' + client.token);
     try {
@@ -42,4 +44,6 @@ const standard = await catalog(true);
 const legacy = Object.fromEntries(Object.entries(await catalog(false)).filter(
   ([name, tool]) => JSON.stringify(tool) !== JSON.stringify(standard[name])
 ));
-console.log(JSON.stringify({ standard, legacy }, null, 2));
+const direct = await catalog(true,true);
+const personal = {save_notes:direct.save_notes,search_notes:direct.search_notes,get_note:direct.get_note};
+console.log(JSON.stringify({ standard, legacy, personal }, null, 2));

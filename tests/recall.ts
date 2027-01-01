@@ -145,7 +145,26 @@ for (const labels of [undefined, [], ['regex', 'regex'], ['semantic', 'unknown']
 assert.deepEqual(positions(methodNotes, methodResult, 'wiki'), expectedPositions);
 
 const result = await hybrid(notes, searchInput.parse({ query: 'shipment', context: 'nearby' }), model, vectors);
-assert.equal(positions(notes, result, 'wiki').length, 4);
+assert.equal(result.status, 'complete');
+const shipmentPositions = positions(notes, result, 'wiki');
+assert.equal(shipmentPositions.length, 4);
+
+// Complete overall status must not mask a failed or missing search branch.
+for (const [branch, failure] of [
+  ['regex', 'scan_unavailable'],
+  ['semantic', 'model_or_index_unavailable'],
+] as const) {
+  for (const status of [failure, undefined]) {
+    const broken = structuredClone(result);
+    assert.equal(broken.branches[branch], 'ok');
+    if (status === undefined) Reflect.deleteProperty(broken.branches, branch);
+    else Object.assign(broken.branches, { [branch]: status });
+    assert.equal(broken.status, 'complete');
+    assert.throws(() => positions(notes, broken, 'wiki'), `${branch}: ${status ?? 'missing'}`);
+  }
+}
+assert.deepEqual(positions(notes, result, 'wiki'), shipmentPositions);
+
 for (const change of [
   { revision: 'changed' },
   { start: 999 },

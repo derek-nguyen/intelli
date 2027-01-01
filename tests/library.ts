@@ -208,7 +208,10 @@ try {
           git('add','sources/Moved.md');
           git('commit','-qm','move a favorite');
           project();
+          const file = join(tmp,'library.json');
+          writeFileSync(file,JSON.stringify({...JSON.parse(readFileSync(file,'utf8')),personal:true}));
           await page.reload();
+          await page.getByText(/^Personal · /).waitFor();
           await page.getByText('New evidence',{exact:true}).first().waitFor();
           await page.keyboard.press('Escape');
           for (const name of ['Favorites','Recently viewed']) {

@@ -1,0 +1,18 @@
+# Separate project. Never recreate the studio database or attach a Git checkout.
+name: intelli-personal
+services:
+  worker:
+    image: ${INTELLI_API_IMAGE:?Tested Intelli image required}
+    network_mode: container:${INTELLI_DB_CONTAINER:?Running PostgreSQL container required}
+    pull_policy: never
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    command: ["node","--env-file=/run/config/env","scripts/personal-knowledge.ts","run","/view","/exports"]
+    volumes:
+      - ${INTELLI_BACKEND:?Private backend root required}/personal/config:/run/config:ro
+      - ${INTELLI_BACKEND}/remote:/run/remote:ro
+      - ${INTELLI_BACKEND}/personal/view:/view
+      - ${INTELLI_BACKEND}/personal/exports:/exports

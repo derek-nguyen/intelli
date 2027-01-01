@@ -1,3 +1,4 @@
+import {personalSave, personalScope, personalSearch, validatePersonal} from './personal-contract.ts';
 import type pg from 'pg';
 import { z } from 'zod';
 import { isDeepStrictEqual } from 'node:util';
@@ -91,6 +92,10 @@ export interface AccessKey {
 export function key(who: Principal): AccessKey {
   const collection = who.client.knowledge;
   if (!collection || who.client.reviewer) throw new Problem('forbidden');
+  if (who.client.personal) {
+    if (collection!==personalScope.collection) throw new Problem('forbidden');
+    return {...personalScope,client:who.client.id};
+  }
   return { owner: who.owner, client: who.client.id, collection };
 }
 export async function grants(db: DB, { owner, client, collection }: AccessKey): Promise<Grants> {
@@ -331,6 +336,7 @@ export async function discover(db: pg.Pool, who: Principal, writable: boolean) {
     .map((name) => ({
       name,
       ...knowledgeTools[name],
+      operations:allowed,
       description:
         knowledgeTools[name].description +
         (name === 'save_notes' ? ' Permitted operations: ' + allowed.join(', ') : '') +
@@ -400,7 +406,8 @@ async function enqueue(pool: pg.Pool, current: () => Principal, who: Principal, 
       if (save.snapshot !== snapshot.revision) throw new Problem('version_conflict');
       validatePins(notes, save);
     }
-    validateEdits(notes, save);
+    if (who.client.personal) validatePersonal(notes, personalSave.parse(save));
+    else validateEdits(notes, save);
     const job = (
       await db.query<Job>(
         `INSERT INTO kb_requests(owner,collection,client,request,grants,payload,base)
@@ -437,7 +444,7 @@ export async function knowledge(
       writer,
       current,
       who,
-      requireReview ? parse(reviewedSave, input) : parse(saveInput, input)
+      who.client.personal ? parse(personalSave, input) : requireReview ? parse(reviewedSave, input) : parse(saveInput, input)
     );
   }
   if (tool === 'get_note_change') {
@@ -457,7 +464,7 @@ export async function knowledge(
       throw new Problem('forbidden');
     return result;
   }
-  const s = tool === 'search_notes' ? parse(searchInput, input) : undefined;
+  const s = tool === 'search_notes' ? parse(who.client.personal ? personalSearch : searchInput, input) : undefined;
   const n = tool === 'get_note' ? parse(noteInput, input) : undefined;
   if (
     n &&
@@ -505,7 +512,10 @@ export async function knowledge(
       };
     }
     const binding = [k, n?.view === 'history' ? access : grant, snap.generation, tool, { ...s, ...n, cursor: undefined }];
-    const notes = (await db.query<Note>(currentSQL + ' ORDER BY r.id', scope)).rows;
+    const single = n && (n.view==='markdown' || n.view==='content' || n.view==='history');
+    const notes = single
+      ? (await db.query<Note>(currentSQL+' AND r.id=$3',[...scope,n.id])).rows
+      : (await db.query<Note>(currentSQL + ' ORDER BY r.id', scope)).rows;
     const focus = n ? notes.find((note) => note.id === n.id) : undefined;
     const backlinks = () =>
       notes.filter((other) => other.document.links.some((link) => link.id === n?.id)).map(identity);
