@@ -3,13 +3,15 @@ import { createServer } from 'node:http';
 import { readFileSync, statSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
-type Note = {id:string; path:string; title:string; raw:string; updated?:string};
+type Note = {id:string; noteId?:string; key?:string; path:string; title:string; raw:string; updated?:string};
 type Snapshot = {revision:string; notes:Note[]};
 const [socket, directory, assets, ownerFile, host] = process.argv.slice(2);
 const owner = readFileSync(ownerFile,'utf8').trim();
 if (!owner || !host) throw Error('Missing identity configuration');
 const file = join(directory,'library.json');
-function indexKey(path: string) {
+function indexKey({path,key}: Note) {
+  // Older snapshots contain only the path.
+  if (key) return key;
   return createHash('sha256').update(path).digest('hex').slice(0, 24);
 }
 
@@ -34,9 +36,7 @@ function describe(note: Note) {
   const type = fields.get('type')?.[0] || category.replace(/[-_]/g, ' ').replace(/^./, ch => ch.toUpperCase());
   const topics = [...new Set(['topic','topics','tags'].flatMap(key => fields.get(key) ?? []))];
   const source = fields.get('author')?.[0] || fields.get('source')?.[0];
-  // A favorite follows content edits. Download and note IDs remain revision-specific.
-  const key = indexKey(path);
-  const item = {id, key, title, path, type, topics, source, updated};
+  const item = {id, ...(note.noteId && {noteId:note.noteId}), key:indexKey(note), title, path, type, topics, source, updated};
   return {item, folders, title:title.toLowerCase(), path:path.toLowerCase(),
     bodyStart:header?.[0].length ?? 0, raw, text:raw.toLowerCase()};
 }
@@ -72,7 +72,16 @@ function load() {
     topics:[...new Set(index.flatMap(n=>n.item.topics))].sort(),
     size:index.length
   };
-  return {revision,index,facets,byId:new Map(notes.map(n => [n.id,{...n,key:indexKey(n.path)}]))};
+  const byId = new Map<string,Note>();
+  for (const note of notes) {
+    note.key = indexKey(note);
+    byId.set(note.id,note);
+    if (note.noteId) {
+      if (byId.has(note.noteId)) throw Error('Duplicate note UUID');
+      byId.set(note.noteId,note);
+    }
+  }
+  return {revision,index,facets,byId};
 }
 
 function rank(n: Entry, query: string, words: string[]) {
@@ -150,7 +159,8 @@ const server = createServer((req,res) => {
     if (path === '/fonts/fira-code.woff2' || path === '/fonts/plus-jakarta-sans.woff2') {
       return reply(200,readFileSync(join(assets,path)),'font/woff2');
     }
-    if (path !== '/list' && !/^\/(note|download)\/[a-f0-9]{64}$/.test(path)) return reply(404);
+    const match = /^\/(note|download)\/([a-f0-9]{64}|[a-f0-9-]{36})$/.exec(path);
+    if (path !== '/list' && !match) return reply(404);
     const stat = statSync(file);
     const next = stat.ino + ':' + stat.mtimeMs;
     if (!current || stamp!==next) {
@@ -162,14 +172,14 @@ const server = createServer((req,res) => {
       const data = listing(current, url.searchParams);
       return data ? reply(200,JSON.stringify(data),'application/json') : reply(400);
     }
-    const match = /^\/(note|download)\/([a-f0-9]{64})$/.exec(path);
     const note=match && byId.get(match[2]);
     if (!note) return reply(404,'Note unavailable');
     if (match[1]==='download') {
+      if (match[2]!==note.id) return reply(404,'Note unavailable');
       res.setHeader('Content-Disposition',"attachment; filename*=UTF-8''"+encodeURIComponent(note.path.split('/').pop()!).replace(/'/g,'%27'));
       return reply(200,note.raw,'text/markdown');
     }
-    return reply(200,JSON.stringify({note,revision,paths:index.map(({item})=>[item.path,item.id])}),'application/json');
+    return reply(200,JSON.stringify({note,revision,paths:index.map(({item})=>[item.path,item.noteId ?? item.id])}),'application/json');
   } catch { reply(503,'Library unavailable'); }
 });
 rmSync(socket,{force:true});

@@ -10,7 +10,7 @@ export const initial = {
 };
 const sessionKey = 'intelli.reader.tab.v1';
 const favoritesKey = 'intelli.reader.stars.v1';
-export const validId = (id:string)=>/^[a-f0-9]{64}$/.test(id);
+export const validId = (id:string)=>/^(?:[a-f0-9]{64}|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/.test(id);
 function keys(value:unknown): string[] {
   return Array.isArray(value) ? value.filter(v=>typeof v==='string' && /^[a-f0-9]{24}$/.test(v)) : [];
 }

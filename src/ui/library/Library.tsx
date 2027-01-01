@@ -230,7 +230,7 @@ function Reader({deny}: {deny:()=>void}) {
                 <button onClick={()=>navigate('favorites')}>View all <ArrowRight size={16}/></button>
               </div>
               {favorites?.items.length ? <div className="favorite-notes">
-                {favorites.items.slice(0,3).map(n=><a href={'#'+n.id} key={n.id}>
+                {favorites.items.slice(0,3).map(n=><a href={'#'+(n.noteId ?? n.id)} key={n.id}>
                   <NoteIcon type={n.type}/><b>{n.title}</b><small>{n.type}</small>
                 </a>)}
               </div> : <p className="star-hint">{!stars.length ? 'Star a note to keep it here.' :
@@ -247,7 +247,7 @@ function Reader({deny}: {deny:()=>void}) {
             {list.items.length ? <>
               <p className="library-total" role="status">{list.total===1?'1 note':(offset+1)+'–'+(offset+list.items.length)+' of '+list.total+' notes'}</p>
               <div className="group">{list.items.map(item=>
-                <NoteRow key={item.id} item={item} query={q} selected={selected===item.id}
+                <NoteRow key={item.id} item={item} query={q} selected={selected===item.id || selected===item.noteId}
                   showPath={list.items.some(n=>n.id!==item.id && n.title===item.title)}
                   favorite={stars.includes(item.key)} toggle={()=>toggle(item.key)}/>)}</div>
               <div className="library-paging">

@@ -32,7 +32,7 @@ type RowProps = {
 export function NoteRow({item, query='', selected, showPath=false, favorite=false, toggle}: RowProps) {
   const date = item.updated?.slice(0,10);
   return <div className="note-entry">
-    <a className="library-row" href={'#'+item.id} aria-current={selected?'true':undefined} title={item.path}>
+    <a className="library-row" href={'#'+(item.noteId ?? item.id)} aria-current={selected?'true':undefined} title={item.path}>
       <NoteIcon type={item.type}/>
       <span className="note-content">
         <b><Highlight text={item.title} query={query}/></b>
