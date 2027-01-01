@@ -60,17 +60,12 @@ For Intelli UI work, follow [DESIGN.md](doc/DESIGN.md) and reuse [the shared sty
 
 ## Deployment
 
-Komodo manages the `intelli` stack on the VPS. Follow `/docker/personal/intelli/KOMODO.md` for release checks, deployment and recovery. Stage only tested, approved image IDs and keep automatic updates disabled.
+Use the [release guide](doc/releases.md) for versioning and GitHub drafts. Follow `/docker/personal/intelli/KOMODO.md` for the checkout lock, verification, release activation, recovery and cleanup.
 
-Run the manual `deploy-intelli` procedure for `app` only, including sample-only releases. Leave `db` running and coordinate the external publisher separately. The app serves the approved web sample and a private `/api/v1` listener. Keep the reviewer and local MCP on internal loopback.
+### GitHub main and production releases
 
-Prefect Horizon hosts the remote MCP tools in the separate `derek-nguyen/intelli-mcp` project. Verify the paired revisions and current grants before a release. Check the Komodo child deployment, Docker health and image IDs, the private HTTPS sample version, anonymous refusal and authorized tools through the original Composio connection. See the [studio guide](deploy/studio.md).
+The `main` branch of `derek-nguyen/intelli` on GitHub is the source of truth for reviewed code. Komodo’s `check-intelli-sync` fast-forwards the clean dedicated checkout and compares production with the active approved VPS release.
 
-### Keep production and main synchronized
-
-Production, GitHub `origin/main` and the local `main` checkout must always identify the same Git commit outside an active, coordinated release or recovery. Never deploy a topic branch, uncommitted build or local-only commit. Keep development in separate worktrees and preserve unrelated edits.
-
-1. Fetch GitHub main, inspect the local main checkout and compare the live HTTPS `/version.txt`, Komodo child revision evidence, Docker image IDs and reader manifest with the last release record. Reconcile drift before unrelated changes. Preserve unmerged work and never force-push or reset another checkout.
-2. Test the integrated candidate and merge through the required GitHub checks. Fast-forward a clean local main checkout, build and test the exact merged commit, get approval for its image IDs and deploy in the same release window. Recheck the remote immediately before promotion. If a merge changes the commit, rebuild, retest and confirm the replacement IDs.
-3. After deployment fetch again and require equal full SHAs from `git ls-remote origin refs/heads/main`, `git rev-parse origin/main`, local main HEAD, the HTTPS version and the release record. Verify the deployed artifacts against that record including the reader and API. Record the independent Horizon revision separately. Run live checks and the required post-release cleanup in the VPS runbook.
-4. If any check fails, stop promotion, recover the last healthy release and report exact drift. Reconcile with a reviewed forward correction or revert, rebuild and repeat verification. Never declare a release complete while any of the three differ.
+- Deploy only the exact tested image IDs approved by the owner. Keep automatic updates disabled. Run Komodo’s manual `deploy-intelli` procedure for `app` only, including sample updates. Leave `db` running and coordinate the external publisher separately.
+- Keep the reviewer and local MCP on internal loopback. See the [studio guide](deploy/studio.md) for the private API boundary.
+- Verify the separate `derek-nguyen/intelli-mcp` Horizon revision and grants. Test anonymous refusal and authorized tools through the original Composio connection.
