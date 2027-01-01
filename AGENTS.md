@@ -60,19 +60,12 @@ For Intelli UI work, follow [DESIGN.md](doc/DESIGN.md) and reuse [the shared sty
 
 ## Deployment
 
-Komodo manages the `intelli` stack on the VPS. Follow `/docker/personal/intelli/KOMODO.md` for release checks, deployment and recovery. Stage only tested, approved image IDs and keep automatic updates disabled.
-
-Run the manual `deploy-intelli` procedure for `app` only, including sample-only releases. Leave `db` running and coordinate the external publisher separately. The app serves the approved web sample and a private `/api/v1` listener. Keep the reviewer and local MCP on internal loopback.
-
-Prefect Horizon hosts the remote MCP tools in the separate `derek-nguyen/intelli-mcp` project. Verify the paired revisions and current grants before a release. Check the Komodo child deployment, Docker health and image IDs, the private HTTPS sample version, anonymous refusal and authorized tools through the original Composio connection. See the [studio guide](deploy/studio.md).
+Use the [release guide](doc/releases.md) for versioning and GitHub drafts. Follow `/docker/personal/intelli/KOMODO.md` for the checkout lock, verification, release activation, recovery and cleanup.
 
 ### GitHub main and production releases
 
-GitHub `derek-nguyen/intelli` on `refs/heads/main` is authoritative for reviewed source. The dedicated local `main` checkout follows GitHub. Production follows the active approved release recorded on the VPS. Follow the [release guide](doc/releases.md) for versioning, changelog updates and GitHub drafts. Several merges may be pending together. A merge alone never authorizes deployment.
+The `main` branch of `derek-nguyen/intelli` on GitHub is the source of truth for reviewed code. Komodo’s `check-intelli-sync` fast-forwards the clean dedicated checkout and compares production with the active approved VPS release.
 
-1. Develop in separate worktrees and merge through the required GitHub checks. Compare the full SHA from `git ls-remote origin refs/heads/main` with the fetched `origin/main` and local `main`. Preserve local work. Never force-push, reset, stash, clean or discard commits to make these values agree.
-2. Komodo runs `check-intelli-sync` every five minutes and after deployment. It can fast-forward only the clean dedicated checkout on `main` with its expected origin. If blocked by edits, untracked files, local commits, divergence, a Git operation or a release lock, inspect the local status and preserve the checkout. Keep working branches and shared release artifacts out of this automation.
-3. Follow the VPS runbook to acquire the checkout lock before a release or recovery. Build from an isolated checkout of the exact reviewed GitHub commit. Test the immutable images and obtain owner approval for those exact IDs. Recheck the commit and image receipts immediately before promotion. A replacement candidate requires new checks and approval. Keep deployment manual and app-only.
-4. Verify the Komodo child, HTTPS version, running images, health, reader manifest and API against the approved release. Record the independent Horizon revision separately. After successful live checks, activate the verified release record as described in the runbook, release the lock and rerun the Action. Do the same for a verified rollback. Complete post-release cleanup. Keep GitHub history intact during recovery.
-
-Read production and local status separately. `SYNCED` requires a verified active release at GitHub main and a clean, current local main. `PENDING_RELEASE` means approved production has deployable changes pending on GitHub main. `OPERATIONAL_ONLY` means main advanced without a net change to deployed inputs. Neither authorizes a deployment. Continue normal work without deploying merely to clear that status. `DRIFT` means the live release or its health differs from the approved state. Investigate before promotion and use the runbook for recovery. `UNKNOWN` means verification is incomplete. `LOCAL_BLOCKED` means the release matches main but local alignment needs attention. Report the actual revisions and outstanding issues.
+- Deploy only the exact tested image IDs approved by the owner. Keep automatic updates disabled. Run Komodo’s manual `deploy-intelli` procedure for `app` only, including sample updates. Leave `db` running and coordinate the external publisher separately.
+- Keep the reviewer and local MCP on internal loopback. See the [studio guide](deploy/studio.md) for the private API boundary.
+- Verify the separate `derek-nguyen/intelli-mcp` Horizon revision and grants. Test anonymous refusal and authorized tools through the original Composio connection.
