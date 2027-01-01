@@ -1,9 +1,8 @@
-import { readFileSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
 import { database, migrate } from '../server/db.ts';
 import { heartbeat, importPersonal, processNext, scope } from '../server/personal-library.ts';
-import { projectPersonal, readExport } from '../server/personal-export.ts';
+import { readExport } from '../server/personal-export.ts';
 import { binding, delegation, fromFile } from '../server/remote-access.ts';
 import type { Job } from '../server/knowledge.ts';
 
@@ -19,39 +18,29 @@ function authorized(job:Job) {
 
 async function run() {
   process.umask(0o077);
-  const [command,arg,dest] = process.argv.slice(2);
+  const [command,arg,...extra] = process.argv.slice(2);
   const url = process.env.INTELLI_PERSONAL_OPERATOR_URL;
   if (!url || new URL(url).pathname!=='/intelli_personal') throw Error('Expected dedicated database');
   const pool = database(url);
   try {
     if ((await pool.query('SELECT current_database() AS db')).rows[0].db!=='intelli_personal')
       throw Error('Expected dedicated database');
-    if ((command==='import' || command==='restore') && arg && !dest) {
+    if ((command==='import' || command==='restore') && arg && !extra.length) {
       await migrate(pool);
       const snapshot = command==='restore' ? readExport(arg) : JSON.parse(readFileSync(arg,'utf8'));
       console.log(await importPersonal(pool,snapshot));
       return;
     }
-    if (!arg || !dest || !['project','run'].includes(command)) throw Error('Expected view and export paths');
-    if (command==='project') {
-      console.log(await projectPersonal(pool,arg,dest));
-      return;
-    }
+    if (command!=='run' || arg!==undefined) throw Error('Expected run without output paths');
     const connection = await pool.connect();
     try {
       const locked = await connection.query("SELECT pg_try_advisory_lock(hashtextextended($1,3)) AS ok",[scope.join('/')]);
       if (!locked.rows[0].ok) throw Error('Another operator is running');
       // A disconnected lock holder must exit rather than race the replacement.
       connection.on('error',()=>process.exit(1));
-      let published = '';
       for (;;) {
         const active = await processNext(pool,authorized);
-        const revision = await heartbeat(pool);
-        if (revision!==published || !existsSync(join(arg,'library.json')) || !existsSync(join(dest,'current'))) {
-          const result = await projectPersonal(pool,arg,dest);
-          published = result.revision;
-          console.log(result);
-        }
+        await heartbeat(pool);
         if (!active) await wait(1000);
       }
     } finally { connection.release(true); }
@@ -59,6 +48,6 @@ async function run() {
 }
 
 run().catch(()=>{
-  console.error('Personal library operation failed. Check the dedicated database, input and output directories.');
+  console.error('Personal library operation failed. Check the dedicated database and input.');
   process.exitCode=1;
 });

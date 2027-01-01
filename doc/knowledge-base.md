@@ -1,5 +1,28 @@
 # Knowledge Base
 
+## Personal architecture
+
+The owner uses the web reader. VPS agents use Intelli MCP for all personal note searches, reads, saves and revisions. This is a working convention. It does not limit the privileges of a host administrator.
+
+```text
+Your devices                 VPS agents
+      │                           │
+      ▼                           ▼
+ Intelli Web UI              Intelli MCP
+      │                           │
+      └────────────┬──────────────┘
+                   ▼
+             Intelli API
+                   │
+                   ▼
+              PostgreSQL
+                   │
+                   ▼
+          Encrypted backups
+```
+
+PostgreSQL is the source of truth for identities, history and receipts. The web reader checks the current revision through a private read-only API. Authorized MCP requests use the private API and the worker applies version-checked changes. Markdown is available as an individual download on demand. Encrypted database backups preserve history. The separate Git vault has its own lifecycle.
+
 ## Personal notes through MCP
 
 After [personal cutover](../deploy/personal/README.md), agents on the original authorized Intelli connection and the private reader at `/knowledge` see the same UUIDs. Intelli owns this collection independently. The reader remains read-only. The synthetic studio and its review workflow continue separately.
@@ -20,7 +43,7 @@ After [personal cutover](../deploy/personal/README.md), agents on the original a
 }
 ```
 
-- A queued receipt is pending. Poll `get_note_change` with its ID. Once verified, open the UUID in the last history event's `ids` and confirm the exact revision. A later session can search or open the same UUID. The reader refreshes after export.
+- A queued receipt is pending. Poll `get_note_change` with its ID. Once verified, open the UUID in the last history event's `ids` and confirm the exact revision. A later session can search or open the same UUID. After verification the next reader request sees the committed revision.
 - To revise, read the latest version and revision first. Send a new request with `op` set to `revise`, the note `id`, its `revision`, `expectedVersion`, a unique literal body span in `before` and replacement text in `after`. Set the outer expected version to the first edit's version. A conflict requires another read. Earlier revisions are available through the history view. Edits preserve frontmatter and cannot delete a note.
 
 The remaining workflow descriptions cover the original studio and migration tooling.

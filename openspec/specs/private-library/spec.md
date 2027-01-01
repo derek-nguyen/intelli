@@ -21,20 +21,23 @@ The reader SHALL accept only the configured owner through a private authenticate
 - **THEN** the reader refuses without returning note metadata or content
 
 ### Requirement: Committed notes
-The personal reader SHALL use the latest complete snapshot published from Intelli PostgreSQL, show its revision and allow browsing, full text search and exact Markdown downloads of approved note paths. The deployment MUST NOT install a Git projector, poll a personal repository or fall back to it on failure.
+The personal reader SHALL use a private API to show the current committed personal database revision, browsing, full text search and exact Markdown downloads. It MUST NOT read host note files, use Git or serve stale data when the database cannot confirm the revision.
 
 #### Scenario: Find evidence
 - **WHEN** the owner searches for a phrase in a committed note
 - **THEN** the owner can open the note, follow unambiguous wiki links and download its original Markdown
 
 #### Scenario: Refresh safely
-- **WHEN** the database advances to a new committed revision
-- **THEN** a refresh replaces the snapshot atomically and removed notes are no longer retrievable
+- **WHEN** a new revision commits during a request
+- **THEN** the result belongs to one consistent revision and the next request reflects the commit
 
 #### Scenario: Run without a vault
-- **WHEN** the personal reader is installed or restarted
-- **THEN** it consumes only the personal worker's view without a Git checkout, timer or refresh service
-- **AND** a failed export leaves the previous complete view available
+- **WHEN** the private reader starts without a checkout or generated note files
+- **THEN** it uses only the personal API and never starts a Git projector
+
+#### Scenario: Fail closed
+- **WHEN** the collection is stale or the API is unavailable
+- **THEN** requests for notes, downloads and lists fail without returning cached content
 
 ### Requirement: Browse and resume
 The owner SHALL be able to browse nested collections with counts, star and unstar notes, and resume recently viewed or updated notes without knowing a filename.
@@ -80,29 +83,33 @@ The private reader SHALL resolve a committed note UUID independently of its path
 
 #### Scenario: Reject ambiguous identity
 - **WHEN** a declared note ID is malformed or duplicated
-- **THEN** validation stops before writing migration changes or publishing a replacement snapshot
+- **THEN** validation stops before writing migration changes or serving an invalid revision
 
 #### Scenario: Remove or replace evidence
-- **WHEN** a note leaves the approved snapshot or another note with a different UUID takes its path
+- **WHEN** a note leaves the current collection or another note with a different UUID takes its path
 - **THEN** the old UUID and saved preferences cannot retrieve the replacement
 
 ### Requirement: Personal collection cutover
 An operator SHALL be able to import the approved committed library into a dedicated PostgreSQL collection, retaining permanent UUIDs, preference keys, paths, Markdown bytes, resolvable links and source provenance. The original Git repository SHALL remain intact.
 
 #### Scenario: Import once
-- **WHEN** a complete approved collection is imported and projected
-- **THEN** the existing reader opens the original UUIDs, favorites and exact downloads with unchanged owner checks
+- **WHEN** a complete approved collection is imported
+- **THEN** the reader opens original UUIDs, favorites and exact downloads with unchanged owner checks
 - **AND** missing or ambiguous identities and reimport over a populated collection cannot partially replace records
 
-#### Scenario: Recover portable notes
-- **WHEN** an agent change is committed and the export worker runs
-- **THEN** a complete private Markdown export and reader snapshot reflect the same database revision
-- **AND** export failure preserves the last complete files and can be retried without resubmitting the save
-
 #### Scenario: Run independently
-- **WHEN** the original repository changes or is offline after the one-time snapshot import
-- **THEN** the personal reader, saves, retrieval and automatic Markdown export use only Intelli data
+- **WHEN** an agent saves a note with the source checkout unavailable
+- **THEN** the worker commits it without writing a reader snapshot or automatic Markdown export
+- **AND** a subsequent authorized session and the owner reader see the same bytes and UUID
+
+#### Scenario: Recover portable notes
+- **WHEN** the owner requests Markdown for a current note after an edit
+- **THEN** the download contains the exact committed bytes without creating a directory of other notes
+
+#### Scenario: Recover the database
+- **WHEN** a verified encrypted backup is restored in isolation
+- **THEN** the current records, note history, stable keys and request receipts survive
 
 #### Scenario: Restore Markdown
-- **WHEN** the operator restores a verified export into an empty personal database
+- **WHEN** the operator restores a verified legacy export into an empty personal database
 - **THEN** the current note UUIDs, keys and Markdown survive and a damaged Markdown file fails validation

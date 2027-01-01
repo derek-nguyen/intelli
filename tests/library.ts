@@ -1,5 +1,6 @@
 import {chromium} from 'playwright-core';
-import {readFileSync,renameSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
+import {buildIndex,libraryApi} from '../server/library-api.ts';
 import {createHash,randomUUID} from 'node:crypto';
 import {gitFor,readLibrary} from '../scripts/library-notes.ts';
 import {execFileSync,spawn,spawnSync} from 'node:child_process';
@@ -19,19 +20,24 @@ function fixture(path:string,title:string,raw:string,noteId:string=randomUUID())
   return {path,title,raw,noteId,key:digest(noteId).slice(0,24),id:digest(path+'\0'+raw),updated:'2026-01-01T00:00:00.000Z'};
 }
 const notes=new Map<string,ReturnType<typeof fixture>>();
+let index:ReturnType<typeof buildIndex>|undefined;
+const apiSocket=join(tmp,'api.sock');
+const api=libraryApi(async ()=>{
+  if (!index) throw Error('No personal collection');
+  return index;
+});
+api.listen(apiSocket);
 function publish() {
   const rows=[...notes.values()];
   const revision=digest(JSON.stringify(rows)).slice(0,40);
-  const file=join(tmp,'library.json');
-  writeFileSync(file+'.next',JSON.stringify({format:3,personal:true,revision,notes:rows}));
-  renameSync(file+'.next',file);
+  index=buildIndex(revision,rows);
 }
 const studyId='019b47c2-8e31-7210-a54b-921f63e407ac';
 const study='---\nid: "'+studyId.toUpperCase()+'"\ntitle: Study\n---\nResearch';
 const owner='reader@example.test';
 const raw='---\ntitle: Notes\n---\n\nOne exact phrase.\r\n[[wiki/Study]]\n';
 writeFileSync(join(tmp,'owner'),owner);
-const proc=spawn(process.execPath,['server/library.ts',socket,tmp,tmp,join(tmp,'owner'),host],{stdio:'inherit'});
+const proc=spawn(process.execPath,['server/library.ts',socket,apiSocket,tmp,join(tmp,'owner'),host],{stdio:'inherit'});
 const headers={'x-forwarded-host':host,'x-forwarded-proto':'https','tailscale-user-login':owner};
 function get(path:string, overrides:Record<string,string>={}, method='GET') {
   return new Promise<{status:number; body:string}>((resolve,reject)=>{
@@ -45,9 +51,9 @@ function get(path:string, overrides:Record<string,string>={}, method='GET') {
 try {
   writeFileSync(join(tmp,'library.html'),'Private reader');
   writeFileSync(join(tmp,'library.js'),'/* private asset */');
-  writeFileSync(join(tmp,'library.json'),JSON.stringify({format:3,revision:'1'.repeat(40),notes:[]}));
+  writeFileSync(join(tmp,'library.json'),JSON.stringify({format:3,personal:true,revision:'1'.repeat(40),notes:[]}));
   for(let i=0;i<50 && !existsSync(socket);i++) await sleep(40);
-  assert.equal((await get('/list')).status,503); // Older Git snapshots have no personal marker.
+  assert.equal((await get('/list')).status,503); // Even an old personal snapshot cannot serve as fallback.
   notes.set('home.md',fixture('home.md','Notes',raw));
   notes.set('wiki/Study.md',fixture('wiki/Study.md','Study',study,studyId));
   publish();
@@ -340,8 +346,12 @@ try {
     assert.equal(git('diff').length,0);
     assert.throws(legacyNotes);
   }
-  console.log('Verified personal snapshots, access checks, exact download, atomic replacement and offline UUID migration');
+  await new Promise<void>(resolve=>api.close(()=>resolve()));
+  assert.equal((await get('/list')).status,503);
+  assert.equal((await get('/note/'+studyId)).status,503);
+  console.log('Verified personal API, access checks, exact download, atomic replacement and offline UUID migration');
 } finally {
+  api.close();
   proc.kill();
   rmSync(tmp,{recursive:true,force:true});
 }
