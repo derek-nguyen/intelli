@@ -21,3 +21,12 @@ src/ui/knowledge/*.stories.tsx
 !ontology/relationships.yaml
 !server/*.ts
 server/library.ts
+!scripts/knowledge-model.ts
+!deploy/knowledge/host.sql
+!src/ui/library/*.ts
+!src/ui/library/*.tsx
+!src/ui/library/library.css
+src/ui/library/*.stories.tsx
+
+!src/ui/account/account-entry.tsx
+!src/ui/account/account.css

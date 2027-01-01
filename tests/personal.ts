@@ -111,8 +111,8 @@ await isolated(async (studio,_connect,container)=>{
       assert.throws(()=>prepareImport({...source,notes:[{...source.notes[0],...bad},source.notes[1]]}));
     await importPersonal(pool,source);
     await assert.rejects(importPersonal(pool,source));
-    await pool.query(readFileSync('deploy/personal/roles.sql','utf8'));
-    await pool.query(readFileSync('deploy/personal/reader.sql','utf8'));
+    await pool.query(readFileSync('deploy/knowledge/roles.sql','utf8'));
+    await pool.query(readFileSync('deploy/knowledge/reader.sql','utf8'));
     for (const name of ['intelli_personal_read','intelli_personal_append','intelli_personal_web']) {
       await pool.query("ALTER ROLE "+name+" LOGIN PASSWORD '"+password+"'");
     }

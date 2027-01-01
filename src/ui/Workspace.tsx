@@ -1,4 +1,4 @@
-import { BookOpen, CalendarDays, ChartColumn, FileChartColumn, History, House, Layers, Lightbulb, Target, type LucideIcon } from 'lucide-react';
+import { BookOpen, CalendarDays, ChartColumn, FileChartColumn, History, House, Settings, Layers, Lightbulb, Target, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 type Page = 'knowledge' | 'today' | 'review' | 'goals' | 'filing-desk';
@@ -9,7 +9,7 @@ function destination(page: Page, prefix?:string) {
   return prefix + (page === 'goals' ? 'review.html#goals' : page + '.html');
 }
 
-function Brand() {
+export function Brand() {
   return <div className="brand">
     <svg viewBox="0 0 32 32" aria-hidden="true">
       <path d="M2 14 10 9v17l-8 5zM13 7l8-5v24l-8 5z"/><path d="m24 17 6-4v13l-6 4z"/>
@@ -24,6 +24,13 @@ const sections: [Page,string,LucideIcon][] = [
 ];
 
 export function Sections({active, prefix}: {active: Page; prefix?:string}) {
+  if (document.body.dataset.hosted) return <nav className="intelli-sections" aria-label="Workspaces">
+    <Brand/>
+    <a href="/workspace"><House aria-hidden="true" size={18}/>Home</a>
+    <a href="/knowledge/" aria-current="page"><BookOpen aria-hidden="true" size={18}/>Knowledge Base</a>
+    <a href="/goals"><Target aria-hidden="true" size={18}/>Goals</a>
+    <a href="/settings"><Settings aria-hidden="true" size={18}/>Settings</a>
+  </nav>;
   const paired = active === 'knowledge' || (location.protocol === 'https:' && location.port === '8452');
   return <nav className="intelli-sections" aria-label="Workspaces">
     <Brand/>

@@ -6,12 +6,15 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ### Added
 
+- Start Intelli with `docker compose up -d`. Create an owner account on localhost and manage expiring MCP tokens in Settings. Both clients share the same Knowledge Base.
+
 - The Knowledge Base worker indexes existing notes and edits locally so ordinary searches can match both meaning and exact wording.
 
 ### Changed
 
-- Browse the current personal Knowledge Base revision after an MCP save and download individual notes as Markdown. The reader reports an error when it cannot verify the current database revision.
-- **Breaking change for operators.** The personal reader requires the read-only database API. Git sync, periodic reader snapshots and automatic Markdown directories are retired. Follow the [upgrade guide](deploy/personal/README.md#upgrade-an-existing-personal-database) and verify encrypted recovery before removing old files.
+- **Breaking change for operators.** [Migrate to one Compose project](deploy/README.md#migrate-an-existing-installation) for the app, PostgreSQL and background worker. The app now runs the read API. Existing operators must preserve the previous deployment and rehearse a data transfer before switching to the root Compose file.
+- Browse the current Knowledge Base revision after an MCP save and download individual notes as Markdown. The reader reports an error when it cannot verify the current database revision.
+- **Breaking change for operators.** The web reader requires the read-only database API. Git sync, periodic reader snapshots and automatic Markdown directories are retired. Follow the [upgrade guide](deploy/knowledge/README.md#upgrade-an-existing-database) and verify encrypted recovery before removing old files.
 - Speed up literal Knowledge Base searches and distinguish scan limits from other failures in retrieval diagnostics. [#93](https://github.com/derek-nguyen/intelli/pull/93)
 
 ### Fixed

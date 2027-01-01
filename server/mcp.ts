@@ -6,7 +6,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
-  ToolSchema,
+  ToolSchema, SUPPORTED_PROTOCOL_VERSIONS,
 } from '@modelcontextprotocol/sdk/types.js';
 import {
   actions,
@@ -27,7 +27,7 @@ import {
 import { read } from './queries.ts';
 import { write } from './actions.ts';
 import { personalSave, personalSearch } from './personal-contract.ts';
-import { discover, reviewedSave, knowledge, knowledgeTools, type KnowledgeTool } from './knowledge.ts';
+import { linkedOutputs, discover, reviewedSave, knowledge, knowledgeTools, type KnowledgeTool } from './knowledge.ts';
 
 export const protocol = '2025-11-25';
 
@@ -53,10 +53,14 @@ const rpc = z.object({
   params: z.record(z.string(), z.unknown()).optional(),
 });
 
-export async function mcpBody(req: IncomingMessage) {
+export async function mcpBody(req: IncomingMessage, negotiate=false) {
   const body = await json(req);
   const message = parse(rpc, body);
   const requested = req.headers['mcp-protocol-version'];
+  if (negotiate) {
+    if (requested && !SUPPORTED_PROTOCOL_VERSIONS.includes(String(requested))) throw new Problem('invalid_input');
+    return body;
+  }
   if (
     (requested && requested !== protocol) ||
     (message.method === 'initialize' && message.params?.protocolVersion !== protocol)
@@ -196,7 +200,8 @@ export async function mcp(
   body: unknown,
   actionPool: pg.Pool | null = pool,
   requireReview = false,
-  notePools = {reader:pool,writer:actionPool}
+  notePools = {reader:pool,writer:actionPool},
+  readerOrigin?:string
 ) {
   if (current().client.reviewer) throw new Problem('forbidden');
   const server = new Server({ name: 'intelli', version: '1.0.0' }, { capabilities: { tools: {} } });
@@ -236,7 +241,7 @@ export async function mcp(
             ? z.toJSONSchema(t.input,{io:'input'}) : z.toJSONSchema(t.input),
           outputSchema: {
             type: 'object',
-            anyOf: [z.toJSONSchema(t.output), z.toJSONSchema(z.strictObject({ code: z.string() }))],
+            anyOf: [z.toJSONSchema((readerOrigin && linkedOutputs.get(name)) || t.output), z.toJSONSchema(z.strictObject({ code: z.string() }))],
           },
           annotations: {
             readOnlyHint: !!t.view || (Object.hasOwn(knowledgeTools, name) && name !== 'save_notes'),
@@ -261,6 +266,18 @@ export async function mcp(
           requireReview
         );
         knowledgeTools[name].output.parse(result);
+        if (readerOrigin && linkedOutputs.has(name)) {
+          const link=(id:string)=>({id,url:readerOrigin+'/knowledge/#'+id});
+          if (name==='get_note') Object.assign(result,link(String(result.id)));
+          else {
+            const change=knowledgeTools.get_note_change.output.parse(result);
+            if(change.status==='verified') {
+              const notes=(change.history.at(-1)?.ids??[]).map(link);
+              Object.assign(result,{notes},notes.length===1?{url:notes[0].url}:{});
+            }
+          }
+          linkedOutputs.get(name)!.parse(result);
+        }
         const message = [
           name,
           result.status,

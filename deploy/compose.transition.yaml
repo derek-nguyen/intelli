@@ -1,6 +1,0 @@
-# Temporary overlay on the installed three-service file. Keep the installed app
-# and db exactly as-is while testing Horizon against the new HTTP operations.
-services:
-  mcp:
-    image: ${INTELLI_TRANSITION_IMAGE:?Select the tested transitional image}
-    command: ["node","--env-file=/run/remote/env","server/remote.ts","--transition"]

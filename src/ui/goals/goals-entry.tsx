@@ -13,9 +13,11 @@ function pending<T extends Event | WorkspaceEvent>(history: T[]) {
   return history.filter((e) => e.status === 'pending' && !closed.has(e.proposalId));
 }
 
+const hosted=!!document.body.dataset.hosted;
 function App() {
-  const [session, setSession] = useState('');
-  const [page, setPage] = useState<'workspace' | 'goals'>('goals');
+  useEffect(()=>{ if(hosted) void run('owner'); },[]);
+  const [session, setSession] = useState(hosted?'owner':'');
+  const [page, setPage] = useState<'workspace' | 'goals'>(hosted && location.pathname==='/workspace'?'workspace':'goals');
   useEffect(() => {
     document.title = (page === 'goals' ? 'Goals' : 'Workspace') + ' · Intelli';
   }, [page]);
@@ -51,12 +53,13 @@ function App() {
       setData(undefined);
       setAreas(undefined);
     }
-    const headers = { authorization: 'Bearer ' + token, 'content-type': 'application/json' };
+    const headers = { ...(hosted?{}:{authorization:'Bearer '+token}), 'content-type': 'application/json' };
     async function request(path: string, body?: Record<string, unknown>) {
       const response = await fetch('/api/' + path, {
         headers,
         ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
       });
+      if(hosted && response.status===401) location.reload();
       if (!response.ok) throw Error(String(response.status));
       return response.json();
     }
@@ -141,11 +144,11 @@ function App() {
     message,
     login: (token) => void run(token),
     reload: () => void run(session),
-    logout: clear,
+    logout: hosted ? async()=>{ if((await fetch('/auth/logout',{method:'POST'})).ok) location.assign('/'); } : clear,
     navigate:
       document.body.dataset.workspace === 'off'
         ? undefined
-        : (to) => (session ? void run(session, to, daily()) : setPage(to)),
+        : hosted ? (to)=>location.assign('/'+to) : (to) => (session ? void run(session, to, daily()) : setPage(to)),
     save: (action, payload) => void run(session, page, filter, action, payload),
   };
   return page === 'workspace' ? (

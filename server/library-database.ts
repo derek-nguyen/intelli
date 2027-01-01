@@ -60,5 +60,8 @@ if (import.meta.main) {
   const stale=lstatSync(socket,{throwIfNoEntry:false});
   if (stale && !stale.isSocket()) throw Error('Unexpected socket path');
   if (stale) unlinkSync(socket);
-  libraryApi(databaseReader(pool)).listen(socket);
+  const reader=libraryApi(databaseReader(pool));
+  reader.listen(socket);
+  for (const signal of ['SIGINT','SIGTERM','disconnect'])
+    process.once(signal,()=>reader.close(()=>void pool.end()));
 }

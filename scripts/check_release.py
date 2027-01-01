@@ -81,7 +81,17 @@ def main():
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             port = str(sock.getsockname()[1])
-        env = dict(os.environ, COMPOSE_FILE=str(ROOT / "deploy/compose.yaml"), COMPOSE_PROJECT_NAME=project,
+        # A throwaway web-only fixture for destructive sample rollback tests.
+        fixture = work / "sample.json"
+        fixture.write_text(json.dumps({"services": {"web": {
+            "image": "${INTELLI_IMAGE:?Missing candidate}", "pull_policy": "never",
+            "read_only": True, "cap_drop": ["ALL"], "security_opt": ["no-new-privileges:true"],
+            "ports": [f"127.0.0.1:{port}:8080"],
+            "healthcheck": {"test": ["CMD", "wget", "-q", "-O", "/dev/null",
+                                     "http://127.0.0.1:8080/today.html"],
+                            "interval": "5s", "timeout": "3s", "retries": 5},
+        }}}))
+        env = dict(os.environ, COMPOSE_FILE=str(fixture), COMPOSE_PROJECT_NAME=project,
                    INTELLI_PORT=port, INTELLI_IMAGE=candidate)
         try:
             run("docker", "compose", "config", "--quiet", env=env)

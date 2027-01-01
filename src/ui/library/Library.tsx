@@ -16,7 +16,11 @@ function useRead<T>(url:string, deny:()=>void, delay=0) {
     const timer = setTimeout(async()=>{
       try {
         const response = await fetch(url,{signal:controller.signal,cache:'no-store'});
-        if (response.status===401 || response.status===403) { deny(); return; }
+        if (response.status===401 || response.status===403) {
+          deny();
+          if(document.body.dataset.hosted && response.status===401) location.reload();
+          return;
+        }
         if (!response.ok) throw Error();
         const data:T = await response.json();
         if (!controller.signal.aborted) setResult({url,data});

@@ -2,13 +2,29 @@
 
 [Changelog](CHANGELOG.md) · [GitHub Releases](https://github.com/derek-nguyen/intelli/releases) · [Release guide](doc/releases.md)
 
-Try the [Offline sample](#offline-sample) or follow the [Development](#development) instructions.
+## Self-host Intelli
+
+With Docker and Docker Compose installed, run the following in a new directory.
+
+```sh
+git clone https://github.com/derek-nguyen/intelli.git
+cd intelli
+docker compose up -d
+```
+
+Open [localhost:3000](http://localhost:3000) and create your owner account. Choose **Settings → Create token** to connect an MCP client to `http://localhost:3000/mcp`. Enable note edits when the agent should be able to save. The Knowledge Base, Goals, Workspace, native MCP, background worker and PostgreSQL start together. The initial build requires internet access.
+
+See [installation, MCP setup, backups and upgrades](deploy/README.md). Existing managed installations should [plan a migration](deploy/README.md#migrate-an-existing-installation) first.
+
+## Explore Intelli
+
+Try the [offline sample](#offline-sample) or follow the [development instructions](#development).
 
 See the [product roadmap](ROADMAP.md) for current work, pending decisions and planned features.
 
 See [local Goals, Workspace and the MCP server](doc/ontology-api.md) to try the assistant workflow with a synthetic PostgreSQL database.
 
-## Private Workspace
+## Developer workspace demo
 
 Sign in to the local reviewer and choose **Workspace**. It opens on **Today**. Select **Week** to include the rest of the Monday–Sunday week and outstanding work from earlier dates. Both views use UTC. To see the synthetic buyer interview, enter `2026-01-05` and choose **View**. The interview was completed on January 6. Historical views are read-only. **Return to today** restores the current snapshot.
 
@@ -69,9 +85,9 @@ The published catalog contains a dated snapshot of idea metadata. The source-not
 
 ## Development
 
-Start with the [backend architecture guide](doc/architecture.md) to trace HTTP and MCP requests, follow note publication and recovery, and find the tests for each change.
+Start with the [backend architecture guide](doc/architecture.md) to trace HTTP and MCP requests, follow note commits, indexing and recovery, and find the tests for each change.
 
-The [personal Knowledge Base](deploy/personal/README.md) stores notes in PostgreSQL and offers individual Markdown downloads. See the [web and MCP architecture](doc/knowledge-base.md#personal-architecture). The separate [synthetic studio](doc/knowledge-base.md) uses Git, PostgreSQL and local hybrid search. Run `npm run knowledge:model` once, then `npm run test:knowledge` with Docker available. The suite creates and removes a synthetic vault and database.
+The [Knowledge Base](deploy/knowledge/README.md) stores notes in PostgreSQL and offers individual Markdown downloads. See the [web and MCP architecture](doc/architecture.md#knowledge-base-requests). The separate [synthetic studio](doc/knowledge-base.md) uses Git, PostgreSQL and local hybrid search. Run `npm run knowledge:model` once, then `npm run test:knowledge` with Docker available. The suite creates and removes a synthetic vault and database.
 
 Use [Intelli’s design system](doc/DESIGN.md) for new screens. Open the [interactive guide](doc/design/system.html) locally to inspect colors and typography, try the calendar states and reuse the component HTML. The guide, app and Storybook share [one stylesheet](src/design-system.css).
 
@@ -87,7 +103,7 @@ Each frontend feature keeps its React entry point, components and feature-specif
 | [filing](src/ui/filing/) | React Filing Desk, including navigation, findings, evidence, import and local storage |
 | [goals](src/ui/goals/) | Goals, areas and approval workflows |
 | [knowledge](src/ui/knowledge/) | Markdown editor and diagrams for the local studio |
-| [library](src/ui/library/) | Read-only personal Knowledge Base reader with its own access checks in [server/library.ts](server/library.ts) |
+| [library](src/ui/library/) | Read-only Knowledge Base reader with its own access checks in [server/library.ts](server/library.ts) |
 | [server](server/) and [ontology](ontology/) | TypeScript services and domain model |
 | [scripts](scripts/), [tests](tests/) and [deploy](deploy/) | Build tools, regression checks and deployment files |
 
@@ -133,6 +149,6 @@ The [original filing desk](doc/design/prototypes/filing-desk.html) and [inbox pr
 
 ## Private sample
 
-For an installation with Goals and Composio, follow the [single-project Docker guide](deploy/studio.md). Horizon serves remote MCP tools over the private API. The studio runs the app and PostgreSQL under Komodo.
+Follow [Self-host Intelli](deploy/README.md) for the app, background worker and PostgreSQL. The [managed deployment guide](deploy/studio.md) covers Komodo and the external MCP gateway.
 
 Run `python3 scripts/build.py --hosted --version preview` after installing development dependencies to build only the sample files in `dist/hosted/`. Open `dist/hosted/index.html` for a local preview. The hosted catalog uses fictional records. Local files and HTTPS addresses have separate browser storage. See the [release runbook](deploy/README.md) for Docker checks, private access and rollback.

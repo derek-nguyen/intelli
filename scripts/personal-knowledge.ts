@@ -1,3 +1,5 @@
+import {hostPool} from '../server/host-db.ts';
+import {initializeCollection} from '../server/host-worker.ts';
 import { Worker } from 'node:worker_threads';
 import { readFileSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -21,8 +23,9 @@ async function run() {
   process.umask(0o077);
   const [command,arg,...extra] = process.argv.slice(2);
   const url = process.env.INTELLI_PERSONAL_OPERATOR_URL;
-  if (!url || new URL(url).pathname!=='/intelli_personal') throw Error('Expected dedicated database');
-  const pool = database(url);
+  const hosted=command==='host' && arg===undefined;
+  if (!hosted && (!url || new URL(url).pathname!=='/intelli_personal')) throw Error('Expected dedicated database');
+  const pool = hosted ? hostPool('intelli_personal_owner') : database(url);
   try {
     if ((await pool.query('SELECT current_database() AS db')).rows[0].db!=='intelli_personal')
       throw Error('Expected dedicated database');
@@ -32,23 +35,24 @@ async function run() {
       console.log(await importPersonal(pool,snapshot));
       return;
     }
-    if (command!=='run' || arg!==undefined) throw Error('Expected run without output paths');
+    if (!hosted && (command!=='run' || arg!==undefined)) throw Error('Expected run without output paths');
     const connection = await pool.connect();
     try {
       const locked = await connection.query("SELECT pg_try_advisory_lock(hashtextextended($1,3)) AS ok",[scope.join('/')]);
       if (!locked.rows[0].ok) throw Error('Another operator is running');
       // A disconnected lock holder must exit rather than race the replacement.
       connection.on('error',()=>process.exit(1));
-      if (process.env.INTELLI_KB_MODEL) {
+      if (hosted) await initializeCollection(pool);
+      if (process.env.INTELLI_KB_MODEL && process.env.INTELLI_MODEL_DOWNLOAD!=='off') {
         const start = () => {
-          const worker = new Worker(new URL('../server/passage-index-worker.ts', import.meta.url));
+          const worker = new Worker(new URL('../server/passage-index-worker.ts', import.meta.url),{workerData:{hosted}});
           worker.on('error', () => console.error('Passage index thread failed.'));
           worker.once('exit', () => setTimeout(start, 10000).unref());
         };
         start();
       }
       for (;;) {
-        const active = await processNext(pool,authorized);
+        const active = await processNext(pool,hosted ? job=>job.client.startsWith('agent-') : authorized);
         await heartbeat(pool);
         if (!active) await wait(1000);
       }

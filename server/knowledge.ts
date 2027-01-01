@@ -273,6 +273,13 @@ const receipt = z.strictObject({
     })
   ),
 });
+const linkedReceipt=receipt.extend({
+  url:z.url().optional(), notes:z.array(z.strictObject({id,url:z.url()})).optional(),
+});
+export const linkedOutputs = new Map<string,z.ZodType>([
+  ['get_note',z.union(noteResult.options.map(option=>option.extend({url:z.url()})))],
+  ['save_notes',linkedReceipt],['get_note_change',linkedReceipt],
+]);
 export const knowledgeTools = {
   list_recent_notes: {
     description:

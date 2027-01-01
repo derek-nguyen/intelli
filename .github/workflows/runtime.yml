@@ -1,0 +1,64 @@
+name: Publish self-hosted runtime
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Approved immutable GitHub release tag (vMAJOR.MINOR.PATCH)
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: runtime-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify a published release and check out its recorded source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" |
+            jq -e '.immutable == true and .draft == false and .prerelease == false'
+          revision=$(jq -er --arg tag "$TAG" '.[] | select("v"+.version == $tag) | .revision' releases.json)
+          test "$revision" = "$(git rev-parse "refs/tags/$TAG^{commit}")"
+          git merge-base --is-ancestor "$revision" HEAD
+          git checkout --detach "$revision"
+          test -f compose.yaml
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:$TAG" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Verify the exact runtime in a fresh installation
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          npx --no-install playwright-core install --with-deps chromium --only-shell
+          docker build -f deploy/api.Dockerfile --iidfile "$RUNNER_TEMP/image" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" -t "$IMAGE" .
+          INTELLI_TEST_IMAGE_ID="$(cat "$RUNNER_TEMP/image")" node tests/self-host.ts
+      - name: Push this version only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(docker image inspect -f '{{.Id}}' "$IMAGE")" = "$(cat "$RUNNER_TEMP/image")"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          if docker manifest inspect "$IMAGE" >/dev/null; then exit 1; fi
+          docker push "$IMAGE"

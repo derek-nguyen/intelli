@@ -2,9 +2,9 @@
 
 Use the project-local [OpenSpec skills](.agents/skills/openspec/SKILL.md) for feature work. Start from the repository root with Node.js 22.20+ and run `npm ci` on a fresh checkout. Use `npx --no-install openspec` wherever a skill says `openspec`, or add `$PWD/node_modules/.bin` to the current shell's PATH. No global install or repeat initialization is needed.
 
-## Personal Knowledge Base
+## Knowledge Base
 
-Use the authorized Intelli MCP tools to search, read, save and revise personal notes. If the connection is unavailable, report the access issue. Do not fall back to host files, direct database queries, private HTTP endpoints or the separate Git vault for note tasks. Use synthetic fixtures for development. See the [architecture and workflow](doc/knowledge-base.md#personal-architecture).
+Use the authorized Intelli MCP tools to search, read, save and revise personal notes. If the connection is unavailable, report the access issue. Do not fall back to host files, direct database queries, private HTTP endpoints or the separate Git vault for note tasks. Use synthetic fixtures for development. See the [architecture and workflow](doc/architecture.md#knowledge-base-requests).
 
 ## Classifying changes
 
@@ -64,11 +64,13 @@ For Intelli UI work, follow [DESIGN.md](doc/DESIGN.md) and reuse [the shared sty
 
 ## Deployment
 
-Use the [release guide](doc/releases.md) for versioning and GitHub drafts. Follow `/docker/personal/intelli/KOMODO.md` for the checkout lock, verification, release activation, recovery and cleanup.
+Keep a single self-hosted product and one Compose project. Use the [implementation skill](.agents/skills/intelli-implement-change/SKILL.md#docker-compose) and [root compose.yaml](compose.yaml) for all deployment changes. A fresh checkout must start with `docker compose up -d`, including owner setup, native MCP and automatic database initialization. Run `node --test tests/compose.ts` and `node tests/self-host.ts`. Keep operator-specific settings out of product architecture.
+
+Use the [release guide](doc/releases.md) for versioning and GitHub drafts. Only for the existing managed VPS, follow `/docker/personal/intelli/KOMODO.md` for the checkout lock, verification, release activation, recovery and cleanup.
 
 ### GitHub main and production releases
 
-The `main` branch of `derek-nguyen/intelli` on GitHub is the source of truth for reviewed code. Komodo’s `check-intelli-sync` fast-forwards the clean dedicated checkout and compares production with the active approved VPS release.
+The `main` branch of `derek-nguyen/intelli` on GitHub is the source of truth for reviewed code. The remaining instructions apply to the managed VPS only. Komodo’s `check-intelli-sync` fast-forwards the clean dedicated checkout and compares production with the active approved VPS release.
 
 - Deploy only the exact tested image IDs approved by the owner. Keep automatic updates disabled. Run Komodo’s manual `deploy-intelli` procedure for `app` only, including sample updates. Leave `db` running and coordinate the external publisher separately.
 - Keep the reviewer and local MCP on internal loopback. See the [studio guide](deploy/studio.md) for the private API boundary.

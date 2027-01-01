@@ -2,7 +2,7 @@ import { build } from 'vite';
 import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 
 const pages = ['goals', 'knowledge'];
-if (!process.argv.includes('--studio-only')) pages.push('library');
+if (!process.argv.includes('--studio-only')) pages.push('library', 'account');
 for (const page of pages) {
   await build({
     configFile: false,
@@ -21,7 +21,7 @@ for (const page of pages) {
     ['theme', 'design-system', `ui/${page}/${page}`].map((name) => readFileSync('src/' + name + '.css', 'utf8')).join('\n')
   );
   const prefix = page === 'library' ? '/knowledge/' : '/';
-  const title = page === 'goals' ? 'Goals' : 'Knowledge Base';
+  const title = page === 'goals' ? 'Goals' : page === 'account' ? 'Account' : 'Knowledge Base';
   writeFileSync(
     'dist/goals/' + (page === 'goals' ? 'index' : page) + '.html',
     `<!doctype html>

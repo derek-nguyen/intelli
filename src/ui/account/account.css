@@ -1,0 +1,141 @@
+body {
+  background: var(--background);
+}
+header,
+.agent,
+.actions,
+h2,
+main a,
+button,
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+header {
+  justify-content: space-between;
+  padding: 12px 4vw;
+  background: var(--frame);
+  min-height: 68px;
+}
+main,
+form,
+section,
+.secret {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+}
+main {
+  margin: clamp(24px, 7vh, 72px) auto;
+  width: min(720px, 92%);
+  padding-bottom: 32px;
+}
+.signin {
+  max-width: 460px;
+}
+section,
+.signin {
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  padding: clamp(20px, 4vw, 32px);
+}
+.signin h1 {
+  font-size: 28px;
+}
+p {
+  color: var(--muted);
+  font-size: var(--support);
+}
+[role='alert'] {
+  color: var(--warning);
+  background: var(--warning-bg);
+  padding: 12px;
+}
+.fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 150px;
+  gap: 16px;
+}
+label {
+  font-weight: 650;
+}
+input,
+select,
+button {
+  font: inherit;
+  color: var(--ink);
+  background: var(--canvas);
+  border: 1px solid var(--control-border);
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
+}
+input:not([type='checkbox']),
+select {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  font-weight: 450;
+}
+#hint {
+  margin-top: -10px;
+}
+input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  flex-shrink: 0;
+  accent-color: var(--link);
+}
+.check {
+  min-height: 44px;
+  font-weight: 500;
+}
+button {
+  font-weight: 700;
+  justify-content: center;
+}
+button:hover {
+  background: var(--wash);
+}
+button.primary {
+  background: var(--link);
+  border-color: var(--link);
+  color: var(--canvas);
+}
+button.primary:hover {
+  background: var(--frame);
+}
+button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+code {
+  background: var(--background);
+  border-radius: var(--radius-control);
+  padding: 12px;
+  user-select: all;
+}
+code,
+.agent div {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.agent {
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.agent button {
+  color: var(--warning);
+}
+.actions {
+  flex-wrap: wrap;
+}
+@media (max-width: 480px) {
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

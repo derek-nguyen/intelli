@@ -1,8 +1,72 @@
-# Private sample release
+# Self-host Intelli
 
-This guide covers the standalone site. For an existing [Komodo studio](studio.md), keep the studio Compose file and follow its update and recovery steps. Both installations use the same reviewed static image and approval receipt.
+Start with Docker Engine and a recent Docker Compose v2 or newer on a machine you trust. Use Linux containers. Download and unpack the [source](https://github.com/derek-nguyen/intelli/archive/refs/heads/main.zip) or clone it. The initial build needs internet access to Docker Hub and npm. Docker runs the build, the database setup and the app. There are no required environment variables.
 
-The web root contains Today, the studio review, sample SEC Filing Analysis and a release identifier. Each browser stores its own research at its own origin. Keep the HTTPS hostname and port stable across upgrades. Do not use this edition for personal records.
+## New installation
+
+```sh
+git clone https://github.com/derek-nguyen/intelli.git
+cd intelli
+docker compose up -d
+```
+
+1. Open [Intelli](http://localhost:3000) on the same computer. For a remote machine, forward the port with `ssh -N -L 3000:127.0.0.1:3000 user@server` first.
+2. Create the single owner account with a username and a password of at least 12 characters. Store them in a password manager. There is no email recovery. Anyone with access to the loopback endpoint can claim an uninitialized installation. Complete this step before enabling remote access.
+3. Open the Knowledge Base. The welcome note should appear. Use **Settings** to connect an agent, or open **Home** and **Goals** to use the workspace.
+
+Check startup with `docker compose ps` and `docker compose logs --tail 50 app worker db`. Expect three healthy services. If port 3000 is busy, put `INTELLI_PORT=3100` in a file named `.env` beside [compose.yaml](../compose.yaml) and use port 3100 for the browser, tunnel and client. Keep the same hostname for sign-in and opening note links.
+
+## Connect an MCP client
+
+1. In [Settings](http://localhost:3000/settings), name your agent and choose how long its token should work. Tokens can read the workspace and all notes. Select **Also allow creating and editing notes without review** only for an agent you trust to write.
+2. Choose **Create token**. Copy the token once to your client’s secret store. Configure **Streamable HTTP** with the endpoint shown in Settings, normally `http://localhost:3000/mcp`, and use the token as a bearer credential. The client must be able to reach that address. Localhost inside a different container points to that container.
+3. For Codex, supply the token in `INTELLI_MCP_TOKEN` in the environment that launches Codex. Register the server once.
+
+```sh
+codex mcp add intelli --url http://localhost:3000/mcp --bearer-token-env-var INTELLI_MCP_TOKEN
+```
+
+Ask the agent to save a note with a unique phrase, wait for verification and return its link. Start a new conversation and ask for that phrase. Check the UUID and text against the browser. See the [tool examples](../doc/knowledge-base.md#notes-through-mcp) for exact requests. Revoke a lost token in Settings and create a replacement. Signing out ends your browser session independently.
+
+## Optional configuration
+
+| Variable | Default | Use |
+| --- | --- | --- |
+| `INTELLI_PORT` | `3000` | Loopback port on the host |
+| `INTELLI_ORIGIN` | empty | Exact external HTTPS origin after owner setup |
+| `INTELLI_MODEL_DOWNLOAD` | `auto` | Use `off` for literal search without downloading or indexing the model |
+| `INTELLI_RUNTIME_IMAGE` | `intelli:local` | Shared runtime image for app and worker |
+| `INTELLI_PULL_POLICY` | `build` | Build from source. Use `never` with an already loaded, matching image |
+
+The worker downloads an integrity-checked model from Hugging Face and indexes notes locally. No note content is sent to the model host. Search returns literal matches while the model or index is unavailable. A failed download retries every five minutes. Run `docker compose up -d` after configuration changes.
+
+For remote use, first claim the instance through localhost. Then set, for example, `INTELLI_ORIGIN=https://intelli.example.org` without a trailing slash. Restart the app with `docker compose up -d --no-deps app`. Forward that exact HTTPS host through a trusted TLS reverse proxy to the loopback port, preserving Host, Origin and Authorization. Use the HTTPS address for both browser and clients. Sign in again. Keep the proxy disabled during first setup. Intelli ignores forwarded identity headers and refuses first setup in HTTPS mode. An SSH tunnel works without a proxy or external domain.
+
+## Storage and recovery
+
+The [architecture](../doc/architecture.md) describes each service. Keep the project name stable. The `data` volume holds PostgreSQL, including sessions, token hashes, grants, queued writes, notes, history and indexes. The `app-auth` and `worker-auth` volumes contain separate database credentials. The `model` cache is replaceable. Never use `docker compose down -v` on an installation you intend to keep.
+
+- Use `docker compose stop` and `docker compose start` to pause and resume. A normal `docker compose down` preserves named volumes.
+- Schedule encrypted backups outside this stack. For a cold backup, stop all three services, snapshot `data`, `app-auth` and `worker-auth` together with ownership and modes intact, then restart. Record the release and configuration privately with the backup.
+- Rehearse restoring that set to empty volumes in isolation using the same release and PostgreSQL major version. Restore before first startup. Verify login, note IDs, revisions and a cross-session save. A restored snapshot can revive old sessions and tokens. Review access before reconnecting clients.
+
+## Update one service
+
+Back up before updating. For a complete upgrade, unpack the reviewed release over a clean checkout, retain the configuration and project name, then run `docker compose up -d --build --wait`. Check the [changelog](../CHANGELOG.md) for migration instructions. Avoid running an older binary against an incompatible schema.
+
+For an app-only change compatible with the running worker and schema, run `docker compose build worker` to build the common image, then `docker compose up -d --no-deps --no-build --force-recreate --wait app`. Check that the worker and database container IDs stayed the same. A previous compatible image can be selected with `INTELLI_RUNTIME_IMAGE` and `INTELLI_PULL_POLICY=never`.
+
+## Migrate an existing installation
+
+**Do not run the fresh-install command over an older managed stack.** An existing project named `intelli` could reuse the wrong volumes or replace running containers. Keep that deployment pinned. Its mounts, clients and credentials are installation-specific.
+
+1. Preserve the working configuration and verified encrypted backup. Rehearse on an isolated host. There is no automatic conversion from the legacy studio or gateway.
+2. Have the operator restore application data and history under the new roles, excluding old authentication bindings. Use an empty destination for a database transfer. Never let two workers process the same queue. Verify UUIDs, revisions, counts, links, pending requests and workspace records. See [operator notes](knowledge/README.md).
+3. Claim the owner locally, issue fresh MCP tokens, and test browser and agent access. Freeze old writes and reconcile any final changes before switching clients. Keep the previous route and backup available. If rollback is necessary, stop writes, preserve any new records, and restore the prior route and services.
+
+## Maintainer checks
+
+The [managed studio runbook](studio.md) concerns an existing installation. The following static preview checks are for maintainers.
 
 ## Prepare a candidate
 
@@ -21,20 +85,6 @@ The workflow runs the same checks in isolation. It has no deployment credentials
 For a static preview alone, `python3 scripts/build.py --hosted --version preview` recreates `dist/hosted/`. Never serve the repository root. The static preview cannot authorize promotion.
 
 Use the commit in `version.txt` to identify the source. A dirty checkout gets a unique local suffix. Prefer a clean reviewed commit for rollout. Show the owner the build version and full image ID. Only promote the exact locally tested image after the owner approves that ID. A receipt is a local record of checks, not a signature. Only the trusted operator may write receipts or use Docker.
-
-## First installation and updates
-
-1. Read the host and personal operations instructions. Inspect `docker compose ls`, `docker ps`, `ss -ltn`, `tailscale status --json` and `tailscale serve status --json` privately. Choose unused application and HTTPS ports. Check effective grants including broad rules, device shares and Funnel settings. If the intended owner cannot be isolated, leave the listener off.
-2. Put `compose.yaml` and `promote.sh` in the dedicated `/docker/personal/intelli` directory. Keep a private `.env` there with the chosen numeric `INTELLI_PORT`. Save the previous image ID and its receipt before an upgrade. Keep all previous approved images needed for rollback. Copy the new successful receipt into that directory under a versioned filename.
-3. In the installed directory, set `APPROVED_ID` from the owner's approval and `RECEIPT` to the matching file. Run `sh promote.sh "$RECEIPT" "$APPROVED_ID"`. The script checks both values before Compose can change the service. Export `INTELLI_IMAGE="$APPROVED_ID"` for subsequent Compose commands. Check `docker compose ps`, `docker compose logs --tail 20 web` and the loopback responses for `/`, `/version.txt` and `/filing-desk.html`. Record the working `INTELLI_IMAGE` alongside `INTELLI_PORT` in the private `.env`.
-4. Only for a new dedicated listener, set `HTTPS_PORT` and `INTELLI_PORT` in the shell to the verified numbers. Run `tailscale serve --bg --https="$HTTPS_PORT" "http://127.0.0.1:$INTELLI_PORT"`. Confirm the route and absence of public exposure. Preserve all unrelated routes.
-5. On the authorized phone and laptop, open the same HTTPS origin, compare `/version.txt`, open a sample and reload a saved shortlist. Check denial from an unapproved tailnet client and an external client. Verify direct remote access to the application port fails. Record the checks, image ID, route and recovery reference in `/docker/CHANGELOG.md`. A local browser test cannot establish tailnet policy.
-
-## Recovery
-
-If access is broader than intended, immediately withdraw only this dedicated listener with `tailscale serve --https="$HTTPS_PORT" off`. Verify the other routes remain intact. For an initial failure stop only the Intelli service with `docker compose stop web` from its installed directory with the attempted image ID exported.
-
-For a broken replacement, run the promotion command with the previous approved ID and its saved receipt. Restore the corresponding `.env` entry. Verify the version, working pages and previously saved shortlist at the same origin. Record the rollback. This stateless procedure cannot recover browser storage cleared by the user.
 
 ## Post-release cleanup on the Intelli VPS
 

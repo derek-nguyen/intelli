@@ -1,0 +1,84 @@
+name: intelli
+x-runtime: &runtime
+  image: ${INTELLI_RUNTIME_IMAGE:-intelli:local}
+  network_mode: service:db
+  read_only: true
+  init: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  restart: unless-stopped
+  tmpfs:
+    - /tmp:mode=1777
+  depends_on:
+    db: {condition: service_healthy, restart: true}
+
+services:
+  db:
+    image: postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+    restart: unless-stopped
+    entrypoint: ["/bin/sh","/docker-entrypoint-initdb.d/10-intelli.sh","start"]
+    environment:
+      POSTGRES_DB: studio
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    volumes:
+      - data:/var/lib/postgresql/data
+      - app-auth:/run/intelli-app
+      - worker-auth:/run/intelli-worker
+      - ./deploy/database.sh:/docker-entrypoint-initdb.d/10-intelli.sh:ro
+    # The services share loopback. Only the app's HTTP listener is published.
+    ports:
+      - "127.0.0.1:${INTELLI_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD","pg_isready","-h","127.0.0.1","-U","postgres","-d","studio"]
+      interval: 5s
+      timeout: 3s
+      start_interval: 1s
+      start_period: 30s
+      retries: 10
+
+  worker:
+    <<: *runtime
+    build:
+      context: .
+      dockerfile: deploy/api.Dockerfile
+    pull_policy: ${INTELLI_PULL_POLICY:-build}
+    command: ["node","scripts/personal-knowledge.ts","host"]
+    environment:
+      INTELLI_KB_MODEL: /app/model
+      INTELLI_MODEL_DOWNLOAD: ${INTELLI_MODEL_DOWNLOAD:-auto}
+    volumes:
+      - worker-auth:/run/credentials:ro
+      - model:/app/model
+    healthcheck:
+      test: ["CMD","node","server/host-worker.ts","health"]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 2s
+
+  app:
+    <<: *runtime
+    # The worker builds or pulls the shared runtime exactly once.
+    pull_policy: never
+    command: ["node","server/host.ts"]
+    depends_on:
+      db: {condition: service_healthy, restart: true}
+      worker: {condition: service_healthy}
+    environment:
+      INTELLI_ORIGIN: ${INTELLI_ORIGIN:-}
+      INTELLI_PORT: ${INTELLI_PORT:-3000}
+      INTELLI_KB_MODEL: /app/model
+    volumes:
+      - app-auth:/run/credentials:ro
+      - model:/app/model:ro
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 2s
+volumes:
+  data:
+  app-auth:
+  worker-auth:
+  model:
