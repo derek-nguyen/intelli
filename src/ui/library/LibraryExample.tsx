@@ -5,7 +5,7 @@ import { Sections } from '../Workspace';
 
 export const example = {
   title:'Research journal', type:'Article', source:'Field notes', topics:['Product'],
-  updated:'2026-10-01', path:'wiki/research/journal.md', id:'library-demo', key:'journal',
+  updated:'2026-10-01', path:'wiki/research/journal.md', id:'library-demo', noteId:'library-demo', key:'journal',
   excerpt:'Compare the research notes from three customer interviews.',
 };
 

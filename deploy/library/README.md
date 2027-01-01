@@ -1,26 +1,26 @@
 # Private Knowledge Base
 
-The owner-only reader at `/knowledge` on HTTPS 8452 serves the latest complete view from Intelli PostgreSQL. The MCP tools use the same personal collection. Only the reader receives personal content in the hosted workspace. Offline files and standalone previews omit the link.
+The owner-only reader at `/knowledge` on HTTPS 8452 serves the current PostgreSQL revision through a private read-only API. The MCP tools use the same personal collection. Only the reader receives personal content in the hosted workspace. Offline files and standalone previews omit the link.
 
 ## Prepare and verify
 
 1. Use Node 22.20+ in a clean checkout. Run `npm ci`, `npm run build`, `npm run test:browser` and `node tests/library.ts --browser`. Prepare the static sample separately with the [release checks](../README.md). Keep the tested image IDs for explicit owner approval.
-2. Follow the [personal cutover guide](../personal/README.md) to verify the encrypted backup, restore and worker before switching readers. The worker publishes a format 3 snapshot with `personal: true`. The reader rejects older Git snapshots. Keep private routing, no Funnel and the trusted owner binding.
+2. Follow the [personal cutover guide](../personal/README.md) to verify the encrypted backup, restore and worker before switching readers. The reader requires the personal API socket and ignores any leftover snapshots. Keep private routing, no Funnel and the trusted owner binding.
 3. Prepare `/docker/personal/intelli/backend/library` as root with mode 0700. Install the single exact Tailscale login in `owner` and `LIBRARY_HOST=fully.qualified.hostname:8452` in `host.env`. Its root-owned `web` subdirectory needs mode 0755 with a runnable Node binary named `node`, readable `server/library.ts`, the three `dist/goals/library.*` assets and `dist/goals/fonts/`. Keep personal files and credentials outside web roots.
-4. Install only the [personal reader unit](../personal/intelli-library.service) under `/etc/systemd/system`. Reload systemd, enable the reader and start or restart it during activation. Verify the read-only bind to the worker view and the private socket. Confirm missing and incorrect identities fail and the owner sees the expected revision.
+4. Install only the [personal reader unit](../personal/intelli-library.service) under `/etc/systemd/system`. Reload systemd, enable the reader and start or restart it during activation. Verify the read-only bind to the API socket directory and the private owner socket. Confirm missing and incorrect identities fail and the owner sees the expected revision.
 5. On first install, use `tailscale serve --bg --https=8452 --set-path=/knowledge unix:/run/intelli-library/http.sock`. Keep the root sample on loopback and check other routes are unchanged. From the owner device run `node tests/library-browser.ts https://HOST:8452 --preview` before the approved app update and repeat without `--preview` afterwards. Verify denial on another identity separately.
 
 ## Finding a note
 
-Use the top bar to switch sections. Home, Goals and Opportunities use sample data. The paired Knowledge Base uses the current committed snapshot. Expand a folder to see its children or select it to search all descendants. On a phone, open **Browse collection**.
+Use the top bar to switch sections. Home, Goals and Opportunities use sample data. The paired Knowledge Base uses the current committed revision. Expand a folder to see its children or select it to search all descendants. On a phone, open **Browse collection**.
 
 - **Overview** shows favorites and recently viewed notes. A fresh tab starts with recently updated notes. Choose **All notes** for alphabetical browsing.
 - **Search** matches all typed words across the title, path and Markdown. Exact titles and phrases rank first. Use Ctrl+K or Command+K to focus search. Filter by type, topic and the earliest update date, or change the sort order.
 - **Preview** opens beside the results on wide screens. Use Close or Escape to return. Follow note links or download the original Markdown from the preview.
-- **Favorites** stores up to 200 opaque keys in this browser. A note with a permanent ID keeps its star and recently viewed entry when renamed, moved or edited. The reader resolves keys against the current snapshot. Clear site storage to remove local preferences.
+- **Favorites** stores up to 200 opaque keys in this browser. A note with a permanent ID keeps its star and recently viewed entry when renamed, moved or edited. The reader resolves keys against the current revision. Clear site storage to remove local preferences.
 - **Recently viewed** tracks up to 25 opened notes in this tab. Tab storage also holds the search, selected folders, filters, page, preview ID and scroll positions across section changes. Note contents stay out of browser storage. Storage restrictions can prevent restoring these preferences.
 
-The worker supplies each note’s recorded timestamp in UTC. Type defaults to the containing folder when absent. Simple Markdown front matter can supply type, author or source, and topics through `topic`, `topics` or `tags`. No note edits are required.
+The API supplies each note’s recorded timestamp in UTC. Type defaults to the containing folder when absent. Simple Markdown front matter can supply type, author or source, and topics through `topic`, `topics` or `tags`. No note edits are required.
 
 ## Permanent note IDs
 
@@ -47,6 +47,6 @@ Repeat the preview after commit and expect zero assignments. On interruption, re
 
 Search covers titles, paths and literal text, including source Markdown. Folder filters and pages narrow results. Paths disambiguate duplicate names. Link resolution tries exact paths and unique filenames. Links to headings open the containing note. A UUID preview link opens the current approved note, including after a move. Older links based on a path and blob digest expire on changes. Update literal paths in Markdown when moving their targets. Downloads preserve original bytes. Raw HTML remains inert and embedded attachments stay in the vault.
 
-If the displayed revision lags, check the personal worker heartbeat and export destination. Follow [database recovery](../personal/README.md#operation-and-recovery). Keep the last complete view available while repairing a failed export.
+If the reader is unavailable, check the API socket, web role and personal database. Follow [database recovery](../personal/README.md#operation-and-recovery). The reader returns an error if it cannot verify the current revision.
 
 To revoke browser access, withdraw only the reader with `tailscale serve --https=8452 --set-path=/knowledge off` and stop and disable `intelli-library.service`. MCP delegation is managed separately.

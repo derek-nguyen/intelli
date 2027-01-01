@@ -71,7 +71,7 @@ The published catalog contains a dated snapshot of idea metadata. The source-not
 
 Start with the [backend architecture guide](doc/architecture.md) to trace HTTP and MCP requests, follow note publication and recovery, and find the tests for each change.
 
-The [personal Knowledge Base](deploy/personal/README.md) stores notes in PostgreSQL and exports Markdown independently of Git. The separate [synthetic studio](doc/knowledge-base.md) uses Git, PostgreSQL and local hybrid search. Run `npm run knowledge:model` once, then `npm run test:knowledge` with Docker available. The suite creates and removes a synthetic vault and database.
+The [personal Knowledge Base](deploy/personal/README.md) stores notes in PostgreSQL and offers individual Markdown downloads. See the [web and MCP architecture](doc/knowledge-base.md#personal-architecture). The separate [synthetic studio](doc/knowledge-base.md) uses Git, PostgreSQL and local hybrid search. Run `npm run knowledge:model` once, then `npm run test:knowledge` with Docker available. The suite creates and removes a synthetic vault and database.
 
 Use [Intelli’s design system](doc/DESIGN.md) for new screens. Open the [interactive guide](doc/design/system.html) locally to inspect colors and typography, try the calendar states and reuse the component HTML. The guide, app and Storybook share [one stylesheet](src/design-system.css).
 

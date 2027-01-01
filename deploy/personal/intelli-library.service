@@ -3,14 +3,15 @@ Description=Intelli owner-only personal Knowledge Base
 
 [Service]
 DynamicUser=yes
+SupplementaryGroups=1003
 RuntimeDirectory=intelli-library
 RuntimeDirectoryMode=0700
 UMask=0077
-BindReadOnlyPaths=/docker/personal/intelli/backend/personal/view:/mnt
+BindReadOnlyPaths=/docker/personal/intelli/backend/personal/reader-socket:/mnt
 BindReadOnlyPaths=/docker/personal/intelli/backend/library/web:/opt/intelli-reader
 LoadCredential=owner:/docker/personal/intelli/backend/library/owner
 EnvironmentFile=/docker/personal/intelli/backend/library/host.env
-ExecStart=/opt/intelli-reader/node /opt/intelli-reader/library.ts /run/intelli-library/http.sock /mnt /opt/intelli-reader %d/owner ${LIBRARY_HOST}
+ExecStart=/opt/intelli-reader/node /opt/intelli-reader/library.ts /run/intelli-library/http.sock /mnt/api.sock /opt/intelli-reader %d/owner ${LIBRARY_HOST}
 Restart=on-failure
 RestartSec=4
 PrivateNetwork=yes

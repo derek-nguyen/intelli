@@ -16,7 +16,7 @@ export function encryptedCopy(input: Buffer) {
 }
 
 export async function isolated(
-  work: (pool: pg.Pool, connectAs: (user: string, password: string) => pg.Pool) => Promise<void>,
+  work: (pool: pg.Pool, connectAs: (user: string, password: string) => pg.Pool, container: string) => Promise<void>,
   restore?: (original: pg.Pool, copy: pg.Pool) => Promise<void>
 ) {
   const password = randomBytes(24).toString('hex');
@@ -74,7 +74,8 @@ export async function isolated(
       await assert.rejects(seed(pool, 'studio'));
       await work(
         pool,
-        (user, password) => new pg.Pool({ host: '127.0.0.1', port, user, password, database: 'postgres' })
+        (user, password) => new pg.Pool({ host: '127.0.0.1', port, user, password, database: 'postgres' }),
+        id
       );
       const before = await transaction(pool, (db) => records(db, 'studio'));
       await pool.query('CREATE DATABASE recovered');

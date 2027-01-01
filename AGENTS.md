@@ -2,6 +2,10 @@
 
 Use the project-local [OpenSpec skills](.agents/skills/openspec/SKILL.md) for feature work. Start from the repository root with Node.js 22.20+ and run `npm ci` on a fresh checkout. Use `npx --no-install openspec` wherever a skill says `openspec`, or add `$PWD/node_modules/.bin` to the current shell's PATH. No global install or repeat initialization is needed.
 
+## Personal Knowledge Base
+
+Use the authorized Intelli MCP tools to search, read, save and revise personal notes. If the connection is unavailable, report the access issue. Do not fall back to host files, direct database queries, private HTTP endpoints or the separate Git vault for note tasks. Use synthetic fixtures for development. See the [architecture and workflow](doc/knowledge-base.md#personal-architecture).
+
 ## Classifying changes
 
 Use [`$intelli-classify-feature`](.agents/skills/intelli-classify-feature/SKILL.md) when scoping work or updating the [roadmap](ROADMAP.md). Identify what a person or downstream client gains. Add new capabilities to the roadmap, fold enhancements into the related feature and record delivery work separately. Keep classification and review requests read-only unless edits are requested.

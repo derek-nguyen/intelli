@@ -10,9 +10,21 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     restart: unless-stopped
-    command: ["node","--env-file=/run/config/env","scripts/personal-knowledge.ts","run","/view","/exports"]
+    command: ["node","--env-file=/run/config/env","scripts/personal-knowledge.ts","run"]
     volumes:
       - ${INTELLI_BACKEND:?Private backend root required}/personal/config:/run/config:ro
       - ${INTELLI_BACKEND}/remote:/run/remote:ro
-      - ${INTELLI_BACKEND}/personal/view:/view
-      - ${INTELLI_BACKEND}/personal/exports:/exports
+
+  reader:
+    image: ${INTELLI_API_IMAGE:?Tested Intelli image required}
+    network_mode: container:${INTELLI_DB_CONTAINER:?Running PostgreSQL container required}
+    pull_policy: never
+    user: "1003:1003"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    command: ["node","--env-file=/run/reader/env","server/library-database.ts","/run/private/api.sock"]
+    volumes:
+      - ${INTELLI_BACKEND}/personal/reader-config:/run/reader:ro
+      - ${INTELLI_BACKEND}/personal/reader-socket:/run/private
