@@ -20,5 +20,6 @@ COPY --from=production /app/node_modules node_modules/
 COPY --from=goals /app/dist/goals dist/goals/
 COPY ontology/*.ts ontology/relationships.yaml ontology/
 COPY server/*.ts server/
+COPY scripts/personal-knowledge.ts scripts/
 USER 1000:1000
 CMD ["node", "server/main.ts"]

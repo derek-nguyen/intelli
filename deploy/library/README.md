@@ -1,5 +1,7 @@
 # Private Knowledge Base
 
+For the independent database-backed reader and agent workflow use the [personal cutover guide](../personal/README.md). The instructions below describe the older Git-backed reader. Do not enable its timer for the personal database.
+
 The hosted workspace at HTTPS 8452 opens the owner-only reader at `/knowledge` on the same origin. Only the reader receives personal content. Offline files and standalone previews omit the link. The reader shows the local main revision and reads approved folders every two minutes. This does not fetch from a remote, write into Git, feed the studio publisher or change Composio permissions.
 
 ## Prepare and verify

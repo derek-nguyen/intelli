@@ -191,7 +191,7 @@ function Reader({deny}: {deny:()=>void}) {
       <div className="library-list">
         <header className="library-heading">
           <h1>Knowledge Base</h1>
-          <span>Second Brain{list && ' · '+list.revision.slice(0,8)}</span>
+          <span>{list && (list.personal ? 'Personal' : 'Second Brain')+' · '+list.revision.slice(0,8)}</span>
         </header>
         <div className="library-filter">
           <label className="library-search"><Search size={19} aria-hidden="true"/>

@@ -177,7 +177,7 @@ export const access = z
   );
 export type Access = z.infer<typeof access>;
 export type Client = Access['clients'][number];
-export type Principal = { owner: string; client: Client };
+export type Principal = { owner: string; client: Client & {personal?:true} };
 export const today = () => new Date().toISOString().slice(0, 10);
 export function canReport(client: Client) {
   return !!client.report && Date.parse(client.report.expiresAt) > Date.now();

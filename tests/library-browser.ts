@@ -32,8 +32,8 @@ try {
     const browse=page.getByRole('button',{name:'Browse collection'});
     if (await browse.isVisible()) await browse.click();
     await page.getByRole('button',{name:/All notes/}).click();
-    await page.getByRole('button',{name:'Next'}).click();
-    await page.getByRole('button',{name:'Previous'}).click();
+    await page.getByRole('button',{name:'Next',exact:true}).click();
+    await page.getByRole('button',{name:'Previous',exact:true}).click();
     await search.fill('unmatched-test-837c9bf7');
     await page.getByText(/No matches/).waitFor();
     await search.fill('home.md');
