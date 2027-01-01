@@ -12,6 +12,7 @@ last_updated: "2027-01-01"
 | --- | --- | --- |
 | [Self-hosting](deploy/README.md) | One Compose command starts the web app, native MCP, worker and PostgreSQL. Settings manages agent tokens. | Verify the first published installation and legacy migration separately. |
 | [Knowledge Base](doc/knowledge-base.md) | The [private reader](deploy/library/README.md) supports collections, favorites, recent notes and [permanent IDs](deploy/library/README.md#permanent-note-ids). The [MCP workflow](doc/knowledge-base.md#notes-through-mcp) shares a PostgreSQL collection with this reader. [The private API](doc/architecture.md#knowledge-base-requests) serves current notes and on-demand Markdown downloads. | Roll out [hybrid search](deploy/knowledge/README.md#semantic-indexing) and verify default hybrid results through Composio. The browser editor remains a studio pilot. |
+| [Native attachments](https://github.com/derek-nguyen/intelli/pull/106) | In development for Knowledge Base. Owners and MCP agents can add and retrieve files in isolated tests. The complete note and its files survived offline export and a database restore without the original source. | Review the implementation and verify access, previews and recovery on an approved release. |
 | [Grant renewal](doc/ontology-api.md#remote-access-through-composio-for-you) | Owner decision pending | Decide separately whether to renew progress reports and change proposals. Reads remain available while the connection is valid. |
 | [Access checks](openspec/changes/add-private-deployment/tasks.md) | Private HTTPS and browser checks passed. Owner confirmed denial with Tailscale off. | Verify access on an authorized phone and laptop and denial on an unauthorized tailnet device. |
 
@@ -38,7 +39,6 @@ Before importing personal records, define who can access them, how to revoke acc
 
 | Feature | Proposal | Scope under review |
 | --- | --- | --- |
-| [Knowledge Base](doc/knowledge-base.md#notes-through-mcp) | Native attachments | Let users and AI agents connected through MCP attach, manage, retrieve and view screenshots, other images, PDFs and supporting files stored with notes in Intelli. After removing all external dependencies, users can still open, export and restore the complete note with every attachment intact. |
 | Workspace | Monarch Money | Inspect balances and transactions in a temporary, read-only Finance session. |
 | Opportunities | [News feed](https://github.com/derek-nguyen/intelli/pull/10) | See headlines relevant to goals and watched companies in Home and Composio. |
 
