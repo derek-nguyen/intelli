@@ -10,6 +10,7 @@ import { verifyPersonalRole, verifyRole } from './remote.ts';
 import { libraryApi } from './library-api.ts';
 import { databaseReader, verifyWebRole } from './library-database.ts';
 import { mcp, mcpBody, json } from './mcp.ts';
+import {serveAttachment} from './attachment-http.ts';
 import { read } from './queries.ts';
 import { write } from './actions.ts';
 
@@ -115,6 +116,7 @@ const server = createServer(async (req, res) => {
         true,
         { reader, writer },
         origin,
+        grants,
       );
     }
     if (
@@ -143,6 +145,8 @@ const server = createServer(async (req, res) => {
     if (get && pages.includes(path) && (state !== 'active' || path === '/settings'))
       return asset(res, 'account.html');
     if (state !== 'active') throw new Problem('unauthorized');
+    if (path.startsWith('/attachments/'))
+      return await serveAttachment(grants,req,res,url,()=>account.state(req));
     if (post && path === '/auth/logout') {
       await account.logout(req, res);
       return send(200, { ok: true });

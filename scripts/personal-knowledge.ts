@@ -51,7 +51,13 @@ async function run() {
         };
         start();
       }
+      let cleanup = 0;
       for (;;) {
+        if (hosted && Date.now() >= cleanup) {
+          await pool.query(`DELETE FROM attachments.parts WHERE (actor,request) IN
+            (SELECT actor,request FROM attachments.parts WHERE created < now() - interval '24 hours')`);
+          cleanup = Date.now() + 60000;
+        }
         const active = await processNext(pool,hosted ? job=>job.client.startsWith('agent-') : authorized);
         await heartbeat(pool);
         if (!active) await wait(1000);

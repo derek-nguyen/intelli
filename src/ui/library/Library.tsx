@@ -1,3 +1,4 @@
+import {Attachments} from './Attachments';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, Clock, FolderTree, History, LayoutGrid, LibraryBig, Maximize2, Minimize2, Search, SlidersHorizontal, Star, X } from 'lucide-react';
 import type { LibraryList } from '../../../server/library.ts';
@@ -90,6 +91,8 @@ function Reader({deny}: {deny:()=>void}) {
   const favorites = savedList?.data;
   const reading = useRead<Reading>(selected ? '/knowledge/note/'+selected : '',deny);
   const note = reading?.data?.note;
+  const fileNote = document.body.dataset.hosted && note?.noteId;
+  const filePanel = useRef<HTMLElement>(null);
 
   // Keep view history out of note bodies, the URL and durable browser storage.
   useEffect(()=>{
@@ -190,7 +193,7 @@ function Reader({deny}: {deny:()=>void}) {
     </div>
   </div>;
 
-  return <Workspace active="knowledge" label="Private · Read only" navigation={navigation}>
+  return <Workspace active="knowledge" label={document.body.dataset.hosted?'Private · Owner':'Private · Read only'} navigation={navigation}>
     <div className={'library'+(selected?' previewing':'')+(wide?' full':'')}>
       <div className="library-list">
         <header className="library-heading">
@@ -278,8 +281,15 @@ function Reader({deny}: {deny:()=>void}) {
           <p role="alert">This note is unavailable. Close the preview and search again.</p> : <>
           <h2>{reading.data.note.title}</h2>
           <p className="subtitle">{reading.data.note.path} · {reading.data.revision.slice(0,8)}</p>
-          <a className="library-action" href={'/knowledge/download/'+reading.data.note.id} download>Download Markdown</a>
+          <div className="note-tools">
+            <a className="library-action" href={'/knowledge/download/'+reading.data.note.id} download>Download Markdown</a>
+            {fileNote && <button type="button" onClick={()=>{
+              filePanel.current?.scrollIntoView({block:'start'});
+              filePanel.current?.focus({preventScroll:true});
+            }}>Attachments</button>}
+          </div>
           <Markdown {...reading.data}/>
+          {fileNote && <Attachments key={fileNote} panel={filePanel} noteId={fileNote} deny={deny}/>}
         </>}
       </aside>}
     </div>

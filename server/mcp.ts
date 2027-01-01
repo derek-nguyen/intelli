@@ -26,6 +26,7 @@ import {
 } from './contracts.ts';
 import { read } from './queries.ts';
 import { write } from './actions.ts';
+import {attachmentTools, type AttachmentTool} from './attachments.ts';
 import { personalSave, personalSearch } from './personal-contract.ts';
 import { linkedOutputs, discover, reviewedSave, knowledge, knowledgeTools, type KnowledgeTool } from './knowledge.ts';
 
@@ -201,14 +202,21 @@ export async function mcp(
   actionPool: pg.Pool | null = pool,
   requireReview = false,
   notePools = {reader:pool,writer:actionPool},
-  readerOrigin?:string
+  readerOrigin?:string,
+  filePool?:pg.Pool
 ) {
   if (current().client.reviewer) throw new Problem('forbidden');
   const server = new Server({ name: 'intelli', version: '1.0.0' }, { capabilities: { tools: {} } });
   server.setRequestHandler(ListToolsRequestSchema, async () => {
     const who = current();
     const catalog = tools(who);
-    for (const t of await discover(notePools.reader, who, !!notePools.writer)) {
+    const notes=await discover(notePools.reader, who, !!notePools.writer);
+    if(filePool && who.client.personal && notes.some(t=>t.name==='get_note')){
+      const edit=notes.some(t=>t.name==='save_notes' && t.operations.includes('revise'));
+      for(const [name,tool] of Object.entries(attachmentTools))
+        if(!tool.write || edit) catalog.set(name,tool);
+    }
+    for (const t of notes) {
       if (requireReview && t.name === 'list_recent_notes') continue;
       if (who.client.personal && t.name === 'save_notes') {
         catalog.set(t.name, {...t, input:personalSave, description:
@@ -244,7 +252,7 @@ export async function mcp(
             anyOf: [z.toJSONSchema((readerOrigin && linkedOutputs.get(name)) || t.output), z.toJSONSchema(z.strictObject({ code: z.string() }))],
           },
           annotations: {
-            readOnlyHint: !!t.view || (Object.hasOwn(knowledgeTools, name) && name !== 'save_notes'),
+            readOnlyHint: !!t.view || (Object.hasOwn(attachmentTools,name) && !attachmentTools[name as AttachmentTool].write) || (Object.hasOwn(knowledgeTools, name) && name !== 'save_notes'),
           },
         })
       ),
@@ -253,6 +261,12 @@ export async function mcp(
   server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
     try {
       const who = current();
+      if (Object.hasOwn(attachmentTools,params.name)) {
+        const tool=attachmentTools[params.name as AttachmentTool];
+        if(!filePool || !who.client.personal || (tool.write && !notePools.writer)) throw new Problem('forbidden');
+        const result=tool.output.parse(await tool.run({pool:filePool,actor:who.client.id},params.arguments));
+        return {structuredContent:result,content:[{type:'text' as const,text:JSON.stringify(result)}]};
+      }
       if (Object.hasOwn(knowledgeTools, params.name)) {
         const name = params.name as KnowledgeTool;
         if (requireReview && name === 'list_recent_notes') throw new Problem('forbidden');

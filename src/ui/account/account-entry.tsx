@@ -205,10 +205,10 @@ function Account() {
                       </select>
                     </label>
                   </div>
-                  <p>Agents can read your workspace and all notes.</p>
+                  <p>Agents can read your workspace, notes and attachments.</p>
                   <label className="check">
                     <input type="checkbox" name="write" />
-                    Also allow creating and editing notes without review
+                    Also allow creating and editing notes and adding or removing files without review
                   </label>
                   <button disabled={busy} className="primary">
                     Create token
@@ -224,7 +224,7 @@ function Account() {
                   <div>
                     <h3>{agent.name}</h3>
                     <p>
-                      {agent.writable ? 'Read and edit notes' : 'Read only'} ·{' '}
+                      {agent.writable ? 'Read and edit notes and attachments' : 'Read only'} ·{' '}
                       {Date.parse(agent.expires_at) > Date.now() ? 'Expires' : 'Expired'}{' '}
                       {new Date(agent.expires_at).toLocaleDateString()}
                     </p>

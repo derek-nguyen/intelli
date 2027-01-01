@@ -24,4 +24,37 @@ CREATE OR REPLACE VIEW personal_web.notes WITH (security_barrier=true) AS
   FROM public.kb_current c JOIN public.kb_revisions r USING(owner,collection,id,version)
   WHERE c.owner='personal' AND c.collection='personal' AND EXISTS (SELECT FROM personal_web.collection);
 GRANT SELECT ON personal_web.collection, personal_web.notes TO intelli_personal_web;
+-- Only the authenticated host can operate on files. The socket reader keeps
+-- its original two views and never receives the attachment schema.
+CREATE SCHEMA IF NOT EXISTS attachments;
+REVOKE ALL ON SCHEMA attachments FROM PUBLIC;
+GRANT USAGE ON SCHEMA attachments TO studio_app;
+CREATE OR REPLACE VIEW attachments.parents WITH (security_barrier=true) AS
+  SELECT "noteId" AS note, raw FROM personal_web.notes;
+GRANT SELECT ON attachments.parents TO studio_app;
+
+CREATE TABLE IF NOT EXISTS attachments.files (
+  id uuid PRIMARY KEY, note text NOT NULL, name text NOT NULL, mime text NOT NULL,
+  size int NOT NULL CHECK (size BETWEEN 1 AND 26214400),
+  sha256 text NOT NULL, created timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS files_note ON attachments.files(note);
+CREATE TABLE IF NOT EXISTS attachments.content (
+  id uuid PRIMARY KEY REFERENCES attachments.files ON DELETE CASCADE,
+  bytes bytea NOT NULL CHECK (octet_length(bytes) BETWEEN 1 AND 26214400)
+);
+-- The latest receipt defines the current set version even after a removal.
+CREATE TABLE IF NOT EXISTS attachments.receipts (
+  actor text NOT NULL, request text NOT NULL, fingerprint text NOT NULL,
+  note text NOT NULL, version int NOT NULL, id uuid NOT NULL,
+  PRIMARY KEY (actor, request), UNIQUE(note, version)
+);
+CREATE TABLE IF NOT EXISTS attachments.parts (
+  actor text NOT NULL, request text NOT NULL, fingerprint text NOT NULL,
+  position int NOT NULL, bytes bytea NOT NULL CHECK (octet_length(bytes) BETWEEN 1 AND 16384),
+  created timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(actor, request, position)
+);
+CREATE INDEX IF NOT EXISTS parts_created ON attachments.parts(created);
+GRANT SELECT, INSERT ON attachments.files, attachments.content, attachments.receipts, attachments.parts TO studio_app;
+GRANT DELETE ON attachments.files, attachments.parts TO studio_app;
 COMMIT;

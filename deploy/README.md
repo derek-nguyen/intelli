@@ -44,11 +44,13 @@ For remote use, first claim the instance through localhost. Then set, for exampl
 
 ## Storage and recovery
 
+The worker creates the attachment schema on startup. For upgrades, back up first and update the worker before enabling the new app. Review existing tokens because personal read and edit grants extend to files. Include file growth in backup planning. To roll back, stop writes, preserve the current database and restore compatible app and worker images together without dropping the attachment schema. Old clients retain Markdown access but cannot show the files.
+
 The [architecture](../doc/architecture.md) describes each service. Keep the project name stable. The `data` volume holds PostgreSQL, including sessions, token hashes, grants, queued writes, notes, history and indexes. The `app-auth` and `worker-auth` volumes contain separate database credentials. The `model` cache is replaceable. Never use `docker compose down -v` on an installation you intend to keep.
 
 - Use `docker compose stop` and `docker compose start` to pause and resume. A normal `docker compose down` preserves named volumes.
 - Schedule encrypted backups outside this stack. For a cold backup, stop all three services, snapshot `data`, `app-auth` and `worker-auth` together with ownership and modes intact, then restart. Record the release and configuration privately with the backup.
-- Rehearse restoring that set to empty volumes in isolation using the same release and PostgreSQL major version. Restore before first startup. Verify login, note IDs, revisions and a cross-session save. A restored snapshot can revive old sessions and tokens. Review access before reconnecting clients.
+- Rehearse restoring that set to empty volumes in isolation using the same release and PostgreSQL major version. Restore before first startup. Verify login, note IDs, revisions and a cross-session save. With the original file source disconnected, compare attachment IDs, names, sizes and SHA-256 checksums from both the owner download and a new authorized MCP session against the original manifest. Check that the ZIP opens offline. A restored snapshot can revive old sessions and tokens. Review access before reconnecting clients.
 
 ## Update one service
 
