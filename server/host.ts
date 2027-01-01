@@ -13,10 +13,13 @@ import { mcp, mcpBody, json } from './mcp.ts';
 import { read } from './queries.ts';
 import { write } from './actions.ts';
 
+import { readProvider, flowCookie } from './host-oidc.ts';
+
 const port = process.env.INTELLI_PORT ?? '3000';
 const configured = process.env.INTELLI_ORIGIN;
 if (configured && (new URL(configured).origin !== configured || new URL(configured).protocol !== 'https:'))
   throw Error('INTELLI_ORIGIN must be an HTTPS origin without a path');
+const provider = readProvider(configured);
 const origins = configured ? [configured] : ['http://localhost:' + port, 'http://127.0.0.1:' + port];
 const studio = hostPool('studio_app', 'studio'),
   workspace = hostPool('studio_reader', 'studio');
@@ -132,7 +135,27 @@ const server = createServer(async (req, res) => {
     )
       return asset(res, path.slice(1));
     const state = await account.state(req);
-    if (get && path === '/auth/state') return send(200, { state });
+    if (get && path === '/auth/state')
+      return send(200, { state, oidc: state === 'login' ? provider?.label : undefined });
+    if (post && path === '/auth/oidc/start' && provider && state === 'login') {
+      const { url: target, cookie } = await provider.start(await json(req));
+      res.setHeader('Set-Cookie', cookie);
+      return send(200, { url: target });
+    }
+    if (get && path === '/auth/oidc/callback' && provider) {
+      let destination = '/?signin=failed';
+      try {
+        const target = await provider.finish(url, req.headers.cookie ?? '');
+        await account.signInOwner(res);
+        destination = target;
+      } catch {
+        // Never reflect provider errors, codes or callback parameters.
+      }
+      res.appendHeader('Set-Cookie', flowCookie + '=; Secure; HttpOnly; Path=/; SameSite=Lax; Max-Age=0');
+      res.writeHead(303, { Location: destination });
+      res.end();
+      return;
+    }
     if (post && (path === '/auth/setup' || path === '/auth/login')) {
       if (path === '/auth/setup' && configured) throw new Problem('forbidden');
       if (!(await account.login(res, await json(req), path === '/auth/setup')))

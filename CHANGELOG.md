@@ -6,6 +6,8 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ### Added
 
+- Self-hosted owners can [sign in with OpenID Connect](deploy/README.md#optional-openid-connect-sign-in) while keeping local password recovery and separate MCP credentials.
+
 - Start Intelli with `docker compose up -d`. Create an owner account on localhost and manage expiring MCP tokens in Settings. Both clients share the same Knowledge Base.
 
 - The Knowledge Base worker indexes existing notes and edits locally so ordinary searches can match both meaning and exact wording.
