@@ -83,8 +83,10 @@ for (const width of [320, 390, 1280]) {
     assert.equal(calendar.x, priorities.x);
     assert.ok(priorities.width <= 780);
     assert.deepEqual(await page.locator('main > section.group').evaluateAll(nodes => nodes.map(node => node.id)), ['priorities', 'calendar']);
-    if (width <= 390) assert.ok(links.y + links.height <= agenda.y);
-    else assert.ok(links.x + links.width <= agenda.x);
+    assert.ok(links.y + links.height <= agenda.y);
+    const local = await page.getByRole('navigation',{name:'Section navigation'}).boundingBox();
+    assert.ok(local && (width<=390 ? local.y+local.height<=agenda.y : local.x+local.width<=agenda.x));
+    assert.equal(await page.getByRole('link',{name:'Knowledge Base'}).count(),0);
     const skip = async () => {
       await page.keyboard.press('Tab');
       assert.ok(await page.locator('.skip:focus').isVisible());
@@ -152,8 +154,13 @@ for (const width of [320, 390, 1280]) {
     assert.equal(await page.locator('#calendar .session').count(), 0);
     await page.locator('.item b').first().evaluate(el => el.textContent = 'LongLabel'.repeat(20));
     await layout();
-    await page.getByRole('link',{name:'Decision review'}).click();
-    assert.equal(await page.locator('[aria-current="page"] b').textContent(), 'Decision review');
+    await page.getByRole('link',{name:'Goals',exact:true}).click();
+    await page.getByRole('heading',{name:'Goals',level:1}).waitFor();
+    assert.equal(await page.locator('.milestone').count(),3);
+    await page.getByRole('link',{name:'Opportunities'}).click();
+    await page.getByRole('heading',{name:'Forecasting studio'}).waitFor();
+    assert.equal(await page.locator('[aria-current="page"]').textContent(), 'Opportunities');
+    assert.equal(await page.locator('[aria-current="location"]').textContent(), 'Decision review');
     await skip();
     await page.keyboard.press('Tab');
     assert.ok(await page.locator('#day:focus').isVisible());
@@ -195,12 +202,13 @@ for (const width of [320, 390, 1280]) {
     await page.waitForURL(url('today'));
     await page.getByRole('heading', {name:'Home', exact:true}).waitFor();
     await page.keyboard.press('Tab');
-    await page.keyboard.press('Tab');
-    assert.ok(await page.getByRole('link', {name:/SEC Filing Analysis.*Market research/})
-      .evaluate(link => link === document.activeElement));
+    const filing = page.getByRole('link', {name:/SEC Filing Analysis.*Market research/});
+    for(let i=0;i<6 && !await filing.evaluate(el=>el===document.activeElement);i++) await page.keyboard.press('Tab');
+    assert.ok(await filing.evaluate(link => link === document.activeElement));
     await page.keyboard.press('Enter');
     await page.waitForURL(url('filing-desk'));
     assert.equal(await page.locator('#fi-count').innerText(), '1');
+    assert.equal(await page.locator('.intelli-sections [aria-current]').textContent(),'Opportunities');
     assert.equal(await page.evaluate(() => localStorage.getItem('filing-desk:workspace:v2')), saved);
     assert.deepEqual(issues, []);
   });

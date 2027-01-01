@@ -9,7 +9,7 @@ const git = (args: string[], input?: string) => execFileSync('git', ['--no-repla
   {input, maxBuffer: 64 * 1024 * 1024});
 const revision = git(['rev-parse','--verify','refs/heads/main^{commit}']).toString().trim();
 const target = join(directory, 'library.json');
-if (existsSync(target) && readFileSync(target,'utf8').startsWith('{"revision":"' + revision + '"')) process.exit(0);
+if (existsSync(target) && readFileSync(target,'utf8').startsWith('{"format":2,"revision":"' + revision + '"')) process.exit(0);
 
 const entries = git(['ls-tree','-rz',revision]).toString().split('\0').flatMap(line => {
   const match = /^100(?:644|755) blob ([a-f0-9]+)\t([^\x00-\x1f]+\.md)$/i.exec(line);
@@ -20,6 +20,19 @@ const entries = git(['ls-tree','-rz',revision]).toString().split('\0').flatMap(l
   return [{oid,path}];
 });
 if (!entries.length) throw Error('Empty projection');
+// One history walk at projection time keeps Git out of the network-facing reader.
+// -z separates paths, with an extra NUL immediately before each commit timestamp.
+const changes = new Map<string,string>();
+const log = git(['log', '--format=%x00%ct', '--name-only', '--no-renames', '-z', revision, '--', '*.md']);
+for (const commit of log.toString().split('\0\0')) {
+  const [seconds, ...paths] = commit.replace(/^\0/, '').split('\0');
+  if (!seconds) continue;
+  const timestamp = new Date(Number(seconds) * 1000).toISOString();
+  for (const file of paths) {
+    const name = file.replace(/^\n/, '');
+    if (name && !changes.has(name)) changes.set(name, timestamp);
+  }
+}
 const data = git(['cat-file','--batch'], entries.map(e => e.oid + '\n').join(''));
 let cursor = 0;
 const decoder = new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
@@ -33,8 +46,8 @@ const notes = entries.map(({oid,path}) => {
   const id = createHash('sha256').update(path).update('\0').update(oid).digest('hex');
   const title = /^title:\s*([^\r\n]+)$/mi.exec(raw.split(/\r?\n---\s*\r?\n/,1)[0].slice(0,2048))?.[1]
     ?.trim().replace(/^["']|["']$/g,'') || /^# (.+)$/m.exec(raw)?.[1] || path.split('/').pop()!.slice(0,-3);
-  return {path,id,title,raw};
+  return {path,id,title,raw,updated:changes.get(path)};
 });
-writeFileSync(target+'.next',JSON.stringify({revision,notes}),{mode:0o600});
+writeFileSync(target+'.next',JSON.stringify({format:2,revision,notes}),{mode:0o600});
 renameSync(target+'.next',target);
 console.log('Indexed',notes.length,'notes at',revision.slice(0,10));

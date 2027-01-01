@@ -29,12 +29,15 @@ try {
     const search=page.getByRole('searchbox');
     await page.locator('.library-row').first().waitFor();
     await fits();
+    const browse=page.getByRole('button',{name:'Browse collection'});
+    if (await browse.isVisible()) await browse.click();
+    await page.getByRole('button',{name:/All notes/}).click();
     await page.getByRole('button',{name:'Next'}).click();
     await page.getByRole('button',{name:'Previous'}).click();
     await search.fill('unmatched-test-837c9bf7');
     await page.getByText(/No matches/).waitFor();
     await search.fill('home.md');
-    await page.locator('.library-row').filter({has:page.getByText('home.md',{exact:true})}).first().click();
+    await page.locator('.library-row').filter({has:page.locator('.note-path',{hasText:'home.md'})}).first().click();
     const article=page.locator('article');
     await article.waitFor();
     await fits();
@@ -46,7 +49,7 @@ try {
     await article.locator('a[href^="#"]').first().click();
     await article.waitFor();
     await fits();
-    await page.getByRole('link',{name:'← Knowledge Base'}).click();
+    await page.getByRole('button',{name:'Close preview'}).click();
     await page.locator('.library-row').first().waitFor();
     await page.getByRole('navigation').getByRole('link',{name:'Home'}).click();
     await page.waitForURL(origin.origin+'/today.html');

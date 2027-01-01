@@ -494,3 +494,18 @@ dialog.kb .builder textarea {
   .ridgeline { width: 28% }
   .workspace-nav:has(.workspace-title) a { padding-inline: 1px }
 }
+
+.integrated { --rail: 232px; grid-template-rows: auto 1fr auto }
+.integrated .intelli-sections { grid-area: 1 / 1 / 2 / -1 }
+.integrated .column { grid-row: 2 / 4; padding-top: 0 }
+.integrated .workspace-nav { min-width: 0; padding-top: 16px }
+.integrated .workspace-nav h2 { margin-block: 12px 4px }
+.integrated .workspace-nav a { padding: 10px; border-radius: 9px }
+.integrated .workspace-nav a[aria-current] { background: var(--rail-hover); color: var(--selected) }
+@media (max-width: 760px) {
+  .integrated { grid-template-columns: minmax(0,1fr); grid-template-rows: auto auto 1fr }
+  .integrated .column { grid-area: 3 / 1 }
+  .integrated .shell-note { grid-area: 1 / 1; align-self: start; margin-top: 13px; font-size: 11px }
+  .integrated .workspace-nav { grid-area: 2 / 1; padding: 4px 8px 8px }
+  .integrated .workspace-nav a { padding: 4px; flex: 1 1 20% }
+}

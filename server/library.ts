@@ -1,20 +1,124 @@
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFileSync, statSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
-type Note = {id:string; path:string; title:string; raw:string};
+type Note = {id:string; path:string; title:string; raw:string; updated?:string};
 type Snapshot = {revision:string; notes:Note[]};
 const [socket, directory, assets, ownerFile, host] = process.argv.slice(2);
 const owner = readFileSync(ownerFile,'utf8').trim();
 if (!owner || !host) throw Error('Missing identity configuration');
 const file = join(directory,'library.json');
+function indexKey(path: string) {
+  return createHash('sha256').update(path).digest('hex').slice(0, 24);
+}
+
+function describe(note: Note) {
+  const {path, id, title, raw, updated} = note;
+  // Extract plain scalar fields and tag lists. Never evaluate Markdown or YAML.
+  const header = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(raw.slice(0, 8192));
+  const fields = new Map<string,string[]>();
+  let field = '';
+  for (const line of (header?.[1] ?? '').split(/\r?\n/)) {
+    const pair = /^([\w-]+):\s*(.*)$/.exec(line);
+    if (pair) field = pair[1].toLowerCase();
+    else if (!/^\s*-\s+/.test(line)) { field = ''; continue; }
+    const value = pair ? pair[2] : line.replace(/^\s*-\s+/, '');
+    if (!field || !value) continue;
+    const values = value.replace(/^\[|\]$/g, '').split(',').map(v => v.trim().replace(/^['"]|['"]$/g, ''))
+      .filter(v => v.length > 0 && v.length <= 100);
+    fields.set(field, [...fields.get(field) ?? [], ...values]);
+  }
+  const folders = path.split('/').slice(0,-1);
+  const category = folders.at(-1) ?? 'Note';
+  const type = fields.get('type')?.[0] || category.replace(/[-_]/g, ' ').replace(/^./, ch => ch.toUpperCase());
+  const topics = [...new Set(['topic','topics','tags'].flatMap(key => fields.get(key) ?? []))];
+  const source = fields.get('author')?.[0] || fields.get('source')?.[0];
+  // A favorite follows content edits. Download and note IDs remain revision-specific.
+  const key = indexKey(path);
+  const item = {id, key, title, path, type, topics, source, updated};
+  return {item, folders, title:title.toLowerCase(), path:path.toLowerCase(),
+    bodyStart:header?.[0].length ?? 0, raw, text:raw.toLowerCase()};
+}
+
+export type LibraryItem = Entry['item'] & {excerpt: string};
+export type LibraryList = NonNullable<ReturnType<typeof listing>>;
+type Entry = ReturnType<typeof describe>;
+function excerpt(entry: Entry, words: string[]) {
+  const start = entry.bodyStart;
+  const hit = words.map(word => entry.text.indexOf(word, start)).find(index => index >= 0);
+  const from = hit === undefined ? start : Math.max(start, hit - 60);
+  let sample = entry.raw.slice(from, from + 450);
+  if (from === start) sample = sample.replace(/^\s*#\s+[^\n]*\n/, '');
+  sample = sample.replace(/\s+/g,' ').trim();
+  return (from > start ? '…' : '') + sample.slice(0,180) + (sample.length > 180 ? '…' : '');
+}
+
 function load() {
   const {revision,notes}: Snapshot = JSON.parse(readFileSync(file,'utf8'));
-  const index = notes.map(({id,title,path,raw}) => ({
-    item:{id,title,path}, key:(title+'\n'+path).toLowerCase(), text:raw.toLowerCase()
-  })).sort((a,b) => Number(b.item.path==='home.md') - Number(a.item.path==='home.md') ||
-    a.item.title.localeCompare(b.item.title));
-  return {revision,index,byId:new Map(notes.map(n => [n.id,n]))};
+  const index = notes.map(describe).sort((a,b) => a.title.localeCompare(b.title) || a.path.localeCompare(b.path));
+  const counts = new Map<string,number>();
+  for (const {folders} of index) {
+    let name = '';
+    for (const part of folders) {
+      name = name ? name+'/'+part : part;
+      counts.set(name,(counts.get(name) ?? 0)+1);
+    }
+  }
+  const facets = {
+    folders:[...new Set(index.flatMap(n=>n.folders.slice(0,1)))].sort(),
+    collections:[...counts].sort(([a],[b])=>a.localeCompare(b)).map(([path,count])=>({path,count})),
+    types:[...new Set(index.map(n=>n.item.type))].sort(),
+    topics:[...new Set(index.flatMap(n=>n.item.topics))].sort(),
+    size:index.length
+  };
+  return {revision,index,facets,byId:new Map(notes.map(n => [n.id,{...n,key:indexKey(n.path)}]))};
+}
+
+function rank(n: Entry, query: string, words: string[]) {
+  if (!query) return 0;
+  if (n.title === query) return 100;
+  if (n.title.includes(query)) return 90;
+  if (n.path.includes(query)) return 80;
+  let weight = 0;
+  for (const word of words) {
+    if (n.title.includes(word)) weight += 6;
+    else if (n.path.includes(word)) weight += 3;
+    else if (n.text.includes(word)) weight++;
+    else return -1;
+  }
+  return weight / words.length + (n.text.includes(query) ? 2 : 0);
+}
+
+function listing(snapshot: ReturnType<typeof load>, params: URLSearchParams) {
+  const {revision,index,facets} = snapshot;
+  const q = (params.get('q') ?? '').trim().toLowerCase();
+  const folder = params.get('folder'), type = params.get('type'), topic = params.get('topic');
+  const since = params.get('since'), sort = params.get('sort');
+  const offset = Number(params.get('offset') || 0);
+  const words = [...new Set(q.split(/\s+/).filter(Boolean))];
+  if (!Number.isSafeInteger(offset) || offset < 0 || q.length > 200) return;
+  const keys = params.get('keys');
+  const order = keys === null ? null : new Map(keys.split(',').map((id,i)=>[id,i]));
+  const matches = [];
+  for (const entry of index) {
+    const n = entry.item;
+    if ((folder && !n.path.startsWith(folder+'/')) || (type && type!==n.type)
+      || (topic && !n.topics.includes(topic)) || (since && (!n.updated || n.updated < since))
+      || (order && !order.has(n.key))) continue;
+    const score = rank(entry,q,words);
+    if (score >= 0) matches.push({entry,score});
+  }
+  // Stable sorting retains alphabetical order for ties, across page boundaries.
+  matches.sort((a,b)=>{
+    if (sort==='title') return 0;
+    if (sort==='updated') return (b.entry.item.updated ?? '').localeCompare(a.entry.item.updated ?? '');
+    if (q) return b.score - a.score;
+    if (order) return order.get(a.entry.item.key)! - order.get(b.entry.item.key)!;
+    return Number(b.entry.item.path==='home.md') - Number(a.entry.item.path==='home.md');
+  });
+  const items = matches.slice(offset,offset+25).map(({entry})=>({...entry.item,excerpt:excerpt(entry,words)}));
+  return {revision, ...facets, items, total:matches.length};
 }
 let current: ReturnType<typeof load> | undefined;
 let stamp = '';
@@ -55,16 +159,8 @@ const server = createServer((req,res) => {
     }
     const {revision,index,byId}=current;
     if (path==='/list') {
-      const q=(url.searchParams.get('q')||'').trim().toLowerCase();
-      const folder=url.searchParams.get('folder')||'';
-      const offset=Number(url.searchParams.get('offset')||0);
-      if (!Number.isSafeInteger(offset)||offset<0||q.length>200) return reply(400);
-      const scoped = index.filter(n=>!folder || n.item.path.startsWith(folder+'/'));
-      const matches = q ? scoped.filter(n=>n.key.includes(q)).concat(
-        scoped.filter(n=>!n.key.includes(q) && n.text.includes(q))) : scoped;
-      const items = matches.slice(offset,offset+25).map(n=>n.item);
-      const folders = [...new Set(index.flatMap(n=>n.item.path.includes('/')?[n.item.path.split('/')[0]]:[]))].sort();
-      return reply(200,JSON.stringify({revision,folders,items,total:matches.length}),'application/json');
+      const data = listing(current, url.searchParams);
+      return data ? reply(200,JSON.stringify(data),'application/json') : reply(400);
     }
     const match = /^\/(note|download)\/([a-f0-9]{64})$/.exec(path);
     const note=match && byId.get(match[2]);

@@ -54,7 +54,11 @@ For each visible component or state, inspect a relevant example on Mobbin. Recor
 
 ## Responsive checks
 
-The desktop shell reserves 260 px for navigation. Home has a maximum reading width of 780 px. Decision review uses up to 1120 px and stacks panels at 1050 px. At 1030 px, row metadata moves below titles. At 760 px, use 16 px gutters and section gaps. Put navigation above the content in document order. Allow context to wrap below a title. Keep the skip link first in the workspace and visible on focus.
+The shared desktop shell reserves 232 px for local navigation below the global section bar. Keep Home, Knowledge Base, Goals and Opportunities in this order. Omit the private reader link outside the paired workspace. The isolated studio keeps its own navigation. Mark the global destination with `aria-current="page"` and the active local view with `aria-current="location"`.
+
+In the reader, keep the search above the results. At widths above 960 px, show the preview alongside results. On narrower screens, let the preview fill the reading area. Keep the originating row and scroll position when closing. Collapse the collection tree behind Browse collection at phone widths.
+
+Home has a maximum reading width of 780 px. Decision review uses up to 1120 px and stacks panels at 1050 px. At 1030 px, row metadata moves below titles. At 760 px, use 16 px gutters and section gaps. Put navigation above the content in document order. Allow context to wrap below a title. Keep the skip link first in the workspace and visible on focus.
 
 ## Decision and time states
 

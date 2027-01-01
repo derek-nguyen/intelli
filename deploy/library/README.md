@@ -10,6 +10,18 @@ The hosted workspace at HTTPS 8452 opens the owner-only reader at `/knowledge` o
 4. Review the service units and source path. Install them under `/etc/systemd/system`, reload systemd and start `intelli-library.service`. The projection runs without network access. The unprivileged reader gets a read-only bind of the snapshot under the protected runtime directory. Its socket must be private. Verify missing and incorrect identities fail and the owner sees the expected source revision. Enable the service and `intelli-projection.timer` at boot.
 5. Use `tailscale serve --bg --https=8452 --set-path=/knowledge unix:/run/intelli-library/http.sock`. Keep the root sample on loopback. Check the other routes are unchanged. Retire the old 8462 listener only after the new URL passes live checks. From the owner device run `node tests/library-browser.ts https://HOST:8452 --preview` to combine the tested web files with live private HTTPS. After the approved app-only Komodo update, repeat without `--preview`. Verify denial on another identity separately. No browser test replaces a physical device check.
 
+## Finding a note
+
+Use the top bar to switch sections. Home, Goals and Opportunities use sample data. The paired Knowledge Base uses the current committed snapshot. Expand a folder to see its children or select it to search all descendants. On a phone, open **Browse collection**.
+
+- **Overview** shows favorites and recently viewed notes. A fresh tab starts with recently updated notes. Choose **All notes** for alphabetical browsing.
+- **Search** matches all typed words across the title, path and Markdown. Exact titles and phrases rank first. Use Ctrl+K or Command+K to focus search. Filter by type, topic and the earliest update date, or change the sort order.
+- **Preview** opens beside the results on wide screens. Use Close or Escape to return. Follow note links or download the original Markdown from the preview.
+- **Favorites** stores up to 200 opaque path keys in this browser. Changing a note at the same path keeps its star. Moving a file requires starring the new path. The reader resolves keys against the current projection. Clear site storage to remove local preferences.
+- **Recently viewed** tracks up to 25 opened notes in this tab. Tab storage also holds the search, selected folders, filters, page, preview ID and scroll positions across section changes. Note contents stay out of browser storage. Storage restrictions can prevent restoring these preferences.
+
+The projection records the most recent Git change for each path in UTC. The first run rebuilds older snapshots even at the same revision. Update the projection script, reader process and built reader assets together on an authorized rollout. Verify the displayed revision and a known change date. Type defaults to the containing folder when absent. Simple Markdown front matter can supply type, author or source, and topics through `topic`, `topics` or `tags`. No note edits are required.
+
 ## Data and recovery
 
 Search covers titles, paths and literal text, including source Markdown. Folder filters and pages narrow results. Paths disambiguate duplicate names. Link resolution tries exact paths and unique filenames. Links to headings open the containing note. A changed file gets a new link. Reopen it from search. Downloads preserve original bytes. Raw HTML remains inert and embedded attachments stay in the vault.
