@@ -4,7 +4,7 @@ import type pg from 'pg';
 import { canPropose, canReport, Problem, workspaceEnabled, type Principal } from './contracts.ts';
 import { read } from './queries.ts';
 import { write } from './actions.ts';
-import { knowledge, knowledgeTools, grants, key, type KnowledgeTool } from './knowledge.ts';
+import { knowledge, knowledgeTools, personalSearchResult, grants, key, type KnowledgeTool } from './knowledge.ts';
 import { json } from './mcp.ts';
 
 // This list is independent of local reviewer routes and newly installed tools.
@@ -52,7 +52,7 @@ export async function privateApi(
   const [path, ...parts] = target.slice('/api/v1/'.length).split('?');
   async function note(name: KnowledgeTool, input: unknown) {
     const result = await knowledge(notePools.reader, notePools.writer, current, name, input, undefined, true);
-    knowledgeTools[name].output.parse(result);
+    (who.client.personal && name === 'search_notes' ? personalSearchResult : knowledgeTools[name].output).parse(result);
     return result;
   }
   if (req.method === 'GET') {

@@ -4,6 +4,10 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+### Added
+
+- Search personal notes by meaning alongside literal text and patterns. Search reports embedding coverage while the worker indexes existing notes and subsequent edits.
+
 ### Changed
 
 - Browse the current personal Knowledge Base revision after an MCP save and download individual notes as Markdown. The reader reports an error when it cannot verify the current database revision.

@@ -12,6 +12,17 @@ Use this path for an active personal collection. Skip the seed import, role setu
 4. If verification fails, stop the new services and restore the prior worker command, mounts, image, proxy files and unit. Allow the previous worker to rebuild its view from the current database. Preserve all newer writes.
 5. Only after recovery and live checks pass, confirm no running container or systemd unit uses the previous `personal/view` and `personal/exports` paths. Inspect both directories for unrelated files, extra mounts or symlinks outside the managed tree. Remove only the obsolete `library.json`, generated revision directories and their `current` pointer. Keep private configuration, encrypted backups, release records and the separate Git vault. Restart and confirm no files regenerate. A later rollback to the file worker needs empty private directories with the old ownership and modes.
 
+## Personal semantic indexing
+
+1. Rehearse with the pinned local MiniLM files. Set `INTELLI_KB_MODEL` to the model directory on the test host. Run `node tests/personal.ts` with the Horizon test variables below. Check a semantic match and a separate pattern hit from the same search.
+2. After review, deploy the compatible Horizon catalog first. Its personal search schema accepts both API versions. Keep the existing connection and permissions. Follow the approved API rollout, then update only the personal worker in its separate project. The worker needs the same read-only model directory as the private API. Keep the web reader and database running.
+3. On first startup the dedicated operator adds a nullable `semantic_index` JSONB column to `kb_collections`. The migration has a short lock timeout and retries in the indexing thread. No reader grant changes or reimport are needed. Include derived vectors in capacity and encrypted backup checks.
+4. Use the original authorized MCP connection to check `search_notes` with a paraphrase and an independent `pattern`. Confirm that `index.indexed` reaches `index.total`, the state is `ready`, the overall result is `complete`, and both methods appear in `matchedBy` across the results. Compare the IDs and passages to the expected notes. Check freshness separately.
+
+The worker commits groups of up to 32 distinct embeddings. It retries after failure, reuses completed work after restart and rechecks stored coverage every 15 minutes. A new note generation invalidates old readiness immediately. Verify receipts independently of indexing. If coverage stops advancing, check worker health, operator migration permissions and the read-only pinned model files. Never change the personal collection marker to force readiness.
+
+For rollback restore the previous worker and app images under the usual lock before reverting the Horizon catalog. Keep all note revisions and the additive column. The previous builds ignore it and continue serving literal search. The next enabled worker reconciles the current generation.
+
 ## Reader setup
 
 - Apply [reader.sql](reader.sql) once as the database administrator in `intelli_personal` with `psql -v ON_ERROR_STOP=1`. Use a private password prompt for `intelli_personal_web` and enable LOGIN. The web role only needs SELECT on the two current-state views. It must have no role memberships or base table access.
@@ -30,7 +41,7 @@ node scripts/personal-knowledge.ts import "$SNAPSHOT"
 ```
 
 4. Stream a custom-format database dump into encrypted storage. Keep the recovery key separately. Restore with `pg_restore --exit-on-error --no-owner --no-acl` into another empty database as its dedicated owner. Compare revisions, current rows and collection metadata. Require zero requests, grants and studio data before using this seed. Compare the snapshot checksum again before activation. If it has changed, reconcile the intended starting point with the owner. Never reimport over an active collection.
-5. The initial revision records provenance. History starts at version one. The seed covers Markdown in the reader, including notes with IDs outside frontmatter. Attachments and prior Git commits stay outside Intelli. Personal search supports literal text and RE2 patterns across all scopes. Expect a degraded semantic branch until an index is provisioned.
+5. The initial revision records provenance. History starts at version one. The seed covers Markdown in the reader, including notes with IDs outside frontmatter. Attachments and prior Git commits stay outside Intelli. Literal text and RE2 search work immediately. The worker builds the personal semantic index after startup.
 
 ## Activate after review and owner approval
 

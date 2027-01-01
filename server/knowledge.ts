@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { type Principal, Problem, parse, id, workspaceEnabled } from './contracts.ts';
 import { lock, transaction } from './db.ts';
 import { publication, publications } from './activity.ts';
+import { indexHealth, personalVectors } from './personal-index.ts';
 import { currentSQL } from './vault.ts';
 import { encoder, type Encoder } from './embedding.ts';
 import { captureRecords, type Note } from './markdown.ts';
@@ -319,6 +320,7 @@ export const knowledgeTools = {
     output: receipt,
   },
 };
+export const personalSearchResult = knowledgeTools.search_notes.output.extend({index: indexHealth.optional()});
 export type KnowledgeTool = keyof typeof knowledgeTools;
 const projectHints: Partial<Record<KnowledgeTool, string>> = {
   save_notes:
@@ -522,7 +524,12 @@ export async function knowledge(
     if (query) {
       if (n && !focus) throw new Problem('not_found');
       let vectors: Map<string, number[]> | null = null;
-      if (snap.model === model.version + ':passages-v1' && snap.dimensions === model.dimensions) {
+      let index: z.infer<typeof indexHealth> | undefined;
+      if (who.client.personal) {
+        const result = await personalVectors(db,snap,notes,model);
+        vectors = result.vectors;
+        index = result.health;
+      } else if (snap.model === model.version + ':passages-v1' && snap.dimensions === model.dimensions) {
         await db.query('SAVEPOINT vectors');
         try {
           const rows = await db.query(
@@ -543,12 +550,15 @@ export async function knowledge(
       );
       return {
         ...meta,
+        ...(s && index ? {index: index.status === 'ready' && hits.branches.semantic !== 'ok'
+          ? {...index, status:'unavailable', reason:'query_failed'} : index} : {}),
         ...(focus ? { id: focus.id, backlinks: backlinks() } : {}),
         status: hits.status,
         branches: hits.branches,
         ...page(hits.items, query, who.client.token, [
           ...binding,
           hits.branches,
+          ...(index && vectors ? [model.version, model.dimensions] : []),
           s?.scope === 'compiled' ? 'rrf60-v1:compiled-v2' : 'rrf60-v1',
         ]),
       };

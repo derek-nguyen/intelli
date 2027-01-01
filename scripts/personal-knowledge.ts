@@ -1,3 +1,4 @@
+import { Worker } from 'node:worker_threads';
 import { readFileSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
 import { database, migrate } from '../server/db.ts';
@@ -38,6 +39,14 @@ async function run() {
       if (!locked.rows[0].ok) throw Error('Another operator is running');
       // A disconnected lock holder must exit rather than race the replacement.
       connection.on('error',()=>process.exit(1));
+      if (process.env.INTELLI_KB_MODEL) {
+        const start = () => {
+          const worker = new Worker(new URL('../server/personal-index-worker.ts', import.meta.url));
+          worker.on('error', () => console.error('Personal index thread failed.'));
+          worker.once('exit', () => setTimeout(start, 10000).unref());
+        };
+        start();
+      }
       for (;;) {
         const active = await processNext(pool,authorized);
         await heartbeat(pool);
@@ -49,5 +58,5 @@ async function run() {
 
 run().catch(()=>{
   console.error('Personal library operation failed. Check the dedicated database and input.');
-  process.exitCode=1;
+  process.exit(1);
 });
