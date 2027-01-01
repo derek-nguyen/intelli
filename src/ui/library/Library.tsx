@@ -1,123 +1,283 @@
-import {Fragment, useEffect, useState, type ReactNode} from 'react';
-import {fromMarkdown} from 'mdast-util-from-markdown';
-import type {RootContent} from 'mdast';
-import {Workspace} from '../Workspace';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ArrowRight, Clock, FolderTree, History, LayoutGrid, LibraryBig, Maximize2, Minimize2, Search, SlidersHorizontal, Star, X } from 'lucide-react';
+import type { LibraryList } from '../../../server/library.ts';
+import { Workspace } from '../Workspace';
+import { Collections } from './Collections';
+import { Markdown, type Reading } from './Markdown';
+import { FavoriteButton, NoteIcon, NoteRow } from './NoteRow';
+import { defaults, labels, preferences, remember, resume, saveFavorites, validId, type View } from './libraryState';
 
-import {NoteRow, type Item} from './NoteRow';
-type Listing = {items:Item[]; total:number; revision:string; folders:string[]};
-type Reading = {note:Item & {raw:string}; revision:string; paths:[string,string][]};
-
-// Render a bounded set of elements. Never load embedded files, remote images or raw HTML.
-function Markdown({note,paths}:Reading) {
-  const exact=new Map(paths);
-  const names=new Map<string,string|null>();
-  for (const [path,id] of paths) {
-    const name=path.split('/').pop()!;
-    names.set(name,names.has(name)?null:id);
-  }
-  function link(target:string, label:ReactNode, wiki=false) {
-    if (/^https?:\/\//i.test(target)) return <a href={target} rel="noreferrer noopener" target="_blank">{label}</a>;
-    let path=target.split('#')[0].trim();
-    if (!path) return label;
-    try { path=decodeURIComponent(path); } catch { return label; }
-    if (!path.endsWith('.md')) path+='.md';
-    const parts=note.path.split('/').slice(0,-1);
-    for(const part of path.split('/')) {
-      if(part==='..') parts.pop();
-      else if(part && part!=='.') parts.push(part);
-    }
-    const relative=exact.get(parts.join('/'));
-    const id=(wiki?exact.get(path):relative) ?? (wiki?relative:exact.get(path)) ?? names.get(path);
-    return id?<a href={'#'+id}>{label}</a>:label;
-  }
-  function render(node:RootContent):ReactNode {
-    const children='children' in node?node.children.map((c,i)=><Fragment key={i}>{render(c)}</Fragment>):null;
-    switch(node.type) {
-      case 'text': return node.value.split(/(\[\[[^\]\n]+\]\])/g).map((text,i)=>{
-        if(i%2===0) return text;
-        const [target,label]=text.slice(2,-2).split('|');
-        return <Fragment key={i}>{link(target,label||target,true)}</Fragment>;
-      });
-      case 'paragraph': return <p>{children}</p>;
-      case 'heading': return node.depth<=2?<h2>{children}</h2>:<h3>{children}</h3>;
-      case 'strong': return <strong>{children}</strong>;
-      case 'emphasis': return <em>{children}</em>;
-      case 'blockquote': return <blockquote>{children}</blockquote>;
-      case 'list': return node.ordered?<ol>{children}</ol>:<ul>{children}</ul>;
-      case 'listItem': return <li>{children}</li>;
-      case 'inlineCode': return <code>{node.value}</code>;
-      case 'code': return <pre>{node.value}</pre>;
-      case 'link': return link(node.url,children);
-      case 'image': return node.alt;
-      case 'thematicBreak': return <hr/>;
-      case 'break': return <br/>;
-      case 'html': return node.value;
-      default: return children;
-    }
-  }
-  const body=note.raw.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\s*(?:\n|$)/,'');
-  return <article>{fromMarkdown(body).children.map((node,i)=>
-    i===0 && node.type==='heading' && node.depth===1 && body.startsWith('# '+note.title+'\n') ?
-      null : <Fragment key={i}>{render(node)}</Fragment>)}</article>;
+// Never display the preceding URL's data while its replacement is in flight.
+function useRead<T>(url:string, deny:()=>void, delay=0) {
+  const [result,setResult] = useState<{url:string; data?:T}>();
+  useEffect(()=>{
+    if (!url) { setResult(undefined); return; }
+    const controller = new AbortController();
+    const timer = setTimeout(async()=>{
+      try {
+        const response = await fetch(url,{signal:controller.signal,cache:'no-store'});
+        if (response.status===401 || response.status===403) { deny(); return; }
+        if (!response.ok) throw Error();
+        const data:T = await response.json();
+        if (!controller.signal.aborted) setResult({url,data});
+      } catch {
+        if (!controller.signal.aborted) setResult({url});
+      }
+    },delay);
+    return ()=>{clearTimeout(timer); controller.abort();};
+  },[url,deny,delay]);
+  return result?.url===url ? result : undefined;
 }
 
-
+const views = [
+  ['overview',LayoutGrid], ['all',LibraryBig], ['favorites',Star], ['recent',History], ['updated',Clock],
+] as const;
+const hashId = () => validId(location.hash.slice(1)) ? location.hash.slice(1) : '';
+const listUrl = (params:URLSearchParams) => '/knowledge/list?'+params;
 
 export function Library() {
-  const [id,setId]=useState(location.hash.slice(1));
-  const [query,setQuery]=useState('');
-  const [folder,setFolder]=useState('');
-  const [offset,setOffset]=useState(0);
-  const [result,setResult]=useState<{url:string;data?:Reading|Listing}>();
-  const url=id?'/knowledge/note/'+(/^[a-f0-9]{64}$/.test(id)?id:'missing'):'/knowledge/list?'+new URLSearchParams({q:query,folder,offset:String(offset)});
-  useEffect(()=>{
-    const change=()=>{setId(location.hash.slice(1));window.scrollTo(0,0)};
-    window.addEventListener('hashchange',change);
-    return ()=>window.removeEventListener('hashchange',change);
+  const [denied,setDenied] = useState(false);
+  const deny = useCallback(()=>{
+    remember(null);
+    setDenied(true);
   },[]);
+  return denied ? <main className="library-denied"><h1>Private workspace</h1>
+    <p role="alert">Access denied. <a href="/knowledge">Check access again</a></p></main> :
+    <Reader deny={deny}/>;
+}
+
+function Reader({deny}: {deny:()=>void}) {
+  const [saved] = useState(resume);
+  const [criteria,setCriteria] = useState<typeof defaults>(()=>({
+    view:saved.view, folder:saved.folder, offset:saved.offset, q:saved.q,
+    type:saved.type, topic:saved.topic, since:saved.since, sort:saved.sort,
+  }));
+  const {q,view,folder,offset,topic,type,since,sort} = criteria;
+  const [open,setOpen] = useState(saved.open);
+  const [stars,setStars] = useState(preferences);
+  const [recent,setRecent] = useState(saved.recent);
+  // Do not reorder the list under the reader when a note opens.
+  const [viewed,setViewed] = useState(saved.selected ? saved.viewed : saved.recent);
+  const [selected,setSelected] = useState(()=>hashId() || (!location.hash && validId(saved.selected) ? saved.selected : ''));
+  const [wide,setWide] = useState(false);
+  const [filters,setFilters] = useState(!!(topic||type||since));
+  const [browse,setBrowse] = useState(false);
+  const [notice,setNotice] = useState('');
+  const listBox = useRef<HTMLDivElement>(null);
+  const preview = useRef<HTMLElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const origin = useRef(saved.origin);
+  const restoreY = useRef(saved.y);
+  const previewY = useRef(saved.previewY);
+  const previous = useRef(selected);
+  const filterCount = [topic,type,since].filter(Boolean).length;
+  const searching = !!q.trim();
+  const overview = view==='overview' && !searching && !filterCount;
+  const byVisit = view==='recent' || (overview && viewed.length>0);
+  const ordered = view==='favorites' || byVisit;
+  const alphabetical = view==='all' && !searching;
+  const params = new URLSearchParams({q,folder,topic,type,since,offset:String(offset),
+    sort:sort || (searching || ordered ? '' : alphabetical ? 'title' : 'updated')});
+  if (ordered) params.set('keys',(view==='favorites'?stars:viewed).join(','));
+  const result = useRead<LibraryList>(listUrl(params),deny,140);
+  const list = result?.data;
+  const savedList = useRead<LibraryList>(overview && stars.length ?
+    listUrl(new URLSearchParams({keys:stars.join(',')})) : '',deny);
+  const favorites = savedList?.data;
+  const reading = useRead<Reading>(selected ? '/knowledge/note/'+selected : '',deny);
+  const note = reading?.data?.note;
+
+  // Keep view history out of note bodies, the URL and durable browser storage.
   useEffect(()=>{
-    const controller=new AbortController();
-    const timer=setTimeout(async()=>{
-      try {
-        const response=await fetch(url,{signal:controller.signal,cache:'no-store'});
-        if(!response.ok) throw Error();
-        const data=await response.json();
-        if(!controller.signal.aborted) setResult({url,data});
-      } catch { if (!controller.signal.aborted) setResult({url}); }
-    },id?0:150);
-    return ()=>{clearTimeout(timer);controller.abort()};
-  },[url,id]);
-  const data=result?.url===url?result.data:undefined;
-  const list=data && 'items' in data?data:undefined;
-  const read=data && 'note' in data?data:undefined;
-  function page(next:number) {setOffset(next); window.scrollTo(0,0)}
-  return <Workspace active="knowledge" label="Private · Read only">
-    <div className="library">
-      <header className="page-bar">
-        <div>{id && <a className="library-back" href="#">← Knowledge Base</a>}
-          <h1>{read?.note.title || 'Knowledge Base'}</h1>
-          <p className="subtitle">{read?.note.path || 'Second Brain'}{data && ' · '+data.revision.slice(0,8)}</p>
+    function leave() {
+      remember({...criteria, open, recent, viewed, selected, origin:origin.current,
+        y:selected ? restoreY.current : listBox.current?.scrollTop ?? 0,previewY:preview.current?.scrollTop ?? 0});
+    }
+    // A restored browser snapshot must pass the owner check again.
+    function resumePage(event:PageTransitionEvent) { if (event.persisted) location.reload(); }
+    window.addEventListener('pageshow',resumePage);
+    window.addEventListener('pagehide',leave);
+    return ()=>{
+      window.removeEventListener('pagehide',leave);
+      window.removeEventListener('pageshow',resumePage);
+    };
+  },[criteria,open,recent,viewed,selected]);
+  useEffect(()=>{
+    if (!location.hash && validId(saved.selected)) history.replaceState(null,'','#'+saved.selected);
+    function change() {
+      setSelected(hashId());
+      setWide(false);
+    }
+    function keyboard(event:KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase()==='k') {
+        event.preventDefault();
+        close();
+        requestAnimationFrame(()=>{input.current?.focus(); input.current?.select();});
+      } else if (event.key==='Escape') {
+        if (location.hash && hashId()) close();
+        else setBrowse(false);
+      }
+    }
+    window.addEventListener('hashchange',change);
+    window.addEventListener('keydown',keyboard);
+    return ()=>{
+      window.removeEventListener('hashchange',change);
+      window.removeEventListener('keydown',keyboard);
+    };
+  },[saved]);
+  useLayoutEffect(()=>{
+    if (selected) previous.current = selected;
+    if (!list || !listBox.current) return;
+    listBox.current.scrollTop = restoreY.current;
+    if (!selected) restoreY.current = 0;
+    if (!selected && previous.current) {
+      const links = listBox.current.querySelectorAll<HTMLAnchorElement>('a[href^="#"]');
+      const target = Array.from(links).find(a=>a.hash==='#'+origin.current);
+      (target ?? input.current)?.focus({preventScroll:true});
+    }
+    previous.current = selected;
+  },[list,selected]);
+  useLayoutEffect(()=>{
+    if (!selected) return;
+    preview.current?.focus({preventScroll:true});
+    if (note) {
+      preview.current!.scrollTop = previewY.current;
+      previewY.current = 0;
+      setRecent(old=>[note.key,...old.filter(k=>k!==note.key)].slice(0,25));
+    }
+  },[selected,note]);
+
+  function close() {
+    history.replaceState(null,'',location.pathname);
+    setSelected('');
+    setWide(false);
+  }
+  function update(next:Partial<typeof defaults>) {
+    restoreY.current=0;
+    if (selected) close();
+    setCriteria(old=>({...old,offset:0,...next}));
+    setBrowse(false);
+  }
+  function navigate(view:View, folder='') {
+    setViewed(recent);
+    update({...defaults,view,folder});
+    setFilters(false);
+  }
+  function toggle(key:string) {
+    const next = stars.includes(key) ? stars.filter(k=>k!==key) : [key,...stars];
+    if (next.length>200) { setNotice('Remove a favorite before adding another. This browser holds 200 favorites.'); return; }
+    setNotice(saveFavorites(next) ? '' : 'Browser storage is unavailable. Favorites will last until you leave.');
+    setStars(next);
+    if (view==='favorites' && list?.items.length===1 && offset) update({offset:offset-25});
+  }
+
+  const navigation = <div className="library-nav">
+    <button className="browse" aria-expanded={browse} onClick={()=>setBrowse(!browse)}>
+      <FolderTree aria-hidden="true"/>{folder || 'Browse collection'}</button>
+    <div className={browse?'nav-links expanded':'nav-links'}>
+      {views.map(([name,Icon])=><button key={name} onClick={()=>navigate(name)}
+        aria-current={!folder && view===name?'location':undefined}>
+        <Icon aria-hidden="true"/>{labels[name]}{name==='all' && <small>{list?.size}</small>}
+      </button>)}
+      <h2>Collections</h2>
+      {list && <Collections collections={list.collections} selected={folder} open={open}
+        toggle={path=>setOpen(old=>old.includes(path)?old.filter(p=>p!==path):[...old,path])}
+        choose={path=>navigate('all',path)}/>}
+    </div>
+  </div>;
+
+  return <Workspace active="knowledge" label="Private · Read only" navigation={navigation}>
+    <div className={'library'+(selected?' previewing':'')+(wide?' full':'')}>
+      <div className="library-list">
+        <header className="library-heading">
+          <h1>Knowledge Base</h1>
+          <span>Second Brain{list && ' · '+list.revision.slice(0,8)}</span>
+        </header>
+        <div className="library-filter">
+          <label className="library-search"><Search size={19} aria-hidden="true"/>
+            <input type="search" ref={input} aria-label="Search notes" placeholder="Search notes"
+              maxLength={200} value={q} onChange={e=>update({q:e.target.value,sort:''})}/>
+            <kbd>{navigator.platform.startsWith('Mac')?'⌘ K':'Ctrl K'}</kbd>
+          </label>
+          <button aria-expanded={filters} onClick={()=>setFilters(!filters)} aria-label="Filters">
+            <SlidersHorizontal aria-hidden="true" size={17}/><span>Filters</span>{filterCount || ''}
+          </button>
         </div>
-        {read && <a className="library-action" href={'/knowledge/download/'+read.note.id} download>Download Markdown</a>}
-      </header>
-      {!id && <div className="library-filter">
-        <input type="search" aria-label="Search notes" placeholder="Search titles, paths and text" maxLength={200}
-          value={query} onChange={e=>{setQuery(e.target.value);setOffset(0)}}/>
-        <select aria-label="Folder" value={folder} onChange={e=>{setFolder(e.target.value);setOffset(0)}}>
-          <option value="">All folders</option>
-          {(list?.folders || (folder?[folder]:[])).map(f=><option key={f}>{f}</option>)}
-        </select>
-      </div>}
-      {result?.url!==url?<p role="status">Loading…</p>:!data?<p role="alert">Couldn’t open this view. <a href="/knowledge">Reload the library</a></p>:null}
-      {list && <section className="group">
-        <div className="heading"><h2 role="status">{list.total? (offset+1)+'–'+(offset+list.items.length)+' of '+list.total+' notes':'No matches. Try a different phrase or folder.'}</h2></div>
-        {list.items.map(item=><NoteRow key={item.id} item={item}/>)}
-        <div className="library-paging">
-          {offset>0 && <button onClick={()=>page(offset-25)}>Previous</button>}
-          {offset+25<list.total && <button onClick={()=>page(offset+25)}>Next</button>}
+        {filters && <div className="library-options">
+          <label>Type<select value={type} onChange={e=>update({type:e.target.value})}>
+            <option value="">All types</option>
+            {(list?.types ?? [type]).filter(Boolean).map(t=><option key={t}>{t}</option>)}
+          </select></label>
+          <label>Topic<select value={topic} onChange={e=>update({topic:e.target.value})}>
+            <option value="">All topics</option>
+            {(list?.topics ?? [topic]).filter(Boolean).map(t=><option key={t}>{t}</option>)}
+          </select></label>
+          <label>Updated since<input type="date" value={since} onChange={e=>update({since:e.target.value})}/></label>
+          <button onClick={()=>update({type:'',topic:'',since:''})}>Clear filters</button>
+        </div>}
+        {notice && <p role="status">{notice}</p>}
+        <div className="library-results" ref={listBox} onClick={event=>{
+          const link = (event.target as Element).closest('a');
+          if (link?.hash) { origin.current=link.hash.slice(1); restoreY.current=listBox.current!.scrollTop; }
+        }}>
+          {folder && <div className="library-trail"><button onClick={()=>navigate('all')}>All notes</button>
+            {folder.split('/').map((name,i,parts)=><span key={i}> / <button onClick={()=>navigate('all',parts.slice(0,i+1).join('/'))}>{name}</button></span>)}
+          </div>}
+          {!result ? <p role="status">Loading notes…</p> : !list ?
+            <p role="alert">Couldn’t load the library. <a href="/knowledge">Retry</a></p> : <>
+            {overview && <>
+              <div className="library-bar"><h2><Star/>Favorites</h2>
+                <button onClick={()=>navigate('favorites')}>View all <ArrowRight size={16}/></button>
+              </div>
+              {favorites?.items.length ? <div className="favorite-notes">
+                {favorites.items.slice(0,3).map(n=><a href={'#'+(n.noteId ?? n.id)} key={n.id}>
+                  <NoteIcon type={n.type}/><b>{n.title}</b><small>{n.type}</small>
+                </a>)}
+              </div> : <p className="star-hint">{!stars.length ? 'Star a note to keep it here.' :
+                !savedList ? 'Loading favorites…' : !favorites ? 'Couldn’t load favorites.' : 'Saved notes are no longer available.'}</p>}
+            </>}
+            <div className="library-bar">
+              <h2>{searching?'Search results':folder?folder.split('/').at(-1):overview?(byVisit?'Recently viewed':'Recently updated'):view==='overview'?'Filtered notes':labels[view]}</h2>
+              <select aria-label="Sort notes" value={sort} onChange={e=>update({sort:e.target.value})}>
+                <option value="">{searching?'Relevance':ordered?(byVisit?'Last viewed':'Last starred'):alphabetical?'Title A–Z':'Last updated'}</option>
+                {(searching||ordered||alphabetical) && <option value="updated">Last updated</option>}
+                {!alphabetical && <option value="title">Title A–Z</option>}
+              </select>
+            </div>
+            {list.items.length ? <>
+              <p className="library-total" role="status">{list.total===1?'1 note':(offset+1)+'–'+(offset+list.items.length)+' of '+list.total+' notes'}</p>
+              <div className="group">{list.items.map(item=>
+                <NoteRow key={item.id} item={item} query={q} selected={selected===item.id || selected===item.noteId}
+                  showPath={list.items.some(n=>n.id!==item.id && n.title===item.title)}
+                  favorite={stars.includes(item.key)} toggle={()=>toggle(item.key)}/>)}</div>
+              <div className="library-paging">
+                {offset>0 && <button onClick={()=>update({offset:offset-25})}>Previous</button>}
+                {offset+25<list.total && <button onClick={()=>update({offset:offset+25})}>Next</button>}
+              </div>
+            </> : <div className="library-empty">
+              <p role="status">{!searching && !filterCount && view==='recent'?'Open a note to see it here.':
+                !searching && !filterCount && view==='favorites'?'Star a note to keep it here.':'No matches. Try a different phrase or collection.'}</p>
+              <button onClick={()=>navigate('all')}>Show all notes</button>
+            </div>}
+          </>}
         </div>
-      </section>}
-      {read && <Markdown {...read}/>}
+      </div>
+      {selected && <aside className="note-preview" aria-label="Note preview" ref={preview} tabIndex={-1}>
+        <div className="preview-actions">
+          <button onClick={close} aria-label="Close preview"><X aria-hidden="true" size={18}/>Close</button>
+          {note && <FavoriteButton title={note.title} favorite={stars.includes(note.key)} toggle={()=>toggle(note.key)}/>}
+          <button className="expand" onClick={()=>setWide(!wide)} aria-label={wide?'Shrink preview':'Expand preview'}>
+            {wide?<Minimize2 size={18}/>:<Maximize2 size={18}/>}
+          </button>
+        </div>
+        {!reading ? <p role="status">Opening note…</p> : !reading.data ?
+          <p role="alert">This note is unavailable. Close the preview and search again.</p> : <>
+          <h2>{reading.data.note.title}</h2>
+          <p className="subtitle">{reading.data.note.path} · {reading.data.revision.slice(0,8)}</p>
+          <a className="library-action" href={'/knowledge/download/'+reading.data.note.id} download>Download Markdown</a>
+          <Markdown {...reading.data}/>
+        </>}
+      </aside>}
     </div>
   </Workspace>;
 }

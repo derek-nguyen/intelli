@@ -42,3 +42,37 @@
   --wash: #D6F6ED;
   --transition: 160ms ease;
 }
+
+/* Shared by the workspace pages and the standalone filing desk. */
+.intelli-sections {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px;
+  font: 600 14px/1.35 var(--font); padding: 10px 12px;
+  background: var(--frame); color: var(--canvas); border-bottom: 1px solid var(--rail-hover);
+}
+.intelli-sections .brand {
+  display: flex; align-items: center; gap: 9px; padding: 0 12px;
+  font-size: 25px; font-weight: 800; letter-spacing: -.05em;
+  box-sizing: border-box; width: calc(var(--rail, 232px) - 16px);
+}
+.intelli-sections .brand svg { box-sizing: border-box; width: 32px; height: 32px; padding: 6px; border-radius: 8px; background: var(--selected); fill: var(--frame) }
+.intelli-sections .brand path + path { fill: var(--primary) }
+.intelli-sections a {
+  display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px;
+  padding: 0 14px; color: inherit; border-radius: 9px; text-decoration: none; font-weight: 650;
+}
+.intelli-sections a[href]:hover { background: var(--rail-hover) }
+.intelli-sections a:focus-visible { outline: 2px solid var(--selected); outline-offset: 1px }
+.intelli-sections a[aria-current] { color: var(--frame); background: var(--selected); font-weight: 750 }
+@media (max-width: 960px) {
+  .intelli-sections .brand { width: auto; margin-right: auto }
+  .intelli-sections a { padding: 0 9px; font-size: 13px }
+}
+@media (max-width: 760px) {
+  .intelli-sections { padding: 6px; gap: 2px }
+  .intelli-sections .brand { width: 100%; font-size: 21px; padding: 3px 8px 6px }
+  .intelli-sections .brand svg { width: 26px; height: 26px; padding: 5px }
+  .intelli-sections a { flex: 1 1 auto; font-size: 12px; gap: 3px; flex-direction: column; padding: 3px; text-align: center }
+}
+@media (max-width: 370px) {
+  .intelli-sections a { font-size: 11px; padding-inline: 1px }
+}

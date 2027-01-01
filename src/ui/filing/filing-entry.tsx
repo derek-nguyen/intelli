@@ -1,4 +1,5 @@
 import { Brief, Comparison, Evidence, FindingActions, SourceLink } from './FindingViews';
+import { Sections } from '../Workspace';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { FilingNavigation, FindingQueue } from './FilingNavigation';
@@ -11,6 +12,11 @@ import { ownerChange, OwnershipPanel, ownerRestore, ownerSummary } from './owner
 import { intakeDocument, intakeFinding, IntakeForm, intakeKeep, intakeMeta, intakePacket,
   intakeRestore, IntakeResults, intakeSubmit, type Clip, type ScanResult } from './intake.ts';
 import { parseBundle, type Filing } from './import.ts';
+
+const navigation = document.getElementById('intelli-navigation');
+if (navigation && document.documentElement.hasAttribute('data-filing-standalone')) {
+  createRoot(navigation).render(<Sections active="filing-desk"/>);
+}
 
 type Ownership = ReturnType<typeof ownerRestore>;
 interface Workspace {
