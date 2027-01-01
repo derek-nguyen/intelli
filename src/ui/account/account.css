@@ -2,18 +2,20 @@ body {
   background: var(--background);
 }
 header,
-.agent,
+.account-title,
 .actions,
 h2,
-main a,
 button,
 .check {
   display: flex;
   align-items: center;
   gap: var(--space-2);
 }
+.account-title { justify-content: space-between; flex-wrap: wrap }
+.settings summary { padding-block: 10px; font-weight: 650 }
+.settings ol { padding-left: 22px; font-size: var(--support); color: var(--muted) }
+.settings li + li { margin-top: 8px }
 header {
-  justify-content: space-between;
   padding: 12px 4vw;
   background: var(--frame);
   min-height: 68px;
@@ -118,18 +120,9 @@ code {
   padding: 12px;
   user-select: all;
 }
-code,
-.agent div {
+code {
   overflow-wrap: anywhere;
   min-width: 0;
-}
-.agent {
-  justify-content: space-between;
-  border-top: 1px solid var(--line);
-  padding-top: 16px;
-}
-.agent button {
-  color: var(--warning);
 }
 .actions {
   flex-wrap: wrap;

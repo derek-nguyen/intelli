@@ -495,6 +495,39 @@ dialog.kb .builder textarea {
   .workspace-nav:has(.workspace-title) a { padding-inline: 1px }
 }
 
+.agent {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+  border-top: 1px solid var(--line); padding-block: var(--space-4);
+}
+.agent div { min-width: 0; overflow-wrap: anywhere }
+.agent p { font-size: var(--support); color: var(--muted) }
+.agent-error { background: var(--warning-bg); color: var(--warning); padding: var(--space-3) }
+.agent button, .agent-error button {
+  display: block; color: var(--warning); background: var(--canvas);
+  border: 1px solid var(--control-border); border-radius: var(--radius-control);
+  min-height: 44px; font: 700 var(--support) var(--font); padding-inline: 12px;
+}
+.agent-error button { margin-top: 8px }
+@media (max-width: 480px) {
+  .agent { flex-direction: column; align-items: flex-start }
+}
+.owner-sections { --rail: 232px }
+.owner-sections a[aria-current]:hover,
+.owner-sections a[aria-busy="true"] {
+  background: var(--selected);
+  color: var(--frame);
+}
+.owner-sections:has([aria-busy="true"]) a[aria-current] {
+  color: var(--rail-muted);
+  background: transparent;
+}
+.opening {
+  position: fixed; top: var(--space-3); right: var(--space-3); z-index: 10;
+  padding: 10px 14px; border-radius: var(--radius-control);
+  background: var(--canvas); color: var(--ink); border: 1px solid var(--link);
+  pointer-events: none;
+}
+.app-loading { padding: var(--space-5); background: var(--frame); color: var(--canvas) }
 .integrated { --rail: 232px; grid-template-rows: auto 1fr auto }
 .integrated .intelli-sections { grid-area: 1 / 1 / 2 / -1 }
 .integrated .column { grid-row: 2 / 4; padding-top: 0 }

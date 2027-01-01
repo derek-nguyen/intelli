@@ -2,11 +2,13 @@ import { useState, type ReactNode } from 'react';
 import { Panel } from '../Workspace';
 import { Reviewer, VerdictForm, submit, type ReviewerProps } from './Reviewer';
 import type { Change, Event } from '../../../server/contracts.ts';
+import type { Row } from '../../../ontology/records.ts';
 import type { GoalView } from '../../../server/queries.ts';
 
 export interface GoalsData {
   goals: GoalView[];
   pending: Event[];
+  evidence?: Map<string, Pick<Row, 'id' | 'label' | 'source' | 'effective'>>;
   history: Event[];
 }
 export interface Props extends ReviewerProps {
@@ -20,6 +22,7 @@ function Entry({
   type = 'text',
   optional,
   initial,
+  hint,
   children,
 }: {
   label: string;
@@ -27,6 +30,7 @@ function Entry({
   type?: string;
   optional?: boolean;
   initial?: string;
+  hint?: string;
   children?: ReactNode;
 }) {
   return (
@@ -35,6 +39,7 @@ function Entry({
       {children ?? (
         <input
           name={name}
+          aria-describedby={hint}
           type={type}
           required={!optional}
           defaultValue={initial}
@@ -76,7 +81,8 @@ function describe(change: Change) {
   }
 }
 function comparison(goal: GoalView | undefined, change: Change) {
-  if (!goal || change.action === 'create_goal') return 'New goal';
+  if (change.action === 'create_goal') return 'New goal';
+  if (!goal) return 'Current goal unavailable';
   const previous =
     change.action === 'set_milestone'
       ? goal.milestones.find((m) => m.label === change.tier)
@@ -87,18 +93,31 @@ function comparison(goal: GoalView | undefined, change: Change) {
 export function ReviewRequest({
   proposal,
   goal,
+  evidence,
   reviewer,
 }: {
   proposal: Event;
+  evidence?: GoalsData['evidence'];
   goal?: GoalView;
   reviewer: ReviewerProps;
 }) {
+  const { change } = proposal;
   const stale = !!goal && proposal.expectedVersion !== goal.version;
+  const subject = change.action === 'create_goal' ? change.label : goal?.label ?? 'Goal unavailable';
+  const title = change.action === 'create_goal' ? 'Create goal' :
+    change.action === 'record_progress' ? 'Report progress for ' + change.period :
+    'Set ' + (change.tier === 'aspiration' ? 'aspirational' : change.tier) + ' milestone';
+  const effect = change.action === 'create_goal' ? 'creates this goal using the proposed unit' :
+    change.action === 'record_progress' ? 'adds a dated report and leaves verified income unchanged' :
+    'sets this milestone and keeps the previous value in history';
+  // The hosted studio namespace can also contain owner-created goals.
+  // Only the fixture goals carry the source assigned by ontology/studio.ts.
+  const synthetic = !document.body.dataset.hosted || goal?.source === 'notes/' + goal?.id;
   return (
     <div className="request">
-      <h3>
-        {goal?.label ?? 'Create a goal'} · {proposal.client}
-      </h3>
+      <h3>{title} · {subject}</h3>
+      {synthetic && <strong className="studio-label">Synthetic studio data</strong>}
+      <p>Proposed by {proposal.client} · {proposal.recordedAt.slice(0, 10)}</p>
       <div className="compare">
         <div>
           <small>Current</small>
@@ -109,8 +128,20 @@ export function ReviewRequest({
           <b>{describe(proposal.change)}</b>
         </div>
       </div>
-      <p>{proposal.reason}</p>
-      {!!proposal.evidenceIds.length && <p>Evidence · {proposal.evidenceIds.join(', ')}</p>}
+      <p><b>Reason</b> · <span>{proposal.reason || 'No reason provided.'}</span></p>
+      {proposal.evidenceIds.length ? (
+        <div className="proposal-evidence">
+          <b>Supporting evidence</b>
+          <ul>{[...new Set(proposal.evidenceIds)].map(id => {
+            const item = evidence?.get(id);
+            return <li key={id}>{item
+              ? <>{item.label} · {item.source} · <time>{item.effective}</time> · {id}</>
+              : <>Evidence unavailable · {id}</>}
+            </li>;
+          })}</ul>
+        </div>
+      ) : <p>No supporting evidence linked.</p>}
+      <p>Approval {effect}. Rejection closes the request without applying it.</p>
       {stale && <p className="warning">The goal changed. Reject this suggestion and request a fresh one.</p>}
       <VerdictForm {...reviewer} proposalId={proposal.proposalId}
         expectedVersion={proposal.expectedVersion} stale={stale} />
@@ -145,7 +176,7 @@ function GoalDetails({ goal, save, busy }: { goal: GoalView; save: Props['save']
               ? report.source + ' · ' + report.effective + ' · ' + report.client
               : 'No measurement for this period'}
           </p>
-          <p className="subtitle">Reports leave verified income unchanged.</p>
+          <p className="subtitle">Verified income counts payment receipts. A progress report is a separate measurement.</p>
         </div>
         {amounts.map((label) => {
           const target = goal.milestones.find((m) => m.label === label);
@@ -187,10 +218,17 @@ function GoalDetails({ goal, save, busy }: { goal: GoalView; save: Props['save']
               })
             )}
           >
-            <Entry name="value" label={'Amount (' + goal.unit + ')'} type="number" />
+            <p className="report-hint" id="amount-hint">
+              {goal.unit.toLowerCase() === 'points'
+                ? 'Points are your own scoring scale for this goal. Use the same scale as its milestones.'
+                : 'Enter a whole number in ' + goal.unit + ' for this goal.'}
+              {' '}The latest observation for the period sets reported progress. Intelli uses this value once. Only payment receipts count toward verified income.
+            </p>
+            <Entry name="value" label={'Amount (' + goal.unit + ')'} type="number" hint="amount-hint" />
             <Entry name="period" label="Period (YYYY or YYYY-MM)" initial={period} />
             <Entry name="observedOn" label="Observation date" type="date" initial={date()} />
-            <Entry name="source" label="Source" />
+            <Entry name="source" label="Source" hint="source-hint" />
+            <p className="report-hint" id="source-hint">Name where the figure came from, such as a weekly tally or a dated statement.</p>
             <button className="primary" disabled={busy}>
               Save report
             </button>
@@ -280,20 +318,21 @@ export function Goals({ data, ...reviewer }: Props) {
             </details>
           </div>
           {goal && <GoalDetails goal={goal} key={goal.id + '-' + goal.version} save={save} busy={busy} />}
-          <section id="requests">
+          <section id="requests" tabIndex={-1}>
             <Panel title="Review requests">
               {!data.pending.length && <p>No pending changes.</p>}
               {data.pending.map((p) => (
                 <ReviewRequest
                   key={p.proposalId}
                   proposal={p}
+                  evidence={data.evidence}
                   goal={data.goals.find((g) => g.id === p.goalId)}
                   reviewer={reviewer}
                 />
               ))}
             </Panel>
           </section>
-          <section id="history">
+          <section id="history" tabIndex={-1}>
             <Panel title="Decision history">
               {!data.history.length && <p>No recorded changes.</p>}
               {data.history.map((e) => (

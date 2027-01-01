@@ -31,7 +31,7 @@ export async function exerciseGoals(
   }
   async function save(page: Page, label: string) {
     await page.getByRole('button', { name: label, exact: true }).click();
-    await page.getByText('Saved. Workspace refreshed.').waitFor();
+    await page.getByText(label === 'Save report' ? 'Report saved for 2025. Verified income is unchanged.' : 'Saved. Workspace refreshed.').waitFor();
   }
   const choose = async (page: Page, label: string) =>
     page.getByLabel('Goal', { exact: true }).selectOption({ label });
@@ -83,6 +83,7 @@ export async function exerciseGoals(
         requestId: randomUUID(),
         expectedVersion: goal.version,
         reason: 'Browser review',
+        evidenceIds: ['filing'],
         change: {
           action: 'set_milestone',
           tier: 'target',
@@ -103,6 +104,7 @@ export async function exerciseGoals(
     const requests = (page: Page) => page.locator('.request').filter({ hasText: 'Browser review' });
     const last = requests(desktop).last();
     assert.match(await last.innerText(), /175,000/);
+    assert.match(await last.innerText(), /Checked filing excerpt · filings\/filing · 2025-12-20/);
     for (const page of [desktop, phone]) {
       const field = requests(page).last().getByLabel('Review reason');
       await field.fill('Reject this request');

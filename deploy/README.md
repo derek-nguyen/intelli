@@ -12,7 +12,7 @@ docker compose up -d
 
 1. Open [Intelli](http://localhost:3000) on the same computer. For a remote machine, forward the port with `ssh -N -L 3000:127.0.0.1:3000 user@server` first.
 2. Create the single owner account with a username and a password of at least 12 characters. Store them in a password manager. There is no email recovery. Anyone with access to the loopback endpoint can claim an uninitialized installation. Complete this step before enabling remote access.
-3. Open the Knowledge Base. The welcome note should appear. Use **Settings** to connect an agent, or open **Home** and **Goals** to use the workspace.
+3. Open the Knowledge Base. The welcome note should appear. Use **Settings** to connect an agent, or open **Workspace** and **Goals** to review projects and progress.
 
 Check startup with `docker compose ps` and `docker compose logs --tail 50 app worker db`. Expect three healthy services. If port 3000 is busy, put `INTELLI_PORT=3100` in a file named `.env` beside [compose.yaml](../compose.yaml) and use port 3100 for the browser, tunnel and client. Keep the same hostname for sign-in and opening note links.
 

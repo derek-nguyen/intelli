@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "prepare": "husky",
-    "test:browser": "npm run build-storybook && node --test tests/browser.ts tests/today.ts tests/storybook.ts",
+    "test:browser": "npm run build-storybook && node --test tests/browser.ts tests/today.ts tests/storybook.ts tests/owner-ui.ts",
     "storybook": "storybook dev --host 127.0.0.1 --port 6006 --disable-telemetry",
     "build-storybook": "storybook build --output-dir dist/storybook --disable-telemetry",
     "typecheck": "tsc --noEmit",

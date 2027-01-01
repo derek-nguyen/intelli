@@ -40,6 +40,13 @@
 }
 .library-heading { margin: 25px 0 19px; gap: 4px 14px }
 .library-heading span, .library-total, .star-hint { font-size: 13px; color: var(--muted) }
+.search-scope {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: var(--detail); font-weight: 650; margin-bottom: 6px;
+}
+.search-scope label { min-width: 0; max-height: 4.5em; overflow: auto }
+.search-scope button { color: var(--link); padding: 4px; flex-shrink: 0; font-size: 13px }
+.project-help { color: var(--muted); font-size: 13px; margin-bottom: 8px }
 .library-filter { flex-wrap: nowrap; padding-bottom: 12px }
 .library-filter .library-search { display: flex; align-items: center; flex: 1; min-width: 0; gap: 10px; padding: 0 12px }
 .library-search input { flex: 1; width: 0; font: 16px var(--font); color: var(--ink); border: 0; height: 46px; background: transparent }
@@ -109,7 +116,7 @@
 .library-example .note-entry { background: var(--canvas) }
 @container (max-width: 530px) {
   .library-heading h1 { font-size: 24px }
-  .library-filter button span, .library-search kbd, .library-row .note-icon { display: none }
+  .library-search kbd, .library-row .note-icon { display: none }
   .favorite-notes { grid-template-columns: 1fr; gap: 6px }
   .favorite-notes a { display: flex; align-items: center; padding: 8px; min-height: 46px }
   .favorite-notes a::before { display: none }

@@ -1,10 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BookOpen, Copy, KeyRound } from 'lucide-react';
-import { Brand } from '../Workspace';
+import { Copy, KeyRound } from 'lucide-react';
+import { AgentList, type AgentListState } from './AgentList';
+import { Brand, OwnerSections } from '../Workspace';
 
 type State = 'setup' | 'login' | 'active';
-type Agent = { id: string; name: string; writable: boolean; expires_at: string };
 
 async function request(path: string, body?: object) {
   const response = await fetch(
@@ -37,7 +37,7 @@ async function request(path: string, body?: object) {
 function Account() {
   const [oidc, setOidc] = useState<string>();
   const [state, setState] = useState<State>();
-  const [agents, setAgents] = useState<Agent[]>([]);
+  const [agents, setAgents] = useState<AgentListState>('loading');
   const [secret, setSecret] = useState('');
   const [show, setShow] = useState(false);
   const [message, setMessage] = useState('');
@@ -45,7 +45,20 @@ function Account() {
   const setup = state === 'setup',
     active = state === 'active';
   const title = active ? 'Settings' : setup ? 'Create your owner account' : 'Sign in to Intelli';
-  const refresh = async () => setAgents(await request('tokens'));
+  async function refresh() {
+    setAgents('loading');
+    try {
+      const list = await request('tokens');
+      if (!Array.isArray(list) || !list.every(agent =>
+        typeof agent?.id === 'string' && typeof agent.name === 'string' &&
+        typeof agent.writable === 'boolean' && typeof agent.expires_at === 'string' &&
+        Number.isFinite(Date.parse(agent.expires_at))
+      )) throw Error();
+      setAgents(list);
+    } catch {
+      setAgents('failed');
+    }
+  }
   async function run(action: () => Promise<void>) {
     setBusy(true);
     setMessage('');
@@ -99,30 +112,24 @@ function Account() {
   }
   return (
     <>
-      <header>
-        <Brand />
-        {active && (
-          <button
-            disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                await request('logout', {});
-                location.replace('/');
-              })
-            }
-          >
-            Sign out
-          </button>
-        )}
-      </header>
+      {active ? <OwnerSections active="settings" /> : <header><Brand /></header>}
       <main className={active ? 'settings' : 'signin'}>
-        {active && (
-          <a href="/knowledge/">
-            <BookOpen size={18} aria-hidden="true" />
-            Knowledge Base
-          </a>
-        )}
-        {state && <h1>{title}</h1>}
+        <div className="account-title">
+          {state && <h1>{title}</h1>}
+          {active && (
+            <button
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  await request('logout', {});
+                  location.replace('/');
+                })
+              }
+            >
+              Sign out
+            </button>
+          )}
+        </div>
         {message && <p role="alert">{message}</p>}
         {!state && busy && <p role="status">Loading account…</p>}
         {state === 'login' && oidc && (
@@ -178,7 +185,19 @@ function Account() {
                 <KeyRound size={20} aria-hidden="true" />
                 Connect an MCP agent
               </h2>
-              <p>Use this Streamable HTTP endpoint and a separate bearer token for each agent.</p>
+              <p>Every token can read all notes, including Inbox and Sources. Agents can also read
+                Workspace and Goals, including income, decisions, opportunities and available evidence.
+                You can’t limit access to a folder or a single note.</p>
+              <details>
+                <summary>How to connect your client</summary>
+                <ol>
+                  <li>Create a separate token for each agent. Copy it once into your client’s secret store.</li>
+                  <li>Add a Streamable HTTP server in the client. Use the endpoint below and select bearer
+                    authentication with the saved token.</li>
+                  <li>Connect and list the available tools. Look for <strong>search_notes</strong>.
+                    If the connection fails, check that the client can reach this address.</li>
+                </ol>
+              </details>
               <code>{location.origin}/mcp</code>
               {secret ? (
                 <div className="secret">
@@ -228,7 +247,7 @@ function Account() {
                       </select>
                     </label>
                   </div>
-                  <p>Agents can read your workspace and all notes.</p>
+                  <p>Read only by default. Enable writes only if you trust the agent to save changes directly.</p>
                   <label className="check">
                     <input type="checkbox" name="write" />
                     Also allow creating and editing notes without review
@@ -241,33 +260,19 @@ function Account() {
             </section>
             <section>
               <h2>Agent tokens</h2>
-              {!agents.length && <p>No tokens yet.</p>}
-              {agents.map((agent) => (
-                <div className="agent" key={agent.id}>
-                  <div>
-                    <h3>{agent.name}</h3>
-                    <p>
-                      {agent.writable ? 'Read and edit notes' : 'Read only'} ·{' '}
-                      {Date.parse(agent.expires_at) > Date.now() ? 'Expires' : 'Expired'}{' '}
-                      {new Date(agent.expires_at).toLocaleDateString()}
-                    </p>
-                  </div>
-                  <button
-                    disabled={busy}
-                    aria-label={'Revoke ' + agent.name}
-                    onClick={() => {
-                      if (confirm('Revoke access for ' + agent.name + '?'))
-                        void run(async () => {
-                          await request('revoke', { id: agent.id });
-                          setSecret('');
-                          await refresh();
-                        });
-                    }}
-                  >
-                    Revoke
-                  </button>
-                </div>
-              ))}
+              <AgentList
+                agents={agents}
+                busy={busy}
+                retry={() => void run(refresh)}
+                revoke={agent => {
+                  if (confirm('Revoke access for ' + agent.name + '?'))
+                    void run(async () => {
+                      await request('revoke', { id: agent.id });
+                      setSecret('');
+                      await refresh();
+                    });
+                }}
+              />
             </section>
           </>
         )}

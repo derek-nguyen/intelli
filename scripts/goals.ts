@@ -27,7 +27,7 @@ for (const page of pages) {
     `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title} · Intelli</title><link rel="stylesheet" href="${prefix}${page}.css"></head>
-<body><div id="root"></div><script src="${prefix}${page}.js"></script></body></html>`
+<body><div id="root"><p class="app-loading" role="status">Loading Intelli…</p></div><script src="${prefix}${page}.js"></script></body></html>`
   );
 }
 cpSync('src/fonts', 'dist/goals/fonts', { recursive: true });

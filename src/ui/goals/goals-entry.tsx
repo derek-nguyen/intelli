@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Action, Event, Receipt, WorkspaceEvent } from '../../../server/contracts.ts';
+import type { Row } from '../../../ontology/records.ts';
 import type { GoalView } from '../../../server/queries.ts';
 import { Goals, type GoalsData } from './Goals';
 import { Areas, type AreaData, type AreaFilter } from './Areas';
@@ -24,7 +25,7 @@ function App() {
   const [data, setData] = useState<GoalsData>();
   const [areas, setAreas] = useState<AreaData>();
   const [filter, setFilter] = useState(daily);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(hosted);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [failedProposal, setFailedProposal] = useState<ReviewerProps['failedProposal']>();
@@ -102,15 +103,31 @@ function App() {
           collect<Event>('decisions'),
         ]);
         const history = decisions.filter((e) => 'requestId' in e);
-        setData({ goals, history, pending: pending(history) });
+        const proposals = pending(history);
+        const ids = new Set(proposals.flatMap(proposal => proposal.evidenceIds));
+        const evidence: GoalsData['evidence'] = new Map();
+        // Resolve only the references currently under review, with the same
+        // credentials. An inaccessible or missing reference has one fallback.
+        await Promise.all([...ids].map(async id => {
+          try {
+            const [item] = await collect<Row>('evidence', { id });
+            if (item?.id === id) evidence.set(id, item);
+          } catch (error) {
+            if (error instanceof Error && ['401', '403'].includes(error.message)) throw error;
+          }
+        }));
+        setData({ goals, history, pending: proposals, evidence });
       }
       setFailedProposal(undefined);
       setSession(token);
-      if (action) setMessage('Saved. Workspace refreshed.');
+      if (action) setMessage(action === 'record_progress'
+        ? 'Report saved for ' + payload?.period + '. Verified income is unchanged.'
+        : 'Saved. Workspace refreshed.');
     } catch (e) {
       const code = e instanceof Error ? e.message : '';
       if (code === '401') clear();
       if (code === '403' || code === '404') {
+        setData(undefined);
         setFailedProposal(undefined);
         setAreas(undefined);
         setFilter(daily());
@@ -146,9 +163,9 @@ function App() {
     reload: () => void run(session),
     logout: hosted ? async()=>{ if((await fetch('/auth/logout',{method:'POST'})).ok) location.assign('/'); } : clear,
     navigate:
-      document.body.dataset.workspace === 'off'
+      hosted || document.body.dataset.workspace === 'off'
         ? undefined
-        : hosted ? (to)=>location.assign('/'+to) : (to) => (session ? void run(session, to, daily()) : setPage(to)),
+        : (to) => (session ? void run(session, to, daily()) : setPage(to)),
     save: (action, payload) => void run(session, page, filter, action, payload),
   };
   return page === 'workspace' ? (
