@@ -31,6 +31,8 @@ Compose builds a single runtime from [public sources](../deploy/api.Dockerfile).
 
 The first visitor on localhost claims one owner. [Account management](../server/host-access.ts) stores a salted password hash and digests of session and agent tokens. Browser sessions last seven days. Browser writes require a matching origin. MCP accepts bearer credentials independently of cookies. Settings issues and revokes time-limited read access with optional direct note capture and revision. Agents cannot administer accounts or tokens. Remote HTTPS is optional and requires setup on localhost first.
 
+With [optional OpenID Connect](../deploy/README.md#optional-openid-connect-sign-in), only app receives the confidential client configuration. After owner setup, [the sign-in handler](../server/host-oidc.ts) binds a five-minute authorization attempt to the initiating browser. It exchanges the code with S256 PKCE and checks state, nonce, signature, issuer, audience, expiry and the exact owner subject before issuing the normal browser session. Restarting app discards outstanding attempts. The issuer cannot provision owners or mint MCP credentials. The local sign-in form stays available during provider outages.
+
 ## Knowledge Base requests
 
 1. The app authenticates the browser at `/knowledge/#<uuid>`. It forwards reads over an internal Unix socket to [the reader](../server/library-database.ts). Its database role can read two views. The reader refreshes its in-memory listing on revision changes.

@@ -35,6 +35,7 @@ async function request(path: string, body?: object) {
 }
 
 function Account() {
+  const [oidc, setOidc] = useState<string>();
   const [state, setState] = useState<State>();
   const [agents, setAgents] = useState<Agent[]>([]);
   const [secret, setSecret] = useState('');
@@ -58,7 +59,12 @@ function Account() {
   }
   useEffect(() => {
     void run(async () => {
-      const { state } = await request('state');
+      const { state, oidc } = await request('state');
+      setOidc(oidc);
+      if (state === 'login' && new URLSearchParams(location.search).get('signin') === 'failed') {
+        setMessage('Sign-in failed. Try again or use your password.');
+        history.replaceState(null, '', location.pathname);
+      }
       // A cross-site note link can omit the strict session cookie on initial navigation.
       if (state === 'active' && location.pathname !== '/settings') {
         location.reload();
@@ -119,6 +125,23 @@ function Account() {
         {state && <h1>{title}</h1>}
         {message && <p role="alert">{message}</p>}
         {!state && busy && <p role="status">Loading account…</p>}
+        {state === 'login' && oidc && (
+          <button
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                const hash =
+                  /^#[a-f0-9-]{32,64}$/.test(location.hash) && location.pathname.startsWith('/knowledge')
+                    ? location.hash
+                    : '';
+                const result = await request('oidc/start', { destination: location.pathname + hash });
+                location.assign(result.url);
+              })
+            }
+          >
+            Continue with {oidc}
+          </button>
+        )}
         {state && !active && (
           <form onSubmit={submit}>
             {setup && <p>This account manages your workspace, notes and agent access.</p>}

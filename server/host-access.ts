@@ -46,6 +46,28 @@ export function accessManager(studio: pg.Pool, grants: pg.Pool, secure: boolean)
         .find((c) => c.startsWith(cookie + '='))
         ?.slice(cookie.length + 1) ?? '',
     );
+  async function createSession(
+    res: ServerResponse,
+    setup?: { username: string; salt: string; digest: Buffer },
+  ) {
+    const token = random();
+    await transaction(studio, async (db) => {
+      if (
+        setup &&
+        !(
+          await db.query(
+            'INSERT INTO host_admin(username,salt,password_hash) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING',
+            [setup.username, setup.salt, setup.digest],
+          )
+        ).rowCount
+      )
+        throw new Problem('version_conflict');
+      await db.query('DELETE FROM host_sessions WHERE expires_at<=now()');
+      await db.query("INSERT INTO host_sessions VALUES ($1, now()+interval '7 days')", [hash(token)]);
+    });
+
+    res.setHeader('Set-Cookie', cookie + '=' + token + options + '; Max-Age=604800');
+  }
   // Bound memory use during password derivation and throttle failed attempts on this single-owner instance.
   let deriving = false;
   let failures = 0;
@@ -77,27 +99,16 @@ export function accessManager(studio: pg.Pool, grants: pg.Pool, secure: boolean)
           if (++failures >= 5) retryAt = Date.now() + Math.min(60000, 1000 * 2 ** (failures - 5));
           throw new Problem('unauthorized');
         }
-        const token = random();
-        await transaction(studio, async (db) => {
-          if (
-            setup &&
-            !(
-              await db.query(
-                'INSERT INTO host_admin(username,salt,password_hash) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING',
-                [username, salt, digest],
-              )
-            ).rowCount
-          )
-            throw new Problem('version_conflict');
-          await db.query('DELETE FROM host_sessions WHERE expires_at<=now()');
-          await db.query("INSERT INTO host_sessions VALUES ($1, now()+interval '7 days')", [hash(token)]);
-        });
+        await createSession(res, setup ? { username, salt, digest } : undefined);
         failures = 0;
-        res.setHeader('Set-Cookie', cookie + '=' + token + options + '; Max-Age=604800');
         return true;
       } finally {
         deriving = false;
       }
+    },
+    async signInOwner(res: ServerResponse) {
+      if (!(await studio.query('SELECT 1 FROM host_admin')).rowCount) throw new Problem('forbidden');
+      await createSession(res);
     },
     async logout(req: IncomingMessage, res: ServerResponse) {
       await studio.query('DELETE FROM host_sessions WHERE hash=$1', [session(req)]);

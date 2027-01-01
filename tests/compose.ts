@@ -27,6 +27,9 @@ function checkLayout(files: string[], read: (path: string) => string) {
   assert(!JSON.stringify(project).includes('INTELLI_DB_CONTAINER'));
   assert.deepEqual(Object.keys(project.services).sort(), ['app', 'db', 'worker']);
   const { app, worker, db } = project.services;
+  assert.deepEqual(app.secrets, ['oidc']);
+  assert(!worker.secrets && !db.secrets);
+  assert.deepEqual(JSON.parse(read('deploy/oidc.disabled.json')), {});
   for (const service of [app, worker]) {
     assert.equal(service.network_mode, 'service:db');
     assert.equal(service.depends_on.db.condition, 'service_healthy');
@@ -70,7 +73,10 @@ test('reject project splits, overlays and external container IDs', () => {
   }
   const file = readFileSync(canonical, 'utf8');
   assert.throws(
-    () => checkLayout([canonical], () => file.replaceAll('service:db', 'container:external')),
+    () =>
+      checkLayout([canonical], (path) =>
+        path !== canonical ? '{}' : file.replaceAll('service:db', 'container:external'),
+      ),
     /service:db/,
   );
 });
