@@ -2,6 +2,7 @@
 !package.json
 !package-lock.json
 !scripts/goals.ts
+!scripts/personal-knowledge.ts
 !src/ui/goals/goals-entry.tsx
 !src/ui/goals/Goals.tsx
 !src/ui/goals/Areas.tsx

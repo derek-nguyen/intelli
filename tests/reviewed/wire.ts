@@ -60,6 +60,7 @@ export async function wire(server: Server) {
     rmdirSync(dir);
   }
   return {
+    socketPath,
     client,
     close,
     raw: (path: string, init?: RequestInit) => local('http://localhost' + path, init),

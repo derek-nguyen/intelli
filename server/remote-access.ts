@@ -24,6 +24,7 @@ export const binding = z
 export const delegation = z.strictObject({
   clientId: id.refine((value) => value.startsWith('composio-') && value.length > 9),
   knowledge: id.optional(),
+  personal: z.literal(true).optional(),
   proposal: permission.optional(),
   report: grant.optional(),
 });
@@ -47,7 +48,7 @@ export function bound(owner: string, client: string, collection: string, access:
   const scope = delegation.parse(grants);
   return (
     config.owner === owner &&
-    scope.clientId === client &&
+    !scope.personal && scope.clientId === client &&
     scope.knowledge === collection &&
     config.clients.some((c) => c.id === client && Date.parse(c.expiresAt) > Date.now())
   );

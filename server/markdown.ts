@@ -23,6 +23,7 @@ export interface Link {
 }
 export interface Document {
   blob?: string;
+  library?: {key:string; downloadId:string};
   raw: string;
   title: string;
   aliases: string[];

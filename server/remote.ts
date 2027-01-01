@@ -1,4 +1,5 @@
 import { privateApi } from './private-api.ts';
+import { isDeepStrictEqual } from 'node:util';
 import { timingSafeEqual } from 'node:crypto';
 import { binding, delegation, fromFile } from './remote-access.ts';
 import { createServer } from 'node:http';
@@ -12,11 +13,12 @@ export function remote(
   writer: pg.Pool | null,
   load = () => fromFile(process.env.INTELLI_REMOTE_FILE),
   grants = () => fromFile(process.env.INTELLI_GRANTS_FILE),
-  transition = false
+  transition = false,
+  personal?: { reader:pg.Pool; writer:pg.Pool|null }
 ) {
   return createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'private, no-store');
-    const current = (): Principal => {
+    const authenticate = (): Principal => {
       let config;
       try {
         config = binding.parse(load());
@@ -30,13 +32,14 @@ export function remote(
       });
       if (!client || Date.parse(client.expiresAt) <= Date.now()) throw new Problem('unauthorized');
       try {
-        const { clientId, proposal, report, knowledge } = delegation.parse(grants());
+        const { clientId, proposal, report, knowledge, personal:direct } = delegation.parse(grants());
         if (clientId === client.id)
           return {
             owner: config.owner,
             client: {
               ...client,
-              knowledge,
+              knowledge: direct && (!personal || knowledge!=='personal') ? undefined : knowledge,
+              ...(direct && personal && knowledge==='personal' ? {personal:true as const} : {}),
               ...(writer ? { proposal, report } : {}),
             },
           };
@@ -46,13 +49,19 @@ export function remote(
       return { owner: config.owner, client };
     };
     try {
-      current();
+      const first = authenticate();
+      const current = () => {
+        const now = authenticate();
+        if (!isDeepStrictEqual(first, now)) throw new Problem('forbidden');
+        return now;
+      };
+      const notes = first.client.personal ? personal! : {reader,writer};
       if (req.headers.origin !== undefined) throw new Problem('forbidden');
       if (transition && req.url === '/mcp' && req.method === 'POST') {
-        await mcp(reader, current, req, res, await mcpBody(req), writer, true);
+        await mcp(reader, current, req, res, await mcpBody(req), writer, true, notes);
         return;
       }
-      const result = await privateApi(req, reader, writer, current);
+      const result = await privateApi(req, reader, writer, current, notes);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(result));
     } catch (error) {
@@ -85,6 +94,21 @@ export async function verifyRole(pool: pg.Pool, append: boolean) {
   if (excess.rowCount) throw Error('Unexpected remote knowledge privileges.');
 }
 
+// Dedicated roles cannot read workspace data or act as a reviewer or publisher.
+export async function verifyPersonalRole(pool:pg.Pool, append:boolean) {
+  const tables = ['kb_collections','kb_current','kb_revisions','kb_vectors','kb_grants','kb_requests','kb_journal'];
+  const result = await pool.query(
+    `SELECT current_database() AS db,
+        bool_and(has_table_privilege(tablename,'SELECT')=(tablename=ANY($1))
+        AND has_table_privilege(tablename,'INSERT')=($2 AND tablename='kb_requests')
+        AND NOT has_table_privilege(tablename,'UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')) AS valid,
+        count(*) FILTER (WHERE tablename=ANY($1))::int AS matched
+     FROM pg_tables WHERE schemaname='public'`,[tables,append]);
+  const {db,valid,matched} = result.rows[0];
+  if (db!=='intelli_personal' || !valid || matched!==tables.length)
+    throw Error('Unexpected personal database or privileges.');
+}
+
 if (import.meta.main) {
   const reader = database();
   await verifyRole(reader, false);
@@ -100,13 +124,24 @@ if (import.meta.main) {
       writer = null;
     }
   }
-  const server = remote(reader, writer, undefined, undefined, process.argv.includes('--transition'));
+  let personal: {reader:pg.Pool;writer:pg.Pool|null}|undefined;
+  if (process.env.INTELLI_PERSONAL_DATABASE_URL) {
+    const read = database(process.env.INTELLI_PERSONAL_DATABASE_URL);
+    await verifyPersonalRole(read,false);
+    const append = process.env.INTELLI_PERSONAL_ACTION_DATABASE_URL
+      ? database(process.env.INTELLI_PERSONAL_ACTION_DATABASE_URL) : null;
+    if (append) await verifyPersonalRole(append,true);
+    personal = {reader:read,writer:append};
+  }
+  const server = remote(reader, writer, undefined, undefined, process.argv.includes('--transition'), personal);
   server.listen(4311, process.env.INTELLI_REMOTE_BIND === 'bridge' ? '0.0.0.0' : '127.0.0.1');
   for (const signal of ['SIGINT', 'SIGTERM', 'disconnect'])
     process.once(signal, () =>
       server.close(() => {
         void reader.end();
         void writer?.end();
+        void personal?.reader.end();
+        void personal?.writer?.end();
       })
     );
 }
