@@ -1,5 +1,7 @@
 # Intelli
 
+[Changelog](CHANGELOG.md) · [GitHub Releases](https://github.com/derek-nguyen/intelli/releases) · [Release guide](doc/releases.md)
+
 Try the [Offline sample](#offline-sample) or follow the [Development](#development) instructions.
 
 See the [product roadmap](ROADMAP.md) for current work, pending decisions and planned features.

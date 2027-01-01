@@ -24,6 +24,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: node tests/ci-scope.ts
+      - run: node --test tests/releases.ts
+      - run: node scripts/release.ts check
       - run: node --test tests/retrieval-ci.ts
       - name: Observe retrieval impact
         if: github.event_name == 'pull_request'
