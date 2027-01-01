@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Collections } from './Collections';
+import { NoteTable } from './NoteTable';
 import { NoteRow } from './NoteRow';
 import { Sections } from '../Workspace';
 
@@ -20,5 +21,9 @@ export function LibraryExample({prefix}: {prefix?:string}) {
         selected={folder} open={expanded?['wiki']:[]} toggle={()=>setExpanded(!expanded)} choose={setFolder}/>
     </div>
     <NoteRow item={example} query="research" favorite={favorite} toggle={()=>setFavorite(!favorite)}/>
+    <NoteTable headers={['Interview','Main concern','Next step']} rows={[
+      ['First visit','Finding a note','Check search results'],
+      ['Returning user','Resuming work','Try recent notes'],
+    ]}/>
   </div>;
 }

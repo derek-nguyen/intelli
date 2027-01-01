@@ -140,6 +140,25 @@
 .library article a { color: var(--link) }
 .library article :is(pre, blockquote) { margin-inline: 0; padding: 14px; background: var(--surface); white-space: pre-wrap }
 
+.note-table {
+  container-type: inline-size; max-width: 100%; overflow-x: auto; margin-block: var(--space-4);
+  border: 1px solid var(--line); border-radius: var(--radius-control);
+}
+.note-table table { width: 100%; border-collapse: collapse; font-size: var(--support); line-height: 1.5 }
+.note-table :is(th, td) {
+  min-width: clamp(5.75rem, 33cqi, 7rem); padding: 10px var(--space-3); text-align: left; vertical-align: top;
+  border-inline-end: 1px solid var(--line);
+}
+@container (max-width: 420px) {
+  .note-table :is(th, td) { padding: var(--space-2) }
+}
+.note-table :is(th, td):last-child { border-inline-end: 0 }
+.note-table th { background: var(--background); font-weight: 700; text-wrap: balance; vertical-align: bottom }
+.note-table td { border-top: 1px solid var(--line) }
+.note-table [data-align="center"] { text-align: center }
+.note-table [data-align="right"] { text-align: right; font-variant-numeric: tabular-nums }
+.note-table code { font-size: .9em }
+
 @media (max-height: 540px) {
   .integrated:has(.library) { min-height: 100dvh }
   .library-list { overflow-y: auto }

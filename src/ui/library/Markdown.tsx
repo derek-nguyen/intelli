@@ -1,6 +1,11 @@
 import {Fragment, type ReactNode} from 'react';
 import {fromMarkdown} from 'mdast-util-from-markdown';
+import {gfmTable} from 'micromark-extension-gfm-table';
+import {gfmTableFromMarkdown} from 'mdast-util-gfm-table';
 import type {RootContent} from 'mdast';
+import {NoteTable} from './NoteTable';
+
+const markdownOptions={extensions:[gfmTable()],mdastExtensions:[gfmTableFromMarkdown()]};
 
 export type Reading = {
   note: {id:string; key:string; title:string; path:string; raw:string};
@@ -32,6 +37,11 @@ export function Markdown({note,paths}:Reading) {
     return id?<a href={'#'+id}>{label}</a>:label;
   }
   function render(node:RootContent):ReactNode {
+    if (node.type==='table') {
+      const [header,...rows]=node.children;
+      return <NoteTable headers={header.children.map(render)}
+        rows={rows.map(row=>row.children.map(render))} align={node.align}/>;
+    }
     const children='children' in node?node.children.map((c,i)=><Fragment key={i}>{render(c)}</Fragment>):null;
     switch(node.type) {
       case 'text': return node.value.split(/(\[\[[^\]\n]+\]\])/g).map((text,i)=>{
@@ -57,7 +67,7 @@ export function Markdown({note,paths}:Reading) {
     }
   }
   const body=note.raw.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\s*(?:\n|$)/,'');
-  return <article>{fromMarkdown(body).children.map((node,i)=>
+  return <article>{fromMarkdown(body,markdownOptions).children.map((node,i)=>
     i===0 && node.type==='heading' && node.depth===1 && body.startsWith('# '+note.title+'\n') ?
       null : <Fragment key={i}>{render(node)}</Fragment>)}</article>;
 }
