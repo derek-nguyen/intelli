@@ -38,6 +38,7 @@ Before importing personal records, define who can access them, how to revoke acc
 
 | Feature | Proposal | Scope under review |
 | --- | --- | --- |
+| [Knowledge Base](doc/knowledge-base.md#notes-through-mcp) | Native attachments | Let users and AI agents connected through MCP attach, manage, retrieve and view screenshots, other images, PDFs and supporting files stored with notes in Intelli. After removing all external dependencies, users can still open, export and restore the complete note with every attachment intact. |
 | Workspace | Monarch Money | Inspect balances and transactions in a temporary, read-only Finance session. |
 | Opportunities | [News feed](https://github.com/derek-nguyen/intelli/pull/10) | See headlines relevant to goals and watched companies in Home and Composio. |
 
