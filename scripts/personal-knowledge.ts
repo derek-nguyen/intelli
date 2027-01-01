@@ -41,8 +41,8 @@ async function run() {
       connection.on('error',()=>process.exit(1));
       if (process.env.INTELLI_KB_MODEL) {
         const start = () => {
-          const worker = new Worker(new URL('../server/personal-index-worker.ts', import.meta.url));
-          worker.on('error', () => console.error('Personal index thread failed.'));
+          const worker = new Worker(new URL('../server/passage-index-worker.ts', import.meta.url));
+          worker.on('error', () => console.error('Passage index thread failed.'));
           worker.once('exit', () => setTimeout(start, 10000).unref());
         };
         start();

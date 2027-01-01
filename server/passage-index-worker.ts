@@ -2,14 +2,14 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { isMainThread } from 'node:worker_threads';
 import { database } from './db.ts';
 import { encoder } from './embedding.ts';
-import { buildIndex, indexGeneration, prepareIndex } from './personal-index.ts';
+import { buildIndex, indexGeneration, prepareIndex } from './passage-index.ts';
 
-// Started only after the personal operator has acquired its singleton lock.
+// Started only after the Knowledge Base operator has acquired its singleton lock.
 // A crash in this thread must not take down receipt processing.
-if (isMainThread) throw Error('Start through the personal worker');
+if (isMainThread) throw Error('Start through the Knowledge Base worker');
 const url = process.env.INTELLI_PERSONAL_OPERATOR_URL;
 if (!url || new URL(url).pathname !== '/intelli_personal')
-  throw Error('Expected dedicated personal database');
+  throw Error('Expected dedicated Knowledge Base database');
 const pool = database(url);
 let generation: string | undefined;
 let prepared = false;
@@ -26,7 +26,7 @@ for (;;) {
     }
   } catch {
     generation = undefined;
-    console.error('Personal index unavailable. Retrying.');
+    console.error('Passage index unavailable. Retrying.');
   }
   await wait(generation ? 1000 : 5000);
 }
