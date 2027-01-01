@@ -1,4 +1,4 @@
-import {chromium} from 'playwright-core';
+import {chromium,type Route} from 'playwright-core';
 import {readFileSync} from 'node:fs';
 import {buildIndex,libraryApi} from '../server/library-api.ts';
 import {createHash,randomUUID} from 'node:crypto';
@@ -115,7 +115,7 @@ try {
         const page=await browser.newPage({viewport:{width,height:width===850?375:850}});
         page.setDefaultTimeout(6000);
         const unexpected: string[]=[];
-        await page.route('**/*',async route=>{
+        const serve=async (route:Route)=>{
           const url=new URL(route.request().url());
           const path=url.pathname;
           if (url.origin==='https://'+host) {
@@ -137,7 +137,15 @@ try {
           }
           unexpected.push(path);
           return route.abort();
-        });
+        };
+        await page.route('**/*',serve);
+        // An MCP reader link must work before the owner has any saved navigation state.
+        const direct=await browser.newPage({viewport:page.viewportSize()});
+        await direct.route('**/*',serve);
+        await direct.goto('https://'+host+'/knowledge/#'+studyId);
+        await direct.locator('.note-preview').getByRole('heading',{name:'Study',exact:true}).waitFor({timeout:6000});
+        assert.equal(await direct.locator('article').innerText(),'Research');
+        await direct.close();
         await page.goto('https://'+host+(width===320?'/today.html':'/review.html'));
         await page.getByRole('link',{name:'Knowledge Base'}).click();
         await page.waitForURL('https://'+host+'/knowledge');
@@ -196,7 +204,7 @@ try {
         await page.locator('.library-row:focus').waitFor();
         assert.equal(await position(),before);
         await page.keyboard.press('Control+k');
-        assert.ok(await searchBox.evaluate(el=>el===document.activeElement));
+        await searchBox.and(page.locator(':focus')).waitFor();
         await searchBox.fill('no-such-result');
         await page.getByText(/No matches/).waitFor();
         await page.getByRole('button',{name:'Show all notes'}).click();
