@@ -10,6 +10,10 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 - **Breaking change for operators.** The personal reader requires the read-only database API. Git sync, periodic reader snapshots and automatic Markdown directories are retired. Follow the [upgrade guide](deploy/personal/README.md#upgrade-an-existing-personal-database) and verify encrypted recovery before removing old files.
 - Speed up literal Knowledge Base searches and distinguish scan limits from other failures in retrieval diagnostics. [#93](https://github.com/derek-nguyen/intelli/pull/93)
 
+### Fixed
+
+- Markdown tables in the Knowledge Base now show column headers and aligned cells. Wide tables scroll within the note on small screens.
+
 ### Operations
 
 - Track reviewed GitHub changes separately from the active production release. [#94](https://github.com/derek-nguyen/intelli/pull/94)

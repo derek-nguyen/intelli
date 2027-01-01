@@ -107,11 +107,30 @@ try {
   assert.equal((await search('folder=sources/articles')).total,1);
   assert.equal((await search('sort=title')).items[0].title,'Business research 0');
   if (process.argv.includes('--browser')) {
+    const tableNote=fixture('wiki/requests.md','Choosing a request pattern',[
+      '| Pattern | When to use it | Design choice |',
+      '|---|---|---|',
+      '| **Atomic** | One distinct action | Give `get_note` and `delete_note` separate names. |',
+      '| Batch | Related edits | See [[wiki/Study]] for A\\|B. |',
+      '| Short row | Leave the final cell empty |',
+      '',
+      '| Group | Owner | State | Review | Count | Total |',
+      '| --- | --- | :---: | --- | ---: | ---: |',
+      '| Work | Ada | Ready | <img src="https://example.invalid/image"> | 2 | 45 |',
+      '',
+      '~~~',
+      '| literal | code |',
+      '| --- | --- |',
+      '~~~',
+    ].join('\n'));
+    notes.set(tableNote.path,tableNote);
+    publish();
+    assert.equal((await get('/download/'+tableNote.id)).body,tableNote.raw);
     for (const name of ['library.html','library.js','library.css']) writeFileSync(join(tmp,name),readFileSync('dist/goals/'+name));
     symlinkSync(join(process.cwd(),'dist/goals/fonts'),join(tmp,'fonts'));
     const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
     try {
-      for (const width of [320,850,1024,1280]) {
+      for (const width of [320,390,850,1024,1280]) {
         const page=await browser.newPage({viewport:{width,height:width===850?375:850}});
         page.setDefaultTimeout(6000);
         const unexpected: string[]=[];
@@ -145,6 +164,29 @@ try {
         await direct.goto('https://'+host+'/knowledge/#'+studyId);
         await direct.locator('.note-preview').getByRole('heading',{name:'Study',exact:true}).waitFor({timeout:6000});
         assert.equal(await direct.locator('article').innerText(),'Research');
+        await direct.goto('https://'+host+'/knowledge/#'+tableNote.noteId);
+        await direct.getByRole('heading',{name:tableNote.title,exact:true}).waitFor();
+        if (process.env.INTELLI_LIBRARY_PREVIEW) await direct.screenshot({path:'dist/tables-'+width+'.png'});
+        const tables=direct.getByRole('table');
+        assert.equal(await tables.count(),2);
+        const first=tables.first();
+        assert.deepEqual(await first.getByRole('columnheader').allTextContents(),['Pattern','When to use it','Design choice']);
+        assert.equal(await first.getByRole('cell').count(),9);
+        assert.ok(await first.locator('..').evaluate(el=>el.scrollWidth<=el.clientWidth));
+        assert.equal(await first.locator('strong').innerText(),'Atomic');
+        assert.deepEqual(await first.locator('code').allTextContents(),['get_note','delete_note']);
+        assert.equal(await first.getByRole('link').getAttribute('href'),'#'+studyId);
+        assert.match(await first.innerText(),/A\|B/);
+        assert.equal(await direct.locator('article img').count(),0);
+        assert.match(await direct.locator('article pre').innerText(),/\| literal \| code \|/);
+        assert.equal(await tables.last().getByRole('cell').last().evaluate(el=>getComputedStyle(el).textAlign),'right');
+        assert.ok(await direct.locator('.note-preview').evaluate(el=>el.scrollWidth<=el.clientWidth));
+        if (width===320) {
+          const scroller=tables.last().locator('..');
+          await scroller.focus();
+          await direct.keyboard.press('ArrowRight');
+          await direct.waitForFunction(()=>document.activeElement!.scrollLeft>0,null,{timeout:2000});
+        }
         await direct.close();
         await page.goto('https://'+host+(width===320?'/today.html':'/review.html'));
         await page.getByRole('link',{name:'Knowledge Base'}).click();
