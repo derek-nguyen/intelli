@@ -12,7 +12,6 @@ last_updated: "2027-01-01"
 | --- | --- | --- |
 | [Self-hosting](deploy/README.md) | One Compose command starts the web app, native MCP, worker and PostgreSQL. Settings manages agent tokens. | Verify the first published installation and legacy migration separately. |
 | [Knowledge Base](doc/knowledge-base.md) | The [private reader](deploy/library/README.md) supports collections, favorites, recent notes and [permanent IDs](deploy/library/README.md#permanent-note-ids). The [MCP workflow](doc/knowledge-base.md#notes-through-mcp) shares a PostgreSQL collection with this reader. [The private API](doc/architecture.md#knowledge-base-requests) serves current notes and on-demand Markdown downloads. | Roll out [hybrid search](deploy/knowledge/README.md#semantic-indexing) and verify default hybrid results through Composio. The browser editor remains a studio pilot. |
-
 | [Grant renewal](doc/ontology-api.md#remote-access-through-composio-for-you) | Owner decision pending | Decide separately whether to renew progress reports and change proposals. Reads remain available while the connection is valid. |
 | [Access checks](openspec/changes/add-private-deployment/tasks.md) | Private HTTPS and browser checks passed. Owner confirmed denial with Tailscale off. | Verify access on an authorized phone and laptop and denial on an unauthorized tailnet device. |
 
