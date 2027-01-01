@@ -82,7 +82,13 @@ interface Candidate {
 type Match = { candidate: Candidate; score: number; field?: string; bodyMatched?: boolean };
 const rank = (matches: Match[]) =>
   matches.sort((a, b) => b.score - a.score || a.candidate.key.localeCompare(b.candidate.key)).slice(0, 100);
-function regexRank(regex: RE2JS, entries: Candidate[], maxBytes: number, deadline: number) {
+class ScanByteLimit extends Error {}
+class ScanDeadline extends Error {}
+
+function regexRank(regex: RE2JS, entries: Candidate[], maxBytes: number, deadline: number, args: Search) {
+  const literal = args.pattern === undefined && !/[^\x00-\x7f]/.test(args.query) &&
+    regex.pattern() === RE2JS.quote(args.query) && regex.flags() === RE2JS.CASE_INSENSITIVE
+    ? args.query.toLowerCase() : undefined;
   const results: Match[] = [];
   for (const candidate of entries) {
     const {
@@ -99,18 +105,30 @@ function regexRank(regex: RE2JS, entries: Candidate[], maxBytes: number, deadlin
       values.push(['title', d.title], ...d.aliases.map((s): [string, string] => ['alias', s]));
     for (const [field, value] of values) {
       maxBytes -= Buffer.byteLength(value);
-      if (maxBytes < 0 || performance.now() > deadline) throw Error('budget');
-      const m = regex.matcher(value);
-      if (!m.find()) continue;
+      if (maxBytes < 0) throw new ScanByteLimit();
+      if (performance.now() > deadline) throw new ScanDeadline();
+      // For ASCII literals, a lowercase miss rules out a match except for
+      // RE2's long S and Kelvin folds. Let RE2 resolve Unicode hit offsets.
+      const offset = literal === undefined ? undefined : value.toLowerCase().indexOf(literal);
+      if (offset === -1 && !/[\u017f\u212a]/.test(value)) continue;
+      let start: number, exact: boolean;
+      if (offset !== undefined && !/[^\x00-\x7f]/.test(value)) {
+        start = offset;
+        exact = args.query.length === value.length;
+      } else {
+        const m = regex.matcher(value);
+        if (!m.find()) continue;
+        start = m.start();
+        exact = start === 0 && m.end() === value.length;
+      }
       if (field === 'body') bodyMatched = true;
-      const exact = m.start() === 0 && m.end() === value.length;
       const priority = field === 'body' ? 1 : field === 'heading' ? 2 : exact ? 4 : 3;
-      const score = priority + 1 / (m.start() + 2);
+      const score = priority + 1 / (start + 2);
       if (!best || score > best.score) best = { candidate, score, field };
     }
     if (best) results.push({ ...best, bodyMatched });
   }
-  if (performance.now() > deadline) throw Error('budget');
+  if (performance.now() > deadline) throw new ScanDeadline();
   return rank(results);
 }
 const filler = new Set((
@@ -288,7 +306,7 @@ export async function hybrid(
     : Promise.reject(Error('index'));
   const results = await Promise.allSettled([
     semantic,
-    Promise.resolve().then(() => regexRank(regex, entries, limits.bytes, performance.now() + limits.ms)),
+    Promise.resolve().then(() => regexRank(regex, entries, limits.bytes, performance.now() + limits.ms, args)),
   ]);
   const branches = {
     semantic: results[0].status === 'fulfilled' ? 'ok' : 'model_or_index_unavailable',
@@ -326,6 +344,11 @@ export async function hybrid(
   return {
     items,
     branches,
+    // Internal evaluator detail only. The public response selects items, status and branches.
+    ...(results[1].status === 'rejected' && {
+      regexFailure: results[1].reason instanceof ScanByteLimit ? 'regex_byte_limit'
+        : results[1].reason instanceof ScanDeadline ? 'regex_deadline' : 'regex_scan_error',
+    }),
     status: results.every((r) => r.status === 'fulfilled') ? 'complete' : 'degraded',
   };
 }
