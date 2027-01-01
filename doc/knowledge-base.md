@@ -44,6 +44,7 @@ After [personal cutover](../deploy/personal/README.md), agents on the original a
 ```
 
 - A queued receipt is pending. Poll `get_note_change` with its ID. Once verified, open the UUID in the last history event's `ids` and confirm the exact revision. A later session can search or open the same UUID. After verification the next reader request sees the committed revision.
+- When Horizon provides reader links, return a clickable Markdown link for every confirmed note. Use the title and `url` from `get_note`. A verified `get_note_change` or verified `save_notes` retry also supplies `notes` with an `id` and `url` per note, plus a top-level `url` for a single note. Queued receipts have no link. On older gateways use the known private reader origin and `/knowledge/#<note-uuid>`. Never use the receipt ID or the original source URL. Links open the current version and require the owner's usual access.
 - To revise, read the latest version and revision first. Send a new request with `op` set to `revise`, the note `id`, its `revision`, `expectedVersion`, a unique literal body span in `before` and replacement text in `after`. Set the outer expected version to the first edit's version. A conflict requires another read. Earlier revisions are available through the history view. Edits preserve frontmatter and cannot delete a note.
 
 The remaining workflow descriptions cover the original studio and migration tooling.
