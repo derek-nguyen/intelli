@@ -1,6 +1,6 @@
 ## 1. Implementation
 
-- [x] 1.1 Add a background personal indexer and wire the read-only model into the worker.
+- [x] 1.1 Add a background indexer and wire the read-only model into the worker.
 - [x] 1.2 Gate semantic retrieval on complete coverage and preserve the MCP tool catalog and response shape.
 - [x] 1.3 Document operations, recovery, roadmap and release impact.
 

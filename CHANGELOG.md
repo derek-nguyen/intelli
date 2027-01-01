@@ -6,7 +6,7 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ### Added
 
-- The personal worker indexes existing notes and edits locally so ordinary searches can match both meaning and exact wording.
+- The Knowledge Base worker indexes existing notes and edits locally so ordinary searches can match both meaning and exact wording.
 
 ### Changed
 

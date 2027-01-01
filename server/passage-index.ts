@@ -36,7 +36,7 @@ export async function prepareIndex(pool: pg.Pool) {
         )
       ).rowCount
     )
-      throw Error('Expected personal collection');
+      throw Error('Expected Knowledge Base collection');
     const installed = await db.query(`SELECT 1 FROM pg_attribute WHERE attrelid='kb_collections'::regclass
       AND attname='semantic_index' AND NOT attisdropped`);
     if (!installed.rowCount)
@@ -61,7 +61,7 @@ function valid(v: number[], model: Encoder) {
   return v.length === model.dimensions && v.every(Number.isFinite) && v.some((x) => x !== 0);
 }
 
-// The caller holds the personal worker's singleton lock. Inference never holds
+// The caller holds the Knowledge Base worker's singleton lock. Inference never holds
 // a transaction. A save invalidates the old checkpoint by changing generation.
 export async function buildIndex(pool: pg.Pool, model: Encoder) {
   const { generation, documents } = await transaction(pool, async (db) => {
@@ -145,7 +145,7 @@ export async function indexGeneration(pool: pg.Pool) {
   return row.generation;
 }
 
-export async function personalVectors(
+export async function passageVectors(
   db: pg.PoolClient,
   snap: Snapshot,
   notes: Note[],
@@ -158,17 +158,17 @@ export async function personalVectors(
   if (saved.total !== current.size || saved.indexed !== current.size) return null;
   const prefix = saved.model + ':';
   const vectors = new Map<string, number[]>();
-  await db.query('SAVEPOINT personal_vectors');
+  await db.query('SAVEPOINT passage_vectors');
   try {
     // Bound decoding memory for large collections. Keep one repeatable-read snapshot.
     await db.query(
-      `DECLARE personal_scan NO SCROLL CURSOR FOR SELECT fingerprint,vector
+      `DECLARE passage_scan NO SCROLL CURSOR FOR SELECT fingerprint,vector
       FROM kb_vectors WHERE owner=$1 AND collection=$2`,
       scope,
     );
     for (;;) {
       const { rows } = await db.query<{ fingerprint: string; vector: number[] }>(
-        'FETCH 512 FROM personal_scan',
+        'FETCH 512 FROM passage_scan',
       );
       for (const row of rows) {
         if (!row.fingerprint.startsWith(prefix)) continue;
@@ -177,9 +177,9 @@ export async function personalVectors(
       }
       if (rows.length < 512) break;
     }
-    await db.query('CLOSE personal_scan');
+    await db.query('CLOSE passage_scan');
   } catch {
-    await db.query('ROLLBACK TO SAVEPOINT personal_vectors');
+    await db.query('ROLLBACK TO SAVEPOINT passage_vectors');
     return null;
   }
   return vectors.size === current.size ? vectors : null;

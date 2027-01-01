@@ -14,7 +14,7 @@ import { once } from 'node:events';
 import { setTimeout as wait } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { databaseReader, verifyWebRole } from '../server/library-database.ts';
-import { buildIndex, prepareIndex } from '../server/personal-index.ts';
+import { buildIndex, prepareIndex } from '../server/passage-index.ts';
 import { knowledge } from '../server/knowledge.ts';
 import { digest } from '../server/embedding.ts';
 import { readExport } from '../server/personal-export.ts';
