@@ -38,6 +38,7 @@ jobs:
           CI_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: node scripts/ci-scope.ts
       - run: npm ci --prefer-offline --no-audit
+      - run: node --test tests/compose.ts
       - run: npx --no-install openspec validate --all --strict --no-interactive
       - name: Restore Chromium for this runner and dependency lock
         if: steps.scope.outputs.lane != 'docs'
@@ -62,6 +63,9 @@ jobs:
         run: node --test tests/factory-regression-runner.ts
       - if: steps.scope.outputs.lane != 'docs'
         run: bash tests/parallel-checks.sh
+      - name: Self-host from empty volumes and verify browser and MCP access
+        if: steps.scope.outputs.lane != 'docs'
+        run: node tests/self-host.ts
       - name: Verify Markdown vault compatibility
         if: steps.scope.outputs.lane != 'docs'
         run: bash scripts/parallel-checks.sh services

@@ -13,13 +13,17 @@ COPY src/theme.css src/design-system.css src/
 COPY src/ui/Workspace.tsx src/ui/
 COPY src/ui/goals/ src/ui/goals/
 COPY src/ui/knowledge/ src/ui/knowledge/
-RUN --network=none npm run build:goals -- --studio-only
+COPY src/ui/account/ src/ui/account/
+COPY src/ui/library/ src/ui/library/
+RUN --network=none npm run build:goals
 
 FROM base
 COPY --from=production /app/node_modules node_modules/
 COPY --from=goals /app/dist/goals dist/goals/
 COPY ontology/*.ts ontology/relationships.yaml ontology/
 COPY server/*.ts server/
-COPY scripts/personal-knowledge.ts scripts/
+COPY scripts/personal-knowledge.ts scripts/knowledge-model.ts scripts/
+COPY deploy/knowledge/host.sql deploy/knowledge/
+RUN mkdir model && chown 1000:1000 model
 USER 1000:1000
-CMD ["node", "server/main.ts"]
+CMD ["node", "server/host.ts"]

@@ -1,13 +1,15 @@
-# Private Knowledge Base
+# Managed reader integration
 
-The owner-only reader at `/knowledge` on HTTPS 8452 serves the current PostgreSQL revision through a private read-only API. The MCP tools use the same personal collection. Only the reader receives personal content in the hosted workspace. Offline files and standalone previews omit the link.
+The [public installation](../README.md) serves the reader inside the app. The following applies to the legacy owner proxy only.
+
+The owner-only reader at `/knowledge` on HTTPS 8452 serves the current PostgreSQL revision through a private read-only API. The MCP tools use the same collection. Only the reader receives personal content in the hosted workspace. Offline files and standalone previews omit the link.
 
 ## Prepare and verify
 
 1. Use Node 22.20+ in a clean checkout. Run `npm ci`, `npm run build`, `npm run test:browser` and `node tests/library.ts --browser`. Prepare the static sample separately with the [release checks](../README.md). Keep the tested image IDs for explicit owner approval.
-2. Follow the [personal cutover guide](../personal/README.md) to verify the encrypted backup, restore and worker before switching readers. The reader requires the personal API socket and ignores any leftover snapshots. Keep private routing, no Funnel and the trusted owner binding.
-3. Prepare `/docker/personal/intelli/backend/library` as root with mode 0700. Install the single exact Tailscale login in `owner` and `LIBRARY_HOST=fully.qualified.hostname:8452` in `host.env`. Its root-owned `web` subdirectory needs mode 0755 with a runnable Node binary named `node`, readable `server/library.ts`, the three `dist/goals/library.*` assets and `dist/goals/fonts/`. Keep personal files and credentials outside web roots.
-4. Install only the [personal reader unit](../personal/intelli-library.service) under `/etc/systemd/system`. Reload systemd, enable the reader and start or restart it during activation. Verify the read-only bind to the API socket directory and the private owner socket. Confirm missing and incorrect identities fail and the owner sees the expected revision.
+2. Follow the [Knowledge Base setup guide](../knowledge/README.md) to verify the encrypted backup, restore and worker before switching readers. The reader requires the app read socket and ignores any leftover snapshots. Keep private routing, no Funnel and the trusted owner binding.
+3. Prepare `backend/library` under the installation directory as root with mode 0700. Install the single exact Tailscale login in `owner` and `LIBRARY_HOST=fully.qualified.hostname:8452` in `host.env`. Its root-owned `web` subdirectory needs mode 0755 with a runnable Node binary named `node`, readable `server/library.ts`, the three `dist/goals/library.*` assets and `dist/goals/fonts/`. Keep personal files and credentials outside web roots.
+4. Install only the [owner proxy unit](../knowledge/intelli-library.service) under `/etc/systemd/system`. Replace the example `/opt/intelli` prefix in the unit with your actual installation directory. Keep the existing paths on upgrades. Reload systemd, enable the reader and start or restart it during activation. Verify the read-only bind to the API socket directory and the private owner socket. Confirm missing and incorrect identities fail and the owner sees the expected revision.
 5. On first install, use `tailscale serve --bg --https=8452 --set-path=/knowledge unix:/run/intelli-library/http.sock`. Keep the root sample on loopback and check other routes are unchanged. From the owner device run `node tests/library-browser.ts https://HOST:8452 --preview` before the approved app update and repeat without `--preview` afterwards. Verify denial on another identity separately.
 
 ## Finding a note
@@ -28,7 +30,7 @@ The database assigns a permanent UUID to each new note. The reader uses `noteId`
 
 ### Offline migration of a legacy checkout
 
-This optional utility only assigns IDs in the specified checkout. It never updates the personal database. Skip this step for an active Intelli collection.
+This optional utility only assigns IDs in the specified checkout. It never updates the Knowledge Base database. Skip this step for an active Intelli collection.
 
 Use a clean, private checkout with a verified backup and no other writers. From the Intelli checkout after `npm ci`, run the preview first. Replace `CHECKOUT` with the root of the source repository. Omit the policy option only when every approved note can be edited.
 
@@ -47,6 +49,6 @@ Repeat the preview after commit and expect zero assignments. On interruption, re
 
 Search covers titles, paths and literal text, including source Markdown. Folder filters and pages narrow results. Paths disambiguate duplicate names. Link resolution tries exact paths and unique filenames. Links to headings open the containing note. A UUID preview link opens the current approved note, including after a move. Older links based on a path and blob digest expire on changes. Update literal paths in Markdown when moving their targets. Downloads preserve original bytes. Raw HTML remains inert and embedded attachments stay in the vault.
 
-If the reader is unavailable, check the API socket, web role and personal database. Follow [database recovery](../personal/README.md#operation-and-recovery). The reader returns an error if it cannot verify the current revision.
+If the reader is unavailable, check the API socket, web role and Knowledge Base database. Follow [database recovery](../knowledge/README.md#operation-and-recovery). The reader returns an error if it cannot verify the current revision.
 
 To revoke browser access, withdraw only the reader with `tailscale serve --https=8452 --set-path=/knowledge off` and stop and disable `intelli-library.service`. MCP delegation is managed separately.

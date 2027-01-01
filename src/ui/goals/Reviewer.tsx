@@ -81,9 +81,10 @@ export function Reviewer({
 }: ReviewerProps & { page: 'goals' | 'workspace'; navigation?: ReactNode; children?: ReactNode }) {
   return (
     <Workspace
+      label={document.body.dataset.hosted?'Private':undefined}
       navigation={
         <>
-          <h2>Local review</h2>
+          <h2>{document.body.dataset.hosted?'Intelli':'Local review'}</h2>
           {(navigate ? (['goals', 'workspace'] as const) : [page]).map((to) => (
             <a
               key={to}
@@ -106,6 +107,7 @@ export function Reviewer({
             </a>
           ))}
           {navigate && <a href="/knowledge"><BookOpen aria-hidden="true"/>Knowledge Base</a>}
+          {document.body.dataset.hosted && <a href="/settings">Settings</a>}
           {navigation && <h3 className="on-page">On this page</h3>}
           {navigation}
         </>
@@ -115,7 +117,7 @@ export function Reviewer({
         <header className="page-bar">
           <div>
             <h1>{page === 'goals' ? 'Goals' : 'Workspace'}</h1>
-            <p className="subtitle">Local workspace · Synthetic records</p>
+            {!document.body.dataset.hosted && <p className="subtitle">Local workspace · Synthetic records</p>}
           </div>
           {signedIn && (
             <div className="controls">

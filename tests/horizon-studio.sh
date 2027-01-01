@@ -15,7 +15,7 @@ project="${project,,}"
 compose() { docker compose -f "$dir/compose.json" -p "$project" "$@"; }
 [[ -z $(docker ps -aq --filter "label=com.docker.compose.project=$project") ]]
 mkdir -p "$dir/backend"/{app,remote,db,model}
-cp deploy/compose.studio.yaml "$dir/compose.yaml"
+cp "${INTELLI_LEGACY_COMPOSE:?Path to the archived managed studio template}" "$dir/compose.yaml"
 docker compose -p "$project" -f "$dir/compose.yaml" config --format json |
   jq 'del(.volumes) |
       .services.db.volumes |= map(select(.type == "bind")) |
