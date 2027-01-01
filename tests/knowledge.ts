@@ -1,3 +1,4 @@
+import './scan.ts';
 import { exerciseDiagrams } from './diagrams.ts';
 import { blocks } from '../src/ui/knowledge/document.ts';
 import { mermaid, presets, type Kind } from '../src/ui/knowledge/codec.ts';

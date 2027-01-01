@@ -1,5 +1,5 @@
 import { BookOpen, ChartNoAxesColumn, History, Scale } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Panel, Workspace } from '../Workspace';
 import type { review } from '../../../ontology/review.ts';
 
@@ -13,13 +13,13 @@ const dates = ['Jan 5 · Choose a test', 'Jan 7 · Check delivery', 'Jan 9 · Re
 
 const tiers = ['minimum', 'target', 'aspiration'];
 
-function ReviewPanels({ snapshot, previous }: { snapshot: ReviewSnapshot; previous?: ReviewSnapshot }) {
+function ReviewPanels({ snapshot, previous, goals }: { goals: boolean; snapshot: ReviewSnapshot; previous?: ReviewSnapshot }) {
   const { history, due, income, scenarios, skills: [skill], findings: [finding] } = snapshot;
   const milestones = [...income.milestones].sort((a, b) => tiers.indexOf(a.label) - tiers.indexOf(b.label));
   const minimum = milestones.find(m => m.label === 'minimum')?.business;
   const application = skill.application[0];
   return <>
-    <Panel className="history" icon={History} title="Decision history">
+    {!goals && <Panel className="history" icon={History} title="Decision history">
       {history.map(choice => {
         const result = choice.outcomes[0];
         return <div key={choice.id} className="decision">
@@ -32,8 +32,8 @@ function ReviewPanels({ snapshot, previous }: { snapshot: ReviewSnapshot; previo
         </div>;
       })}
       {due.map(task => <p key={task.id} className="due-today">{`Due today · ${task.label} → ${task.goals.join(' / ')}`}</p>)}
-    </Panel>
-    <Panel className="income" icon={ChartNoAxesColumn} title="Ownership income">
+    </Panel>}
+    <Panel id="goals" className="income" icon={ChartNoAxesColumn} title="Ownership income">
       {minimum && <p className="income-summary">Ownership income is <strong>{minimum.gap
         ? money(minimum.gap) + ' below minimum'
         : minimum.surplus ? money(minimum.surplus) + ' above minimum' : 'at minimum'}.</strong></p>}
@@ -52,7 +52,7 @@ function ReviewPanels({ snapshot, previous }: { snapshot: ReviewSnapshot; previo
         </div>;
       })}
     </Panel>
-    <Panel className="options" icon={Scale} title="Compare options">
+    {!goals && <Panel className="options" icon={Scale} title="Compare options">
       <p>12 months · USD · One operator</p>
       {scenarios.map(option => <details key={option.id}>
         <summary>{option.label} · <span>{money(option.capital)} at risk</span></summary>
@@ -62,8 +62,8 @@ function ReviewPanels({ snapshot, previous }: { snapshot: ReviewSnapshot; previo
         {option.screens.map(c => <p key={c.id}>{`${c.label} · ${100 * c.minimum}% ${c.confirmed ? 'binding' : 'provisional'}`}</p>)}
         <p>{`Unknown · ${option.missing.join(', ')}. ${option.next}`}</p>
       </details>)}
-    </Panel>
-    <Panel className="evidence" icon={BookOpen} title="Evidence and skills">
+    </Panel>}
+    <Panel id="skills" className="evidence" icon={BookOpen} title="Evidence and skills">
       <h3>{skill.label}</h3>
       <p>{`Shared by the prospective ${skill.roles[0].label} role and the service pilot.`}</p>
       <p>{`${skill.study[0].label} completed. ${application
@@ -76,18 +76,30 @@ function ReviewPanels({ snapshot, previous }: { snapshot: ReviewSnapshot; previo
 
 export function DecisionReview({ reviews }: { reviews: ReviewSnapshot[] }) {
   const [day, setDay] = useState(0);
+  const [hash, setHash] = useState(location.hash);
+  const goals = hash === '#goals' || hash === '#skills';
+  useEffect(() => {
+    const change = () => setHash(location.hash);
+    window.addEventListener('hashchange', change);
+    return () => window.removeEventListener('hashchange', change);
+  }, []);
+  useEffect(() => {
+    document.title = (goals ? 'Goals' : 'Decision review') + ' · Intelli';
+    if (hash === '#skills') document.getElementById('skills')?.scrollIntoView();
+    else window.scrollTo(0, 0);
+  }, [goals, hash]);
   return (
-    <Workspace active="review">
+    <Workspace active={goals ? 'goals' : 'review'}>
       <header className="page-bar">
-        <div><h1>Forecasting studio</h1><p className="subtitle">Decision review · January 2026</p></div>
+        <div><h1>{goals ? 'Goals' : 'Forecasting studio'}</h1><p className="subtitle">{goals ? 'Milestones' : 'Decision review'} · January 2026</p></div>
         <label className="field">Review date
           <select id="day" value={dates[day]} onChange={event => setDay(event.currentTarget.selectedIndex)}>
             {dates.map(date => <option key={date}>{date}</option>)}
           </select>
         </label>
       </header>
-      <div id="review" className="grid decision-panels" aria-live="polite">
-        <ReviewPanels snapshot={reviews[day]} previous={reviews[day - 1]}/>
+      <div id="review" className={goals ? 'grid' : 'grid decision-panels'} aria-live="polite">
+        <ReviewPanels goals={goals} snapshot={reviews[day]} previous={reviews[day - 1]}/>
       </div>
     </Workspace>
   );
