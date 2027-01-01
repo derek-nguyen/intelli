@@ -1,5 +1,7 @@
 import {chromium} from 'playwright-core';
-import {readFileSync} from 'node:fs';
+import {readFileSync,renameSync} from 'node:fs';
+import {createHash,randomUUID} from 'node:crypto';
+import {gitFor,readLibrary} from '../scripts/library-notes.ts';
 import {execFileSync,spawn,spawnSync} from 'node:child_process';
 import {mkdtempSync,writeFileSync,mkdirSync,rmSync,symlinkSync,existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -12,7 +14,18 @@ const tmp=mkdtempSync(join(tmpdir(),'library-'));
 const git=(...args:string[])=>execFileSync('git',['-C',tmp,...args]);
 const socket=join(tmp,'http.sock');
 const host='reader.test:8452';
-const project=()=>execFileSync(process.execPath,['scripts/project-brain.ts',tmp,tmp]);
+const digest=(text:string)=>createHash('sha256').update(text).digest('hex');
+function fixture(path:string,title:string,raw:string,noteId:string=randomUUID()) {
+  return {path,title,raw,noteId,key:digest(noteId).slice(0,24),id:digest(path+'\0'+raw),updated:'2026-01-01T00:00:00.000Z'};
+}
+const notes=new Map<string,ReturnType<typeof fixture>>();
+function publish() {
+  const rows=[...notes.values()];
+  const revision=digest(JSON.stringify(rows)).slice(0,40);
+  const file=join(tmp,'library.json');
+  writeFileSync(file+'.next',JSON.stringify({format:3,personal:true,revision,notes:rows}));
+  renameSync(file+'.next',file);
+}
 const studyId='019b47c2-8e31-7210-a54b-921f63e407ac';
 const study='---\nid: "'+studyId.toUpperCase()+'"\ntitle: Study\n---\nResearch';
 const owner='reader@example.test';
@@ -32,19 +45,12 @@ function get(path:string, overrides:Record<string,string>={}, method='GET') {
 try {
   writeFileSync(join(tmp,'library.html'),'Private reader');
   writeFileSync(join(tmp,'library.js'),'/* private asset */');
-  git('init','-q','-b','main');
-  git('config','user.name','Test');
-  git('config','user.email',owner);
-  mkdirSync(join(tmp,'wiki'));
-  writeFileSync(join(tmp,'home.md'),raw);
-  writeFileSync(join(tmp,'wiki/Study.md'),study);
-  writeFileSync(join(tmp,'AGENTS.md'),'ignored');
-  symlinkSync('/etc/passwd',join(tmp,'wiki/link.md'));
-  git('add','home.md','wiki','AGENTS.md');
-  git('commit','-qm','seed');
-  writeFileSync(join(tmp,'home.md'),'Uncommitted');
-  project();
+  writeFileSync(join(tmp,'library.json'),JSON.stringify({format:3,revision:'1'.repeat(40),notes:[]}));
   for(let i=0;i<50 && !existsSync(socket);i++) await sleep(40);
+  assert.equal((await get('/list')).status,503); // Older Git snapshots have no personal marker.
+  notes.set('home.md',fixture('home.md','Notes',raw));
+  notes.set('wiki/Study.md',fixture('wiki/Study.md','Study',study,studyId));
+  publish();
   for (const path of ['/knowledge','/knowledge/library.js','/knowledge/list','/knowledge/note/'+'0'.repeat(64),'/knowledge/download/'+'0'.repeat(64)]) {
     for (const login of ['', 'other@example.test']) {
       const denied = await get(path, {'tailscale-user-login':login});
@@ -70,15 +76,14 @@ try {
   const id=results.items[0].id;
   assert.equal((await get('/download/'+id)).body,raw);
   assert.equal((await get('/note/../../owner')).status,404);
-  mkdirSync(join(tmp,'sources/articles'),{recursive:true});
   const path = 'sources/articles/review.md';
-  writeFileSync(join(tmp,path),'---\ntitle: Team interviews\ntype: Article\ntags: [Product, Design]\nauthor: Research team\n---\n\n# Team interviews\n\nInterview customers about the forecast.\n'+'\nA longer interview report.\n'.repeat(60));
+  const review=fixture(path,'Team interviews','---\ntitle: Team interviews\ntype: Article\ntags: [Product, Design]\nauthor: Research team\n---\n\n# Team interviews\n\nInterview customers about the forecast.\n'+'\nA longer interview report.\n'.repeat(60));
+  notes.set(path,review);
   for (let i=0;i<28;i++) {
-    writeFileSync(join(tmp,'wiki','notes-'+i+'.md'),'# Business research '+i+'\n\nTeam interviews and market research.\n');
+    const name='wiki/notes-'+i+'.md';
+    notes.set(name,fixture(name,'Business research '+i,'# Business research '+i+'\n\nTeam interviews and market research.\n'));
   }
-  git('add','sources','wiki');
-  git('commit','-qm','add collections');
-  project();
+  publish();
   const search = async (query:string)=>JSON.parse((await get('/list?'+query)).body);
   const ranked = await search('q=team%20interviews');
   assert.equal(ranked.total,29);
@@ -203,13 +208,9 @@ try {
         assert.equal(new URL(page.url()).hash,'#'+studyId);
         if (width===1280) {
           await page.locator('.note-preview').getByRole('button',{name:'Favorite Study'}).click();
-          git('mv','wiki/Study.md','sources/Moved.md');
-          writeFileSync(join(tmp,'sources/Moved.md'),study.replace('Study','Moved').replace('Research','New evidence'));
-          git('add','sources/Moved.md');
-          git('commit','-qm','move a favorite');
-          project();
-          const file = join(tmp,'library.json');
-          writeFileSync(file,JSON.stringify({...JSON.parse(readFileSync(file,'utf8')),personal:true}));
+          notes.delete('wiki/Study.md');
+          notes.set('sources/Moved.md',fixture('sources/Moved.md','Moved',study.replace('Study','Moved').replace('Research','New evidence'),studyId));
+          publish();
           await page.reload();
           await page.getByText(/^Personal · /).waitFor();
           await page.getByText('New evidence',{exact:true}).first().waitFor();
@@ -227,7 +228,8 @@ try {
         await page.waitForURL('https://'+host+'/today.html');
         await page.getByRole('link',{name:'Knowledge Base'}).click();
         await page.locator('article').waitFor();
-        await page.route('**/knowledge/list?*',route=>route.fulfill({status:403,body:'Private workspace'}));
+        await page.route('**/knowledge/list?*',route=>new URL(route.request().url()).searchParams.get('q')==='denied'
+          ? route.fulfill({status:403,body:'Private workspace'}) : route.fallback());
         await page.keyboard.press('Escape');
         await searchBox.fill('denied');
         await page.getByText(/Access denied/).waitFor();
@@ -238,11 +240,46 @@ try {
       }
     } finally {await browser.close();}
   }
-  writeFileSync(join(tmp,path),'# Updated interviews');
-  git('add',path);
-  git('commit','-qm','edit');
-  project();
-  assert.equal((await search('keys='+key)).items[0].title,'Updated interviews');
+  const moved='wiki/renamed.md';
+  const edited='# Updated interviews';
+  notes.delete(path);
+  notes.set(moved,fixture(moved,'Updated interviews',edited,review.noteId));
+  notes.set(path,fixture(path,'Replacement','# Replacement'));
+  publish();
+  assert.equal((await search('keys='+key)).items[0].path,moved);
+  const current=JSON.parse((await get('/note/'+review.noteId)).body).note;
+  assert.equal(current.title,'Updated interviews');
+  assert.equal(current.key,key);
+  assert.equal((await get('/download/'+current.id)).body,edited);
+  assert.equal((await get('/download/'+review.id)).status,404);
+  assert.equal((await get('/note/'+review.id)).status,404);
+  notes.delete(moved);
+  notes.delete('home.md');
+  publish();
+  assert.equal((await get('/note/'+review.noteId)).status,404);
+  assert.equal((await get('/note/'+id)).status,404);
+  assert.equal((await search('keys='+key)).total,0);
+
+  // Exercise the standalone UUID backfill on an isolated legacy checkout.
+  git('init','-q','-b','main');
+  git('config','user.name','Test');
+  git('config','user.email',owner);
+  mkdirSync(join(tmp,'wiki'));
+  mkdirSync(join(tmp,'sources/articles'),{recursive:true});
+  writeFileSync(join(tmp,'home.md'),raw);
+  writeFileSync(join(tmp,'wiki/Study.md'),study);
+  writeFileSync(join(tmp,'AGENTS.md'),'ignored');
+  symlinkSync('/etc/passwd',join(tmp,'wiki/link.md'));
+  writeFileSync(join(tmp,path),edited);
+  for (const note of notes.values()) {
+    if (note.path.startsWith('wiki/notes-')) writeFileSync(join(tmp,note.path),note.raw);
+  }
+  git('add','home.md','wiki','sources','AGENTS.md');
+  git('commit','-qm','seed');
+  const legacyNotes=()=>readLibrary(gitFor(tmp),'HEAD').items;
+  const legacyKey=legacyNotes().find(n=>n.path===path)!.key;
+  assert.equal(legacyNotes().length,31);
+  writeFileSync(join(tmp,'home.md'),'Uncommitted');
   const file = (name:string)=>readFileSync(join(tmp,name),'utf8');
   const registry = 'intelli-note-keys.json';
   const migrate = (...args:string[])=>spawnSync(process.execPath,['scripts/backfill-note-ids.ts',tmp,...args],{encoding:'utf8'});
@@ -270,57 +307,40 @@ try {
   assert.equal(file(frozen),frozenText);
   assert.equal(file('index.md'),'# Generated index');
   assert.equal(file('AGENTS.md'),'ignored');
-  assert.equal(file(process.argv.includes('--browser')?'sources/Moved.md':'wiki/Study.md').split('\n')[1],study.split('\n')[1]);
+  assert.equal(file('wiki/Study.md').split('\n')[1],study.split('\n')[1]);
   git('add','-u');
   git('add',registry);
   git('commit','-qm','assign permanent IDs');
   assert.match(migrate('--write').stdout,/Assigned 0 IDs/);
   assert.equal(git('diff').length,0);
-  project();
-  const original=(await search('keys='+key)).items[0];
-  assert.match(original.noteId,/^[\da-f-]{36}$/);
-  const fixed=(await search('q=Generated%20index')).items[0].noteId;
-  const archived=(await search('q=Business%20research%200')).items[0].noteId;
-  const moved='wiki/renamed.md';
-  const edited=file(path).replace('# Updated interviews','# Further edits');
+  const assigned=legacyNotes();
+  const original=assigned.find(n=>n.key===legacyKey)!;
+  assert.match(original.noteId!,/^[\da-f-]{36}$/);
+  const fixed=assigned.find(n=>n.path==='index.md')!.noteId;
+  const archived=assigned.find(n=>n.path===frozen)!.noteId;
+  const revised=file(path).replace('# Updated interviews','# Further edits');
   git('mv',path,moved);
   git('mv',frozen,'wiki/archived.md');
-  writeFileSync(join(tmp,moved),edited);
+  writeFileSync(join(tmp,moved),revised);
   writeFileSync(join(tmp,'index.md'),'# Fresh index');
   mkdirSync(join(tmp,'sources/articles'),{recursive:true});
   writeFileSync(join(tmp,path),'# Replacement');
   git('add','-u');
   git('add',path);
   git('commit','-qm','move and reuse path');
-  project();
-  assert.equal((await search('keys='+key)).items[0].path,moved);
-  const read = async (uuid:string)=>JSON.parse((await get('/note/'+uuid)).body).note;
-  assert.equal((await read(fixed)).raw,'# Fresh index');
-  assert.equal((await read(archived)).path,'wiki/archived.md');
-  const current=await read(original.noteId);
-  assert.equal(current.key,key);
-  assert.equal(current.raw,edited);
-  assert.equal((await get('/download/'+current.id)).body,edited);
-  assert.equal((await get('/download/'+original.id)).status,404);
-  assert.equal((await get('/note/'+original.id)).status,404);
-  const last=file('library.json');
-  for (const invalid of [edited, '---\nid: bad\n---\n', '---\nid: '+studyId+'\nid: '+studyId+'\n---\n']) {
+  const renamed=legacyNotes();
+  assert.equal(renamed.find(n=>n.key===legacyKey)?.path,moved);
+  assert.equal(renamed.find(n=>n.noteId===fixed)?.raw,'# Fresh index');
+  assert.equal(renamed.find(n=>n.noteId===archived)?.path,'wiki/archived.md');
+  assert.equal(renamed.find(n=>n.noteId===original.noteId)?.raw,revised);
+  for (const invalid of [revised, '---\nid: bad\n---\n', '---\nid: '+studyId+'\nid: '+studyId+'\n---\n']) {
     writeFileSync(join(tmp,path),invalid);
     git('commit','-qam','invalid identity');
     assert.notEqual(migrate('--write').status,0);
     assert.equal(git('diff').length,0);
-    assert.notEqual(spawnSync(process.execPath,['scripts/project-brain.ts',tmp,tmp]).status,0);
-    assert.equal(file('library.json'),last);
+    assert.throws(legacyNotes);
   }
-  writeFileSync(join(tmp,path),'---\nid: 14accf12-c0bc-4cab-acc4-fa3540c4f676\n---\n# Replacement');
-  git('rm','-f','home.md',moved);
-  git('commit','-qam','remove');
-  project();
-  assert.equal((await get('/note/'+original.noteId)).status,404);
-  assert.equal((await get('/note/'+id)).status,404);
-  assert.equal((await search('keys='+key)).total,0);
-  assert.equal(JSON.parse((await get('/list')).body).total,32);
-  console.log('Verified committed notes, access checks, exact download and atomic replacement');
+  console.log('Verified personal snapshots, access checks, exact download, atomic replacement and offline UUID migration');
 } finally {
   proc.kill();
   rmSync(tmp,{recursive:true,force:true});

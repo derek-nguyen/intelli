@@ -34,7 +34,7 @@ test('conservative operational rules and stable tag lookup', () => {
   for (const p of ['AGENTS.md', 'CHANGELOG.md', 'doc/page.md', 'tests/k.ts', '.github/workflows/test.yml',
     'scripts/release.ts', 'releases.json', 'scripts/benchmark-scan.ts', 'openspec/specs/example.md']) assert(operational(p), p);
   for (const p of ['server/retrieval.ts', 'src/ui/Workspace.tsx', 'deploy/api.Dockerfile', 'scripts/goals.ts',
-    'scripts/project-brain.ts', 'package-lock.json', 'next/unknown']) assert(!operational(p), p);
+    'scripts/personal-knowledge.ts', 'package-lock.json', 'next/unknown']) assert(!operational(p), p);
   const refs = a + '\trefs/tags/v1.2.3\n' + b + '\trefs/tags/v1.2.3^{}';
   assert.equal(versionTag(refs, a), null);
   assert.equal(versionTag(refs, b), 'v1.2.3');
