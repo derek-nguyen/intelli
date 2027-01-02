@@ -11,7 +11,7 @@ export interface ReviewerProps {
   failedProposal?: { id: string; message: string };
   login: (token: string) => void;
   reload: () => void;
-  logout: () => void;
+  logout?: () => void;
   navigate?: (to: 'goals' | 'workspace') => void;
   save: (action: Action, payload: Record<string, unknown>) => void;
 }
@@ -127,7 +127,7 @@ export function Reviewer({
             <h1>{page === 'goals' ? 'Goals' : 'Workspace'}</h1>
             {!document.body.dataset.hosted && <p className="subtitle">Local workspace · Synthetic records</p>}
           </div>
-          {signedIn && (
+          {signedIn && logout && (
             <div className="controls">
               <button onClick={reload} disabled={busy}>
                 Reload

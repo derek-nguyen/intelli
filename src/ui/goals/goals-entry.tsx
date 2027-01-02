@@ -161,7 +161,7 @@ function App() {
     message,
     login: (token) => void run(token),
     reload: () => void run(session),
-    logout: hosted ? async()=>{ if((await fetch('/auth/logout',{method:'POST'})).ok) location.assign('/'); } : clear,
+    logout: hosted ? undefined : clear,
     navigate:
       hosted || document.body.dataset.workspace === 'off'
         ? undefined

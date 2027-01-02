@@ -86,6 +86,8 @@ for (const width of [320, 1280]) {
       await nav.locator('a[aria-current="page"]').and(nav.getByText(name, { exact: true })).waitFor();
       assert.deepEqual(await nav.locator('a').allTextContents(), ['Workspace', 'Knowledge Base', 'Goals', 'Settings']);
       assert.equal(await nav.locator('[aria-current]').count(), 1);
+      assert.equal(await page.getByRole('button', { name: 'Reload', exact: true }).count(), 0, name);
+      assert.equal(await page.getByRole('button', { name: 'Sign out', exact: true }).count(), name === 'Settings' ? 1 : 0, name);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name);
     }
     await page.goto(origin + '/settings');

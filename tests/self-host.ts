@@ -345,7 +345,8 @@ async function exercise() {
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     for (const path of ['/workspace', '/goals']) {
       await page.goto(origin + path);
-      await page.getByRole('button', { name: 'Reload', disabled: false }).waitFor();
+      await page.locator(path === '/workspace' ? '#projects' : '#requests').waitFor();
+      assert.equal(await page.getByRole('button', { name: /^(Reload|Sign out)$/ }).count(), 0);
       assert(!(await page.getByText('Reviewer token').count()));
     }
     assert.deepEqual(failures, []);
