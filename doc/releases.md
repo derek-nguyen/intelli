@@ -4,6 +4,15 @@ The [changelog](../CHANGELOG.md) describes changes for people. The [release hist
 
 The first recorded version, v0.1.0, labels the production build that predates this tooling. The application and the private sample continue to identify builds by full Git commit. The private npm manifest identifies build dependencies. Publishing a release leaves the running application unchanged.
 
+## Production handoff
+
+After every production deployment or rollback, include a **GitHub release** decision in the handoff. Record it with the full running commit in the existing private deployment record. Deployment approval alone does not authorize tagging or publication.
+
+1. Verify the running revision against the approved build. Compare that commit with the release history, remote tags, drafts and published GitHub releases. A `SYNCED` deployment can still be unpublished.
+2. If the commit already has a verified immutable release, link it and reuse its version. If verification fails or records conflict, report **blocked**, explain what needs checking and leave tags untouched.
+3. Otherwise summarize what changed since the last published version. Recommend a version and explain the increment, or recommend deferral for operational changes. If the owner has not already decided for this revision, ask **“Publish this revision now or defer?”** Include any existing draft. Record **awaiting decision** until the owner answers.
+4. If deferred, record the reason and when to revisit it. If authorized, follow [Version and publish](#version-and-publish) for that exact commit and record the verified release link. Recheck the target before publishing, especially if production has moved.
+
 ## Decide whether to release
 
 Work from a clean checkout with full history and Node 24. Keep user-facing changes under Unreleased. Keep operational notes separate. Group compatible changes into a release when useful. Expedite a fix for a material regression. Choose urgency based on observed impact.
