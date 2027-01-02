@@ -2,13 +2,14 @@
 
 ## Why
 
-An owner can find a saved note in the self-hosted Knowledge Base but needs another client to correct a sentence. A small correction should keep the note's identity, links and history.
+Owners can read saved personal notes in the browser, but today they need another client to rewrite a section. They should be able to reorganize a whole note in one sitting and save the result as one revision.
 
 ## What Changes
 
-- Let the signed-in owner edit one supported paragraph at a time in Tiptap, apply bold or italic, undo, cancel and save in place.
-- Add a same-origin owner action for a targeted body amendment. Keep the private reader read-only and agent permissions separate.
-- Show when a save is pending, conflicting or verified. Keep the draft available for recovery while the owner remains authorized.
+- Open the full note body in one continuous Tiptap editor. Click or tap anywhere in the text, select across paragraphs, and insert, delete or move content between sections.
+- Support headings, bulleted and numbered lists, links, bold, italic, undo and redo throughout the draft. Save all edits together or cancel them together.
+- Keep unchanged Markdown intact. If a construct has no rich-text representation, let the owner edit its Markdown safely in the same draft.
+- Use a separate same-origin owner action. Preserve the read-only reader API, existing agent permissions and previous revisions. Keep authorized drafts recoverable when saves conflict.
 
 ## Capabilities
 
@@ -18,10 +19,10 @@ None.
 
 ### Modified Capabilities
 
-- `private-library` gains an authenticated owner editing workflow alongside the existing read-only API.
+- `private-library` gains full-document editing for the signed-in owner and a verified save for each changed draft.
 
 ## Impact
 
-The implementation is a `feat` for the self-hosted app and worker. It uses current personal notes, revision records and attachment associations. No migration, new dependency or MCP contract change is required. The offline sample and studio retain their current access rules.
+This `feat` affects the self-hosted app and worker. Each save preserves the note UUID, frontmatter and attachment associations. No database migration or MCP contract change is planned. Editing frontmatter, managing attachments through text edits, live collaboration and changes to the offline sample are outside scope.
 
-[Diagrams and restoration](../add-tiptap-note-editor/specs/knowledge-base/spec.md) will use the same amendment checks in separate changes. This proposal excludes those controls, bulk replacement, metadata editing and collaborative editing.
+Delivery uses three implementation PRs. The editor establishes one document and save workflow. [Inline diagrams and version restoration](../add-tiptap-note-editor/specs/knowledge-base/spec.md) each follow in their own PR. Diagram insertion and corrections will participate in the same draft and undo history. Restoration will create a new revision after confirmation.

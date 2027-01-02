@@ -2,49 +2,64 @@
 
 ## ADDED Requirements
 
-### Requirement: Edit a saved paragraph
+### Requirement: Edit the entire note body
 
-The signed-in owner SHALL be able to correct one uniquely identifiable body paragraph in a current personal note using the keyboard or touch. The editor SHALL support plain text, bold, italic, undo and cancellation. Content outside the selected paragraph MUST remain byte-for-byte unchanged.
+The signed-in owner SHALL be able to edit the entire current note body in a single continuous draft with a keyboard or touch. They MUST be able to place the caret anywhere in text, select across blocks, insert, delete and reorder paragraphs, and format headings, bulleted and numbered lists, links, bold and italic. The editor SHALL support document-wide undo, redo, Save and Cancel.
 
-#### Scenario: Correct a note from search
+#### Scenario: Reorganize a note opened from search
 
-- **WHEN** the owner opens a search result, changes "review Tuesday" to "review Friday", makes "Friday" bold and saves
-- **THEN** after verification the same note UUID opens with the correction and its Markdown download includes the formatting
-- **AND** search context, frontmatter, adjacent wiki links, diagram fences, line endings, attachments and prior revisions are preserved
+- **WHEN** the owner edits the opening heading, selects text across two paragraphs, moves the conclusion above a list and adds a final paragraph
+- **THEN** all changes coexist in one draft without an intermediate save or separate editing step per block
+- **AND** the owner can undo and redo changes across sections without losing the draft or search context
 
-#### Scenario: Leave a draft without saving
+#### Scenario: Format text on a phone or desktop
 
-- **WHEN** the owner applies italic, undoes it and cancels the draft on a phone or desktop
-- **THEN** focus returns to the note and no revision is created
-- **AND** submitting unchanged text creates no revision
+- **WHEN** the owner creates a heading, bulleted list, numbered list and link, applies bold and italic, then saves
+- **THEN** reopening the note and downloading its Markdown both preserve the chosen structure, formatting and link destination
+- **AND** keyboard and touch users can reach the controls, return to the selection and read save feedback at a width of 320 CSS pixels
 
-#### Scenario: Avoid a destructive conversion
+#### Scenario: Work with repeated text and unfamiliar Markdown
 
-- **WHEN** the selected span is ambiguous, unsupported or exceeds the existing amendment limits
-- **THEN** the owner can still read the original and sees why the edit cannot be saved
+- **WHEN** the owner changes the second of two identical paragraphs and edits text on both sides of a diagram fence
+- **THEN** only the intended occurrence changes and the untouched fence retains its exact Markdown
+- **AND** markup without a visual editor remains editable as inert Markdown in the same draft, without executing embedded instructions or fetching remote content
 
-### Requirement: Separate owner amendments
+#### Scenario: Discard or undo all changes
 
-Intelli SHALL accept body amendments only through a separate same-origin owner action with an active session. The reader API MUST remain read-only. The action MUST neither expose agent credentials nor expand MCP grants. Personal drafts SHALL remain in memory only while access is valid.
+- **WHEN** the owner cancels a multi-section draft or undoes every change and saves
+- **THEN** no revision is created and the current note and search context remain available
+- **AND** leaving with an unsaved draft gives the owner a chance to keep editing or discard it
+
+### Requirement: Separate owner saves
+
+Intelli SHALL accept browser edits only through a separate same-origin owner action with an active session. The reader API MUST remain read-only. The action MUST neither expose agent credentials nor expand MCP grants. Personal drafts SHALL remain in memory only while access is valid.
 
 #### Scenario: Reject invalid authority
 
 - **WHEN** a request originates on another site, supplies only an agent token, lacks an active owner session or targets the reader API
-- **THEN** it cannot amend the note or retrieve a private amendment receipt
+- **THEN** it cannot amend the note or retrieve a private save receipt
 - **AND** when the app detects access loss it clears protected content and drafts
 
-### Requirement: Verify a targeted save
+### Requirement: Save the document as one verified revision
 
-Each amendment SHALL bind the note UUID, expected version, revision and unique original passage to a retry-safe request. Intelli SHALL verify publication and the resulting revision before reporting success.
+Each Save SHALL bind all draft changes to the same note UUID, base version and revision in one retry-safe operation. A successful changed draft MUST produce exactly one new revision. Intelli SHALL verify the committed content before reporting success. No partial edit may become current.
+
+#### Scenario: Save changes far apart in a long note
+
+- **WHEN** the owner edits the first and last sections of a supported note with more than 24,000 characters between them and saves once
+- **THEN** both edits appear together in the next revision of the same note
+- **AND** untouched Markdown bytes, line endings, frontmatter, wiki links, attachments and earlier revisions are preserved
 
 #### Scenario: A newer revision wins
 
-- **WHEN** an assistant publishes another revision after the owner starts editing but before the amendment commits
+- **WHEN** an assistant publishes another revision after the owner starts editing but before the save commits
 - **THEN** the newer revision stays current and the owner sees the conflict
-- **AND** the authorized owner can recover the draft without overwriting the newer text
+- **AND** the authorized owner can recover the complete draft and compare it with the newer note before resubmitting
 
-#### Scenario: A response is interrupted
+#### Scenario: An interrupted response or rejected save
 
-- **WHEN** the owner loses the first response and retries the identical request
-- **THEN** the same request produces at most one new revision
+- **WHEN** the owner retries an identical request after a lost response
+- **THEN** the original receipt remains authoritative and the retry creates no duplicate revision
 - **AND** pending or uncertain results remain distinct from a verified save
+- **WHEN** validation rejects a draft
+- **THEN** the saved note stays intact and the authorized owner can correct the draft without losing any section
