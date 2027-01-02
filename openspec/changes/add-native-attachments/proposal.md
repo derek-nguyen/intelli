@@ -7,6 +7,7 @@ A study can lose its annotated screenshots when a linked repository disappears. 
 ## What Changes
 
 - Extend Knowledge Base (primary commit type `feat`) so owners and authorized MCP agents can attach, inspect, retrieve and remove files on a saved personal note.
+- Let an agent transfer a local file in one command, keeping encoding and verification outside the conversation.
 - Show images and PDFs in the note where supported. Preserve original bytes for every download, including other file types.
 - Offer a portable note bundle alongside the existing Markdown download. Restore files and their note associations from an Intelli backup without contacting a source host.
 

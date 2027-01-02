@@ -3,7 +3,10 @@ import { unzipSync } from 'fflate';
 import { encryptedCopy } from './postgres.ts';
 // Run with a fresh, uniquely named project. No .env, gateway, database client or host secrets.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
@@ -61,6 +64,39 @@ async function connect(token: string) {
     },
     close: () => client.close(),
   };
+}
+function transfer(noteId: string, read: string, write: string) {
+  const dir = mkdtempSync(join(tmpdir(), 'note-file-'));
+  const source = join(dir, 'example.bin');
+  const destination = join(dir, 'copy.bin');
+  const run = (token: string, ...args: string[]) =>
+    spawnSync(process.execPath, ['scripts/note-file.ts', ...args], {
+      env: { PATH: process.env.PATH, INTELLI_MCP_TOKEN: token, INTELLI_MCP_URL: origin + '/mcp' },
+      encoding: 'utf8',
+    });
+  try {
+    const bytes = randomBytes(1024 * 1024 + 1);
+    writeFileSync(source, bytes);
+    const sent = run(write, 'upload', noteId, source);
+    assert.equal(sent.status, 0, sent.stderr);
+    const { attachmentId, sha256, version } = JSON.parse(sent.stdout);
+    assert.equal(sha256, createHash('sha256').update(bytes).digest('hex'));
+    const requestId = sent.stderr.match(/retry arguments: ([a-f0-9-]+)/)?.[1];
+    assert(requestId);
+    const retry = run(write, 'upload', noteId, source, requestId, String(version - 1));
+    assert.equal(retry.status, 0, retry.stderr);
+    assert.equal(retry.stdout, sent.stdout);
+    const received = run(read, 'download', noteId, attachmentId, destination);
+    assert.equal(received.status, 0, received.stderr);
+    assert.deepEqual(readFileSync(destination), bytes);
+    const denied = run(read, 'upload', noteId, source);
+    assert.equal(denied.status, 1);
+    assert.match(denied.stderr, /forbidden/);
+    assert(!denied.stderr.includes(read));
+    assert(sent.stdout.length < 400);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 const password = randomUUID();
 async function login(page: Page, setup = false) {
@@ -162,18 +198,24 @@ async function exercise() {
       offset,
       data: bytes.subarray(offset, offset + 16384).toString('base64'),
     });
-    assert(!(await readonly.tools()).includes('upload_attachment'));
-    await readonly.call('upload_attachment', part(0), 'forbidden');
-    assert((await next.tools()).includes('upload_attachment'));
-    assert.equal((await next.call('upload_attachment', part(0))).nextOffset, 16384);
-    assert.deepEqual((await readonly.call('list_attachments', { noteId: id })).files, []);
-    await next.call('upload_attachment', part(16384));
-    const { attachmentId } = await next.call('upload_attachment', part(32768));
+    const attachments = (tools: string[]) => tools.filter((t) => t.includes('attachment')).sort();
+    const reading = ['list_note_attachments', 'read_note_attachment'];
+    assert.deepEqual(attachments(await readonly.tools()), reading);
+    assert.deepEqual(attachments(await next.tools()), [
+      ...reading,
+      'remove_note_attachment',
+      'upload_note_attachment',
+    ]);
+    await readonly.call('upload_note_attachment', part(0), 'forbidden');
+    assert.equal((await next.call('upload_note_attachment', part(0))).nextOffset, 16384);
+    assert.deepEqual((await readonly.call('list_note_attachments', { noteId: id })).files, []);
+    await next.call('upload_note_attachment', part(16384));
+    const { attachmentId } = await next.call('upload_note_attachment', part(32768));
     const readFile = async (client: typeof next, file: unknown) => {
       const pieces: Buffer[] = [];
       let offset: number | null = 0;
       while (offset !== null) {
-        const reply: Record<string, unknown> = await client.call('read_attachment', {
+        const reply: Record<string, unknown> = await client.call('read_note_attachment', {
           noteId: id,
           attachmentId: file,
           offset,
@@ -365,16 +407,17 @@ async function exercise() {
         expected,
       );
     }
-    assert.equal((await after.call('list_attachments', { noteId: id })).version, 5);
+    assert.equal((await after.call('list_note_attachments', { noteId: id })).version, 5);
     const editor = await connect(write);
-    await editor.call('remove_attachment', {
+    await editor.call('remove_note_attachment', {
       noteId: id,
       attachmentId,
       expectedVersion: 5,
       requestId: 'remove-one',
     });
-    await after.call('read_attachment', { noteId: id, attachmentId, offset: 0 }, 'not_found');
-    await editor.call('upload_attachment', { ...part(0), expectedVersion: 6, requestId: 'incomplete' });
+    await after.call('read_note_attachment', { noteId: id, attachmentId, offset: 0 }, 'not_found');
+    await editor.call('upload_note_attachment', { ...part(0), expectedVersion: 6, requestId: 'incomplete' });
+    transfer(id, read, write);
     await editor.close();
     await page.goto(origin + '/settings');
     await after.close();

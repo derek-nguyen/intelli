@@ -38,7 +38,7 @@ jobs:
           CI_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: node scripts/ci-scope.ts
       - run: npm ci --prefer-offline --no-audit
-      - run: node --test tests/compose.ts
+      - run: node --test tests/compose.ts tests/note-file.ts
       - run: npx --no-install openspec validate --all --strict --no-interactive
       - name: Restore Chromium for this runner and dependency lock
         if: steps.scope.outputs.lane != 'docs'

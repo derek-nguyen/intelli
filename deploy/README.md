@@ -28,6 +28,8 @@ codex mcp add intelli --url http://localhost:3000/mcp --bearer-token-env-var INT
 
 Ask the agent to save a note with a unique phrase, wait for verification and return its link. Start a new conversation and ask for that phrase. Check the UUID and text against the browser. See the [tool examples](../doc/knowledge-base.md#notes-through-mcp) for exact requests. Revoke a lost token in Settings and create a replacement. Signing out ends your browser session independently.
 
+For local files, point `INTELLI_MCP_URL` at the same endpoint and use the [note attachment helper](../doc/knowledge-base.md#one-command-per-file) on the agent host. It uses the same token permissions and needs no extra service.
+
 ## Optional configuration
 
 | Variable | Default | Use |

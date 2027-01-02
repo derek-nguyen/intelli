@@ -42,3 +42,20 @@ Attachment transfers SHALL enforce size, integrity, ownership, idempotency and c
 
 - **WHEN** an editor removes a current attachment by ID and expected set version
 - **THEN** neither the owner nor a later reader can fetch it and the parent Markdown remains unchanged
+
+### Requirement: Agent-side note attachment transfers
+
+Intelli SHALL expose `list_note_attachments`, `read_note_attachment`, `upload_note_attachment` and `remove_note_attachment` according to the token's grants. The local helper SHALL complete an upload or download with one command through native MCP. It MUST keep local paths and credentials out of tool arguments and binary payloads out of its output.
+
+#### Scenario: Recover a lost upload response
+
+- **WHEN** a transient failure interrupts an upload response
+- **THEN** the helper retries the identical part with the original request ID and set version within a bounded retry budget
+- **AND** it reports success only after confirming the published ID, size and digest in a new listing
+- **AND** a version conflict or denial stops the operation
+
+#### Scenario: Retrieve to a local destination
+
+- **WHEN** a reader requests a note attachment by both UUIDs and supplies a destination
+- **THEN** the helper validates offsets, size and SHA-256 before publishing the downloaded file
+- **AND** corrupt or incomplete data leaves no destination and an existing file is never replaced
