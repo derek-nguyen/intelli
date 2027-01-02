@@ -8,7 +8,7 @@ import {NoteTable} from './NoteTable';
 const markdownOptions={extensions:[gfmTable()],mdastExtensions:[gfmTableFromMarkdown()]};
 
 export type Reading = {
-  note: {id:string; key:string; title:string; path:string; raw:string};
+  note: {id:string; noteId?:string; key:string; title:string; path:string; raw:string};
   revision:string;
   paths:[string,string][];
 };

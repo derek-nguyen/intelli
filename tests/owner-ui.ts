@@ -97,8 +97,8 @@ for (const width of [320, 1280]) {
     assert.equal(await page.getByText('No tokens yet.').count(), 0);
     await page.getByRole('button', { name: 'Retry' }).click();
     await page.locator('.agent').first().waitFor();
-    assert.match(await page.locator('.agent').first().innerText(), /Create and edit notes without review/);
-    assert.match(await page.locator('.agent').last().innerText(), /No access · Expired[\s\S]*Read only/);
+    assert.match(await page.locator('.agent').first().innerText(), /Read all notes, attachments.*Create and edit notes and add or remove files without review/);
+    assert.match(await page.locator('.agent').last().innerText(), /No access · Expired[\s\S]*Read only. Cannot change notes or files/);
     await page.getByText('How to connect your client').click();
     await page.getByText(/bearer authentication/).waitFor();
     await checkPage('Settings');

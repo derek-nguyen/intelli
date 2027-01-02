@@ -185,7 +185,7 @@ function Account() {
                 <KeyRound size={20} aria-hidden="true" />
                 Connect an MCP agent
               </h2>
-              <p>Every token can read all notes, including Inbox and Sources. Agents can also read
+              <p>Every token can read all notes and attachments, including those in Inbox and Sources. Agents can also read
                 Workspace and Goals, including income, decisions, opportunities and available evidence.
                 You can’t limit access to a folder or a single note.</p>
               <details>
@@ -250,7 +250,7 @@ function Account() {
                   <p>Read only by default. Enable writes only if you trust the agent to save changes directly.</p>
                   <label className="check">
                     <input type="checkbox" name="write" />
-                    Also allow creating and editing notes without review
+                    Also allow creating and editing notes and adding or removing files without review
                   </label>
                   <button disabled={busy} className="primary">
                     Create token

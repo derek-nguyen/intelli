@@ -142,6 +142,8 @@ export function accessManager(studio: pg.Pool, grants: pg.Pool, secure: boolean)
     async revoke(value: unknown) {
       const { id } = parse(z.strictObject({ id: z.string().regex(/^agent-[a-f0-9-]{36}$/) }), value);
       await transaction(grants, async (db) => {
+        // Serialize revocation with attachment publication by this token.
+        await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 41))', [id]);
         if (!(await db.query('DELETE FROM agent_tokens WHERE id=$1', [id])).rowCount)
           throw new Problem('not_found');
         await db.query(

@@ -23,7 +23,7 @@ One [Docker Compose project](../compose.yaml) serves a single owner and their ag
 
 | Service | Responsibilities | Access |
 | --- | --- | --- |
-| `app` | Serves owner setup, sign-in, Settings, Workspace, Goals, Knowledge Base and Streamable HTTP MCP. | Separate pools for account and workspace operations, agent reads, the web reader and note submission. Only the web reader uses the restricted current-note views. |
+| `app` | Serves owner setup, sign-in, Settings, Workspace, Goals, Knowledge Base and Streamable HTTP MCP. | Separate pools for account and workspace operations, agent reads, the web reader and note submission. The file service uses the account pool in the personal database with access to a dedicated attachment schema. |
 | `worker` | Migrates the Knowledge Base, creates the first welcome note, checks queued edits, records receipts and indexes passages. | Exclusive collection lock and the only runtime mount of the operator credential. The app mounts the model cache read-only. |
 | `db` | Creates database roles and credentials on first start. Stores accounts, grants, tokens, notes, revisions, requests, receipts and vectors. | PostgreSQL binds to shared container loopback. Only the app HTTP port is published on host loopback. |
 
@@ -38,7 +38,8 @@ With [optional OpenID Connect](../deploy/README.md#optional-openid-connect-sign-
 1. The app authenticates the browser at `/knowledge/#<uuid>`. It forwards reads over an internal Unix socket to [the reader](../server/library-database.ts). Its database role can read two views. The reader refreshes its in-memory listing on revision changes.
 2. The app authenticates each [MCP](knowledge-base.md#notes-through-mcp) request at `/mcp`. The tool catalog reflects current grants. Search and retrieval read the same UUIDs and Markdown as the web UI. Links use the installation origin.
 3. A save enqueues a request. The [worker](../scripts/personal-knowledge.ts) rechecks grants, versions and exact text, commits the change and records its receipt. Agents poll until verified, then read the UUID. Literal search works while the local index catches up or the pinned model is unavailable.
-4. Operators schedule encrypted backups and [test restores](../deploy/README.md#storage-and-recovery). There is no Git sync, required external MCP gateway or separate reader deployment.
+4. The host checks owner sessions and origins for `/attachments/<note UUID>` separately from the read-only socket. Browser and native MCP operations share [attachment storage](../server/attachments.ts). Each transaction checks the current parent. Agent writes check edit grants and serialize with token revocation. Staging, binary content, metadata and versioned operation receipts stay in the personal database. No binary data goes into the text index. The worker periodically removes unfinished parts older than a day.
+5. Operators schedule encrypted backups and [test restores](../deploy/README.md#storage-and-recovery). There is no Git sync, required external MCP gateway or separate reader deployment.
 
 ## API entry points
 

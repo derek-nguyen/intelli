@@ -174,3 +174,24 @@
   .library-heading h1 { font-size: 22px }
   .library-options { flex-shrink: 0; max-height: none }
 }
+
+/* Keep file actions beside the evidence, including in the narrow preview pane. */
+.note-tools { display: flex; gap: 4px 12px; align-items: center; flex-wrap: wrap }
+.note-tools button { color: var(--link); font-size: 13px; text-decoration: underline }
+.note-files { scroll-margin-top: 76px; margin-block: 12px 20px; padding-block: 10px 14px; border-block: 1px solid var(--line); overflow-wrap: anywhere; font-size: 14px }
+.note-files ul { padding: 0; margin: 10px 0 0; list-style: none }
+.note-files h3 { font-size: 16px; margin: 0 }
+.note-files small { display: block; color: var(--muted); font-size: 12px }
+.file-heading, .file-line, .file-tools, .note-files a { display: flex; align-items: center; gap: 8px }
+.file-heading { justify-content: space-between; flex-wrap: wrap }
+.note-files svg { flex: none }
+.note-files .file-heading button { background: var(--wash); color: var(--ink); border: 1px solid var(--line) }
+.note-files button:disabled { opacity: .6; cursor: wait }
+.note-files a, .note-files .file-tools button { min-height: 44px; color: var(--link); font-size: 14px; font-weight: 600 }
+.file-tools { flex-wrap: wrap; gap: 8px 16px }
+.file-tools button { margin-left: -8px }
+.file-line > div { flex: 1; min-width: 0 }
+.attachment { padding-block: 10px 4px; border-top: 1px solid var(--line) }
+.attachment img, .attachment iframe { display: block; max-width: 100%; margin: 8px auto; border: 0 }
+.attachment iframe { width: 100%; height: min(65vh,650px) }
+.note-files [role=alert], .note-files [role=status]:not(:empty) { background: var(--wash); padding: 10px; margin-top: 8px; border-radius: var(--radius-control) }

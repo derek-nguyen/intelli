@@ -23,8 +23,8 @@ export function AgentList({ agents, busy, retry, revoke }: {
         <div>
           <h3>{agent.name}</h3>
           <p>{expired ? 'No access · Expired' : 'Expires'} <time dateTime={agent.expires_at}>{expires.toLocaleString()}</time></p>
-          <p>{expired ? 'Previous permissions' : 'Permissions'} · Read all notes and workspace data, including goals and income.
-            {agent.writable ? ' Create and edit notes without review.' : ' Read only. Cannot create or edit notes.'}
+          <p>{expired ? 'Previous permissions' : 'Permissions'} · Read all notes, attachments and workspace data, including goals and income.
+            {agent.writable ? ' Create and edit notes and add or remove files without review.' : ' Read only. Cannot change notes or files.'}
           </p>
         </div>
         <button disabled={busy} aria-label={'Revoke ' + agent.name} onClick={() => revoke(agent)}>
