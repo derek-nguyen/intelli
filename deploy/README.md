@@ -36,6 +36,7 @@ For local files, point `INTELLI_MCP_URL` at the same endpoint and use the [note 
 | --- | --- | --- |
 | `INTELLI_PORT` | `3000` | Loopback port on the host |
 | `INTELLI_ORIGIN` | empty | Exact external HTTPS origin after owner setup |
+| `INTELLI_OIDC_FILE` | disabled | Absolute path to an optional private JSON file read only by app |
 | `INTELLI_MODEL_DOWNLOAD` | `auto` | Use `off` for literal search without downloading or indexing the model |
 | `INTELLI_RUNTIME_IMAGE` | `intelli:local` | Shared runtime image for app and worker |
 | `INTELLI_PULL_POLICY` | `build` | Build from source. Use `never` with an already loaded, matching image |
@@ -43,6 +44,28 @@ For local files, point `INTELLI_MCP_URL` at the same endpoint and use the [note 
 The worker downloads an integrity-checked model from Hugging Face and indexes notes locally. No note content is sent to the model host. Search returns literal matches while the model or index is unavailable. A failed download retries every five minutes. Run `docker compose up -d` after configuration changes.
 
 For remote use, first claim the instance through localhost. Then set, for example, `INTELLI_ORIGIN=https://intelli.example.org` without a trailing slash. Restart the app with `docker compose up -d --no-deps app`. Forward that exact HTTPS host through a trusted TLS reverse proxy to the loopback port, preserving Host, Origin and Authorization. Use the HTTPS address for both browser and clients. Sign in again. Keep the proxy disabled during first setup. Intelli ignores forwarded identity headers and refuses first setup in HTTPS mode. An SSH tunnel works without a proxy or external domain.
+
+### Optional OpenID Connect sign-in
+
+First claim the owner on localhost and verify password recovery on the external HTTPS origin. Register one confidential web client with the exact redirect URI `https://intelli.example/auth/oidc/callback`. Replace the example origin with `INTELLI_ORIGIN`, including any port. The issuer must support discovery, the openid scope, S256 PKCE, client secret basic authentication and RS256 signed ID tokens.
+
+1. Obtain the owner's exact subject from the provider for this client. An email or a display name can change. Keep client registration and subject selection under operator control.
+2. Create a private JSON file outside the checkout, readable by the container's UID or GID 1000. For rootful Docker on Linux, keep the parent directory root-only and the file owned by root with group 1000 and mode 0440. Use a secret manager or private editor. Replace all example values.
+
+   ```json
+   {
+     "issuer": "https://identity.example",
+     "clientId": "intelli",
+     "clientSecret": "replace-with-the-issued-secret",
+     "subject": "owner-subject",
+     "label": "Company SSO"
+   }
+   ```
+
+3. Set `INTELLI_OIDC_FILE` to that absolute host path. Recreate app with `docker compose up -d --no-deps --force-recreate --wait app`. Enable HTTPS from app to the provider for discovery, signing keys and code exchange. Keep callback queries out of request logs.
+4. In a fresh browser choose **Continue with Company SSO** and verify Settings, logout and refusal for another user. Confirm password sign-in still works. Existing MCP tokens remain separate. The provider label is optional.
+
+For Tailscale tsidp, use its private issuer, a dedicated client and the signed user subject. Set the label to Tailscale. Keep the dashboard restricted to administrators. For rotation replace the private file and recreate app. To disable OIDC, unset the file setting and recreate app. Keep the owner password and client recovery material separate from database backups. Existing sessions retain their normal lifetime.
 
 ## Storage and recovery
 

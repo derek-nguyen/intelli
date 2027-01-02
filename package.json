@@ -47,6 +47,7 @@
     "mdast-util-gfm-table": "2.0.1",
     "micromark-extension-gfm-table": "2.1.2",
     "onnxruntime-web": "1.24.3",
+    "openid-client": "6.9.1",
     "pg": "8.23.1",
     "re2js": "2.11.0",
     "react": "19.3.1",

@@ -61,6 +61,7 @@ services:
     # The worker builds or pulls the shared runtime exactly once.
     pull_policy: never
     command: ["node","server/host.ts"]
+    secrets: [oidc]
     depends_on:
       db: {condition: service_healthy, restart: true}
       worker: {condition: service_healthy}
@@ -82,3 +83,7 @@ volumes:
   app-auth:
   worker-auth:
   model:
+
+secrets:
+  oidc:
+    file: ${INTELLI_OIDC_FILE:-./deploy/oidc.disabled.json}
