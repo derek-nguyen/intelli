@@ -1,5 +1,10 @@
 [
   {
+    "version": "1.0.0",
+    "revision": "8251aa7e6ea9b454248d9b8b215ebf1b06cd8df7",
+    "date": "2027-01-02"
+  },
+  {
     "version": "0.1.0",
     "revision": "7f07a755f32a82d0313e0564025cbd16854563f3",
     "date": "2027-01-01"
