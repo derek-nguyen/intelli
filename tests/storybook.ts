@@ -49,6 +49,10 @@ for (const width of [320, 1280]) {
     await guide.getByRole('button', { name: 'Undo' }).click();
     await guide.locator('#fi-scan').selectOption('operations');
     assert.equal(await guide.locator('#fi-picker option').count(), 1);
+    await story('workspaces-settings--access-review', '.agent');
+    await page.getByLabel('Example state').selectOption('failed');
+    await page.getByRole('button', {name:'Retry'}).click();
+    assert.equal(await page.locator('.agent').count(), 2);
     await story('knowledge-base-note-row--browse', '.note-entry mark');
     const favorite = page.getByRole('button',{name:'Favorite Research journal'});
     await favorite.press('Enter');

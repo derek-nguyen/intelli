@@ -82,6 +82,27 @@ try {
   const id=results.items[0].id;
   assert.equal((await get('/download/'+id)).body,raw);
   assert.equal((await get('/note/../../owner')).status,404);
+  const search = async (query:string)=>JSON.parse((await get('/list?'+query)).body);
+  const sample = [
+    '# Intelli', '','~~~text', '+---+--->', '~~~','', '┌──────┐', '│ Flow │', '└──────┘','',
+    '**Read** the [guide](https://example.test/long/path) and [[wiki/Study|notes]].',
+    'https://example.test/'+'long'.repeat(80),
+  ].join('\n');
+  const precision=[
+    fixture('wiki/setup.md','Using Intelli',sample),
+    fixture('wiki/exact.md','Intelli',sample),
+    fixture('wiki/research.md','Research','Try Intelli today.'),
+    ...Array.from({length:30},(_,i)=>fixture('wiki/ai-'+i+'.md','Artificial intelligence '+i,'Partial match')),
+  ];
+  index=buildIndex('a'.repeat(40),precision);
+  const matches=await search('q=INTELLI');
+  assert.equal(matches.total,33);
+  assert.deepEqual(matches.items.slice(0,3).map((n:{title:string})=>n.title),['Intelli','Using Intelli','Research']);
+  assert.match(matches.items[0].excerpt,/Read the guide and notes\./);
+  assert.doesNotMatch(matches.items[0].excerpt,/https:|long|\*|┌|Flow|---|\[|~~/);
+  assert.equal((await search('q=Intelli&sort=title')).items[0].title,'Artificial intelligence 0');
+  assert.equal((await search('q=%5B')).total,2);
+  assert.equal((await get('/download/'+precision[0].id)).body,sample);
   const path = 'sources/articles/review.md';
   const review=fixture(path,'Team interviews','---\ntitle: Team interviews\ntype: Article\ntags: [Product, Design]\nauthor: Research team\n---\n\n# Team interviews\n\nInterview customers about the forecast.\n'+'\nA longer interview report.\n'.repeat(60));
   notes.set(path,review);
@@ -90,7 +111,6 @@ try {
     notes.set(name,fixture(name,'Business research '+i,'# Business research '+i+'\n\nTeam interviews and market research.\n'));
   }
   publish();
-  const search = async (query:string)=>JSON.parse((await get('/list?'+query)).body);
   const ranked = await search('q=team%20interviews');
   assert.equal(ranked.total,29);
   assert.equal(ranked.items[0].path,path);
@@ -201,6 +221,16 @@ try {
         await page.getByRole('button',{name:'Toggle sources'}).click();
         await page.getByRole('button',{name:/articles 1/i}).click();
         await page.getByText('1 note',{exact:true}).waitFor();
+        await page.getByRole('searchbox',{name:'Search in sources/articles'}).waitFor();
+        await searchBox.fill('team interviews');
+        await page.getByRole('button',{name:'Search all notes'}).click();
+        assert.equal(await searchBox.inputValue(),'team interviews');
+        await page.getByText('1–25 of 29 notes').waitFor();
+        await toggleTree();
+        await page.getByRole('button',{name:/articles 1/i}).click();
+        assert.equal(await searchBox.inputValue(),'team interviews');
+        await page.getByText('1 note',{exact:true}).waitFor();
+        assert.ok(await page.locator('.library-filter button span').isVisible());
         await searchBox.fill('team forecast');
         await page.locator('.excerpt mark').first().waitFor();
         await page.getByRole('button',{name:'Filters'}).click();
@@ -249,7 +279,7 @@ try {
         await searchBox.and(page.locator(':focus')).waitFor();
         await searchBox.fill('no-such-result');
         await page.getByText(/No matches/).waitFor();
-        await page.getByRole('button',{name:'Show all notes'}).click();
+        await page.getByRole('button',{name:'Clear search and filters'}).click();
         await searchBox.fill('home.md');
         await page.locator('.note-path mark').waitFor();
         await searchBox.fill('exact phrase');

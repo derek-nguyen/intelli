@@ -11,7 +11,7 @@ export interface ReviewerProps {
   failedProposal?: { id: string; message: string };
   login: (token: string) => void;
   reload: () => void;
-  logout: () => void;
+  logout?: () => void;
   navigate?: (to: 'goals' | 'workspace') => void;
   save: (action: Action, payload: Record<string, unknown>) => void;
 }
@@ -79,36 +79,44 @@ export function Reviewer({
   logout,
   navigate,
 }: ReviewerProps & { page: 'goals' | 'workspace'; navigation?: ReactNode; children?: ReactNode }) {
+  // A deep link can arrive before the requested section is mounted.
+  const ready = !!children;
+  useEffect(() => {
+    if (ready && ['#projects', '#requests', '#suggestions', '#history'].includes(location.hash))
+      document.getElementById(location.hash.slice(1))?.focus();
+  }, [ready, page]);
   return (
     <Workspace
+      active={page}
       label={document.body.dataset.hosted?'Private':undefined}
       navigation={
         <>
-          <h2>{document.body.dataset.hosted?'Intelli':'Local review'}</h2>
-          {(navigate ? (['goals', 'workspace'] as const) : [page]).map((to) => (
-            <a
-              key={to}
-              href={'#' + to}
-              aria-current={to === page ? 'page' : undefined}
-              onClick={(event) => {
-                if (busy) {
-                  event.preventDefault();
-                  return;
-                }
-                if (to !== page && navigate) {
-                  event.preventDefault();
-                  navigate(to);
-                  window.scrollTo(0, 0);
-                }
-              }}
-            >
-              {to === 'goals' ? <Target aria-hidden="true"/> : <LayoutGrid aria-hidden="true"/>}
-              {to === 'goals' ? 'Goals' : 'Workspace'}
-            </a>
-          ))}
-          {navigate && <a href="/knowledge"><BookOpen aria-hidden="true"/>Knowledge Base</a>}
-          {document.body.dataset.hosted && <a href="/settings">Settings</a>}
-          {navigation && <h3 className="on-page">On this page</h3>}
+          {!document.body.dataset.hosted && <>
+            <h2>Local review</h2>
+            {(navigate ? (['goals', 'workspace'] as const) : [page]).map((to) => (
+              <a
+                key={to}
+                href={'#' + to}
+                aria-current={to === page ? 'page' : undefined}
+                onClick={(event) => {
+                  if (busy) {
+                    event.preventDefault();
+                    return;
+                  }
+                  if (to !== page && navigate) {
+                    event.preventDefault();
+                    navigate(to);
+                    window.scrollTo(0, 0);
+                  }
+                }}
+              >
+                {to === 'goals' ? <Target aria-hidden="true"/> : <LayoutGrid aria-hidden="true"/>}
+                {to === 'goals' ? 'Goals' : 'Workspace'}
+              </a>
+            ))}
+            {navigate && <a href="/knowledge"><BookOpen aria-hidden="true"/>Knowledge Base</a>}
+          </>}
+          {navigation && <h2 className="on-page">On this page</h2>}
           {navigation}
         </>
       }
@@ -119,7 +127,7 @@ export function Reviewer({
             <h1>{page === 'goals' ? 'Goals' : 'Workspace'}</h1>
             {!document.body.dataset.hosted && <p className="subtitle">Local workspace · Synthetic records</p>}
           </div>
-          {signedIn && (
+          {signedIn && logout && (
             <div className="controls">
               <button onClick={reload} disabled={busy}>
                 Reload
@@ -135,7 +143,7 @@ export function Reviewer({
             {error}
           </p>
         )}
-        <div role="status">{busy ? 'Loading workspace…' : message}</div>
+        <div role="status">{busy ? (page === 'goals' ? 'Loading goals…' : 'Loading workspace…') : message}</div>
         {!signedIn && !busy && (
           <Panel title="Sign in to your workspace">
             <p>Use your local reviewer token. It clears when you reload the page.</p>

@@ -29,4 +29,5 @@ server/library.ts
 src/ui/library/*.stories.tsx
 
 !src/ui/account/account-entry.tsx
+!src/ui/account/AgentList.tsx
 !src/ui/account/account.css

@@ -29,6 +29,11 @@ type RowProps = {
   toggle?:()=>void;
 };
 
+function sourceLabel(source:string) {
+  if (!/^https?:\/\//i.test(source)) return source;
+  try { return new URL(source).hostname; } catch { return 'Web source'; }
+}
+
 export function NoteRow({item, query='', selected, showPath=false, favorite=false, toggle}: RowProps) {
   const date = item.updated?.slice(0,10);
   return <div className="note-entry">
@@ -39,7 +44,7 @@ export function NoteRow({item, query='', selected, showPath=false, favorite=fals
         {item.excerpt && <span className="excerpt"><Highlight text={item.excerpt} query={query}/></span>}
         <small>
           <strong><Highlight text={item.type} query={query}/></strong>
-          {item.source && <> · <Highlight text={item.source} query={query}/></>}
+          {item.source && <> · <Highlight text={sourceLabel(item.source)} query={query}/></>}
           {item.topics.slice(0,2).map(t=><span key={t}> · <Highlight text={t} query={query}/></span>)}
           {date && <> · <time dateTime={date}>Updated {date}</time></>}
         </small>

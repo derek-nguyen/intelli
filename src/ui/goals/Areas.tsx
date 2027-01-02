@@ -199,25 +199,34 @@ function Contents({ data, filter, currentDay, browse, busy, save, error, failedP
           <p className="message">No matching work due.</p>
         )}
       </section>
-      <section id="projects">
+      <section id="projects" tabIndex={-1}>
         <Panel title="Projects and areas">
-          {!data.areas.length && (
-            <p>No areas yet. {historical ? '' : 'Create one to organize your projects.'}</p>
-          )}
+          <p>Areas group projects. The work due above follows the selected period and area.
+            {document.body.dataset.hosted && <> Project notes live separately in the <a href="/knowledge/">Knowledge Base</a>.</>}</p>
           {!data.projects.length ? (
             <p>No projects available to link.</p>
           ) : visible.length ? (
-            <ul className="assignments">
-              {visible.map((p) => (
-                <li key={p.id}>
-                  <b>{projects.get(p.id)}</b>
-                  <small>{memberships(p.areaIds)}</small>
-                </li>
-              ))}
-            </ul>
+            <div className="assignments">
+              {[true, false].map(assigned => {
+                const group = visible.filter(project => !!project.areaIds.length === assigned);
+                return group.length > 0 && <div key={String(assigned)}>
+                  <h3>{assigned ? 'Assigned projects' : 'Unassigned projects'}</h3>
+                  <ul>{group.map(project => (
+                    <li key={project.id}>
+                      <span>{projects.get(project.id)}</span>
+                      {assigned && <small>{memberships(project.areaIds)}</small>}
+                    </li>
+                  ))}</ul>
+                </div>;
+              })}
+            </div>
           ) : (
             <p>{area === '*' ? 'All projects have an area.' : 'No projects linked to this area.'}</p>
           )}
+          <h3>Areas</h3>
+          {!data.areas.length ? (
+            <p>No areas yet. {historical ? '' : 'Create one to organize your projects.'}</p>
+          ) : <p>{[...areas.values()].join(' · ')}</p>}
           {!historical && (
             <>
               <form
@@ -247,7 +256,7 @@ function Contents({ data, filter, currentDay, browse, busy, save, error, failedP
         </Panel>
       </section>
       {!historical && (
-        <section id="suggestions">
+        <section id="suggestions" tabIndex={-1}>
           <Panel title="Review suggestions">
             {!data.pending.length && <p>No pending suggestions.</p>}
             {data.pending.map((p) => {

@@ -77,6 +77,8 @@ function Reader({deny}: {deny:()=>void}) {
   const previous = useRef(selected);
   const filterCount = [topic,type,since].filter(Boolean).length;
   const searching = !!q.trim();
+  const scope = folder || (view==='recent' || view==='favorites' ? labels[view] : labels.all);
+  const projectContext = folder.split('/')[0].toLowerCase()==='projects' || /^projects?$/i.test(type);
   const overview = view==='overview' && !searching && !filterCount;
   const byVisit = view==='recent' || (overview && viewed.length>0);
   const ordered = view==='favorites' || byVisit;
@@ -165,9 +167,9 @@ function Reader({deny}: {deny:()=>void}) {
     setCriteria(old=>({...old,offset:0,...next}));
     setBrowse(false);
   }
-  function navigate(view:View, folder='') {
+  function navigate(view:View, folder='', reset=false) {
     setViewed(recent);
-    update({...defaults,view,folder});
+    update({...defaults,view,folder,q:view==='all' && !reset ? q : ''});
     setFilters(false);
   }
   function toggle(key:string) {
@@ -200,9 +202,16 @@ function Reader({deny}: {deny:()=>void}) {
           <h1>Knowledge Base</h1>
           <span>{list && 'Personal · '+list.revision.slice(0,8)}</span>
         </header>
+        <div className="search-scope">
+          <label htmlFor="note-search">Search in {scope}</label>
+          {(folder || view==='recent' || view==='favorites') && <button onClick={()=>{
+            navigate('all');
+            input.current?.focus();
+          }}>Search all notes</button>}
+        </div>
         <div className="library-filter">
           <label className="library-search"><Search size={19} aria-hidden="true"/>
-            <input type="search" ref={input} aria-label="Search notes" placeholder="Search notes"
+            <input id="note-search" type="search" ref={input} placeholder="Search notes"
               maxLength={200} value={q} onChange={e=>update({q:e.target.value,sort:''})}/>
             <kbd>{navigator.platform.startsWith('Mac')?'⌘ K':'Ctrl K'}</kbd>
           </label>
@@ -227,6 +236,11 @@ function Reader({deny}: {deny:()=>void}) {
           const link = (event.target as Element).closest('a');
           if (link?.hash) { origin.current=link.hash.slice(1); restoreY.current=listBox.current!.scrollTop; }
         }}>
+          {(filters || projectContext) && <p className="project-help">
+            Collections are folders. Type uses a note’s metadata or, if missing, its folder name.
+            {' '}A project note is separate from a project in{' '}
+            {document.body.dataset.hosted ? <a href="/workspace#projects">Workspace</a> : 'Workspace'}.
+          </p>}
           {folder && <div className="library-trail"><button onClick={()=>navigate('all')}>All notes</button>
             {folder.split('/').map((name,i,parts)=><span key={i}> / <button onClick={()=>navigate('all',parts.slice(0,i+1).join('/'))}>{name}</button></span>)}
           </div>}
@@ -264,7 +278,7 @@ function Reader({deny}: {deny:()=>void}) {
             </> : <div className="library-empty">
               <p role="status">{!searching && !filterCount && view==='recent'?'Open a note to see it here.':
                 !searching && !filterCount && view==='favorites'?'Star a note to keep it here.':'No matches. Try a different phrase or collection.'}</p>
-              <button onClick={()=>navigate('all')}>Show all notes</button>
+              <button onClick={()=>navigate('all','',true)}>{searching || filterCount ? 'Clear search and filters' : 'Show all notes'}</button>
             </div>}
           </>}
         </div>

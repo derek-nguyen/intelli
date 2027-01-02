@@ -54,7 +54,7 @@ For each visible component or state, inspect a relevant example on Mobbin. Recor
 
 ## Responsive checks
 
-The shared desktop shell reserves 232 px for local navigation below the global section bar. Keep Home, Knowledge Base, Goals and Opportunities in this order. Omit the private reader link outside the paired workspace. The isolated studio keeps its own navigation. Mark the global destination with `aria-current="page"` and the active local view with `aria-current="location"`.
+The shared desktop shell reserves 232 px for local navigation below the global section bar. Keep Home, Knowledge Base, Goals and Opportunities in this order. Omit the private reader link outside the paired workspace. The signed-in app uses Workspace, Knowledge Base, Goals and Settings on every page. Keep Sign out in Settings only and leave general page reloads to the browser. Highlight the requested section while opening it. Reserve one line for loading status above date controls. The isolated studio keeps its own navigation. Mark the global destination with `aria-current="page"` and the active local view with `aria-current="location"`.
 
 In the reader, keep the search above the results. At widths above 960 px, show the preview alongside results. On narrower screens, let the preview fill the reading area. Keep the originating row and scroll position when closing. Collapse the collection tree behind Browse collection at phone widths.
 

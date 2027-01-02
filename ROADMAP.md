@@ -1,7 +1,7 @@
 ---
 title: Intelli roadmap
 description: Current work and priorities for Knowledge Base, Workspace, Goals and Opportunities.
-last_updated: "2027-01-01"
+last_updated: "2027-01-02"
 ---
 
 # Intelli roadmap
@@ -10,7 +10,7 @@ last_updated: "2027-01-01"
 
 | Work | Status | Next step |
 | --- | --- | --- |
-| [Self-hosting](deploy/README.md) | One Compose command starts the web app, native MCP, worker and PostgreSQL. Settings manages agent tokens. Operators can add [OpenID Connect sign-in](deploy/README.md#optional-openid-connect-sign-in) for the existing owner and keep password recovery. | Verify the first published installation and legacy migration separately. |
+| [Self-hosting](deploy/README.md) | One Compose command starts the web app, native MCP, worker and PostgreSQL. Owners sign out and manage agent tokens in Settings. Use the browser to refresh any tab. Operators can add [OpenID Connect sign-in](deploy/README.md#optional-openid-connect-sign-in) for the existing owner and keep password recovery. | Verify the first published installation and legacy migration separately. |
 | [Knowledge Base](doc/knowledge-base.md) | The [private reader](deploy/library/README.md) supports collections, favorites, recent notes and [permanent IDs](deploy/library/README.md#permanent-note-ids). The [MCP workflow](doc/knowledge-base.md#notes-through-mcp) shares a PostgreSQL collection with this reader. [The private API](doc/architecture.md#knowledge-base-requests) serves current notes and on-demand Markdown downloads. | Roll out [hybrid search](deploy/knowledge/README.md#semantic-indexing) and verify default hybrid results through Composio. The browser editor remains a studio pilot. |
 | [Native attachments](https://github.com/derek-nguyen/intelli/pull/106) | In development for Knowledge Base. Owners can add and retrieve files. Agents can transfer a local file through MCP in one command. The complete note and its files survived offline export and a database restore without the original source. | Review the implementation and verify access, previews and recovery on an approved release. |
 | [Grant renewal](doc/ontology-api.md#remote-access-through-composio-for-you) | Owner decision pending | Decide separately whether to renew progress reports and change proposals. Reads remain available while the connection is valid. |

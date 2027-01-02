@@ -1,3 +1,5 @@
+import { fromMarkdown } from 'mdast-util-from-markdown';
+import type { RootContent } from 'mdast';
 import { createServer } from 'node:http';
 
 export type ReaderNote = {id:string; noteId:string; key:string; path:string; title:string; raw:string; updated:string};
@@ -31,14 +33,35 @@ function describe(note: ReaderNote) {
 export type LibraryItem = Entry['item'] & {excerpt: string};
 export type LibraryList = NonNullable<ReturnType<typeof listing>>;
 type Entry = ReturnType<typeof describe>;
+// Render only the text of a bounded passage on the requested page. Keep the
+// original Markdown for matching, reading and downloading.
+function prose(node: RootContent): string {
+  if (node.type === 'text' || node.type === 'inlineCode') return node.value;
+  if (node.type === 'break') return ' ';
+  if (!('children' in node)) return '';
+  const inline = ['paragraph', 'heading', 'link', 'strong', 'emphasis'].includes(node.type);
+  return node.children.map(prose).join(inline ? '' : ' ');
+}
+
 function excerpt(entry: Entry, words: string[]) {
   const start = entry.bodyStart;
   const hit = words.map(word => entry.text.indexOf(word, start)).find(index => index >= 0);
-  const from = hit === undefined ? start : Math.max(start, hit - 60);
-  let sample = entry.raw.slice(from, from + 450);
-  if (from === start) sample = sample.replace(/^\s*#\s+[^\n]*\n/, '');
-  sample = sample.replace(/\s+/g,' ').trim();
-  return (from > start ? '…' : '') + sample.slice(0,180) + (sample.length > 180 ? '…' : '');
+  const from = Math.max(start, (hit ?? start) - 512);
+  const sample = entry.raw.slice(from, from + 4096);
+  const blocks = fromMarkdown(sample).children;
+  if (from === start && blocks[0]?.type === 'heading' && blocks[0].depth === 1) blocks.shift();
+  const text = blocks.map(prose).join('\n')
+    .replace(/!?\[\[([^\]\n]+)\]\]/g, (_, target:string) => target.split('|').at(-1)!)
+    .replace(/https?:\/\/\S+/gi, '')
+    .split(/\r?\n/)
+    .filter(line => !/[─-╿]|[-=+|_]{3,}|^\s*\|.*\|\s*$/.test(line))
+    .join(' ').replace(/\s+/g,' ').trim();
+  const lower = text.toLowerCase();
+  const match = words.map(word => lower.indexOf(word)).find(index => index >= 0);
+  const offset = Math.max(0, (match ?? 0) - 60);
+  if (!text) return '';
+  return (offset || from > start ? '…' : '') + text.slice(offset,offset+180).trim() +
+    (text.length > offset+180 ? '…' : '');
 }
 
 export function buildIndex(revision:string, notes:ReaderNote[]) {
@@ -68,9 +91,12 @@ export function buildIndex(revision:string, notes:ReaderNote[]) {
   return {revision,index,facets,byId};
 }
 
-function rank(n: Entry, query: string, words: string[]) {
+function rank(n: Entry, query: string, words: string[], phrase: RegExp) {
   if (!query) return 0;
   if (n.title === query) return 100;
+  if (phrase.test(n.title)) return 98;
+  if (phrase.test(n.path)) return 96;
+  if (phrase.test(n.text)) return 94;
   if (n.title.includes(query)) return 90;
   if (n.path.includes(query)) return 80;
   let weight = 0;
@@ -93,13 +119,17 @@ function listing(snapshot: ReturnType<typeof buildIndex>, params: URLSearchParam
   if (!Number.isSafeInteger(offset) || offset < 0 || q.length > 200) return;
   const keys = params.get('keys');
   const order = keys === null ? null : new Map(keys.split(',').map((id,i)=>[id,i]));
+  // Literal Unicode word boundaries let partial queries match without tying
+  // an entire word with a prefix of an unrelated word.
+  const literal = q.replace(/[.*+?^{}$()|[\]\\]/g, '\\$&');
+  const phrase = new RegExp('(?:^|[^\\p{L}\\p{M}\\p{N}])' + literal + '(?![\\p{L}\\p{M}\\p{N}])','u');
   const matches = [];
   for (const entry of index) {
     const n = entry.item;
     if ((folder && !n.path.startsWith(folder+'/')) || (type && type!==n.type)
       || (topic && !n.topics.includes(topic)) || (since && (!n.updated || n.updated < since))
       || (order && !order.has(n.key))) continue;
-    const score = rank(entry,q,words);
+    const score = rank(entry,q,words,phrase);
     if (score >= 0) matches.push({entry,score});
   }
   // Stable sorting retains alphabetical order for ties, across page boundaries.

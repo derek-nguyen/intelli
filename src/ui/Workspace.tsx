@@ -1,7 +1,7 @@
 import { BookOpen, CalendarDays, ChartColumn, FileChartColumn, History, House, Settings, Layers, Lightbulb, Target, type LucideIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
-type Page = 'knowledge' | 'today' | 'review' | 'goals' | 'filing-desk';
+type Page = 'workspace' | 'settings' | 'knowledge' | 'today' | 'review' | 'goals' | 'filing-desk';
 
 function destination(page: Page, prefix?:string) {
   if (page === 'knowledge') return '/knowledge';
@@ -23,14 +23,38 @@ const sections: [Page,string,LucideIcon][] = [
   ['goals','Goals',Target], ['review','Opportunities',Lightbulb],
 ];
 
-export function Sections({active, prefix}: {active: Page; prefix?:string}) {
-  if (document.body.dataset.hosted) return <nav className="intelli-sections" aria-label="Workspaces">
+const ownerSections = [
+  ['workspace', 'Workspace', House], ['knowledge', 'Knowledge Base', BookOpen],
+  ['goals', 'Goals', Target], ['settings', 'Settings', Settings],
+] as const;
+
+export function OwnerSections({active}: {active: Page}) {
+  const [opening, setOpening] = useState('');
+  useEffect(() => {
+    const reset = () => setOpening('');
+    window.addEventListener('pageshow', reset);
+    return () => window.removeEventListener('pageshow', reset);
+  }, []);
+  return <nav className="intelli-sections owner-sections" aria-label="Workspaces">
     <Brand/>
-    <a href="/workspace"><House aria-hidden="true" size={18}/>Home</a>
-    <a href="/knowledge/" aria-current="page"><BookOpen aria-hidden="true" size={18}/>Knowledge Base</a>
-    <a href="/goals"><Target aria-hidden="true" size={18}/>Goals</a>
-    <a href="/settings"><Settings aria-hidden="true" size={18}/>Settings</a>
+    {ownerSections.map(([page, label, Icon]) =>
+      <a key={page} href={page === 'knowledge' ? '/knowledge/' : '/' + page}
+        aria-current={page === active ? 'page' : undefined}
+        aria-busy={opening === label || undefined}
+        onClick={event => {
+          if (event.button || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+          if (page === active) event.preventDefault();
+          else setOpening(label);
+        }}>
+        <Icon aria-hidden="true" size={18}/>{label}
+      </a>
+    )}
+    {opening && <span className="opening" role="status">Opening {opening}…</span>}
   </nav>;
+}
+
+export function Sections({active, prefix}: {active: Page; prefix?:string}) {
+  if (document.body.dataset.hosted) return <OwnerSections active={active}/>;
   const paired = active === 'knowledge' || (location.protocol === 'https:' && location.port === '8452');
   return <nav className="intelli-sections" aria-label="Workspaces">
     <Brand/>
@@ -70,7 +94,7 @@ export function Workspace({ active = 'today', navigation, children, label = 'Sam
   active?: Page; navigation?: ReactNode; children: ReactNode; label?: string;
 }) {
   // The separate, authenticated studio supplies its own destinations.
-  const studio = navigation != null && active !== 'knowledge';
+  const studio = navigation != null && active !== 'knowledge' && !document.body.dataset.hosted;
   return (
     <div className={studio ? 'shell' : 'shell integrated'}>
       <a className="skip" href="#main-content" onClick={event=>{

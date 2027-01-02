@@ -85,8 +85,8 @@ const previews: Record<string,string[]> = {
   loading:['Local workspace','Loading workspace…',''],
   empty:['Local workspace','No goals yet','Create one to start tracking progress.'],
   unavailable:['Connection','Workspace unavailable','Reload to check what was saved.'],
-  conflict:['Review requests','Review a suggestion','Allow for seasonal demand.'],
-  pending:['Review requests','Review a suggestion','Allow for seasonal demand.']
+  conflict:['Synthetic studio data','Set minimum milestone','Allow for seasonal demand.'],
+  pending:['Synthetic studio data','Set minimum milestone','Allow for seasonal demand.']
 };
 const states = document.querySelector<HTMLSelectElement>('#goal-state')!;
 states.addEventListener('change', () => {
@@ -110,7 +110,7 @@ const areaStates: Record<string,string[]> = {
   signin:['Sign in to your workspace','Use your local reviewer token.','Reloading the page clears the token.'],
   loading:['Loading workspace…','',''],
   empty:['No matching work due.','No projects linked to this area.','Link an existing project.'],
-  unassigned:['Unassigned','Test a forecasting studio','Create an area to organize your projects.'],
+  unassigned:['Unassigned projects','Test a forecasting studio','Create an area to organize your projects.'],
   unavailable:['Workspace unavailable.','Reload to check what was saved.',''],
   pending:['Test a forecasting studio · Studio assistant','Track revenue work in both areas.','Evidence · filing'],
   conflict:['This record changed.','Reload and check the latest version before deciding.','']
@@ -136,7 +136,7 @@ function showMarkup() {
 }
 showMarkup();
 function markLocation() {
-  for (const link of document.querySelectorAll<HTMLAnchorElement>('nav a')) {
+  for (const link of document.querySelectorAll<HTMLAnchorElement>('.workspace-nav a')) {
     if (link.hash === (location.hash || '#color')) link.setAttribute('aria-current', 'location');
     else link.removeAttribute('aria-current');
   }
@@ -148,6 +148,9 @@ import { createRoot } from 'react-dom/client';
 import { createElement } from 'react';
 import { DiagramExample } from './ui/knowledge/Diagram.tsx';
 createRoot(document.querySelector('#diagram-demo')!).render(createElement(DiagramExample));
+
+import { AccessExample } from './ui/account/AccessExample';
+createRoot(document.querySelector('#access-demo')!).render(createElement(AccessExample));
 
 import { LibraryExample } from './ui/library/LibraryExample';
 createRoot(document.querySelector('#library-row')!).render(createElement(LibraryExample,{prefix:"../../"}));

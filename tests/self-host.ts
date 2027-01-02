@@ -329,7 +329,7 @@ async function exercise() {
     assert.equal((await page.request.get(origin + filePath + '/download/' + unsafe.id)).status(), 404);
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.keyboard.press('Escape');
-    const search = page.getByRole('searchbox', { name: 'Search notes' });
+    const search = page.getByRole('searchbox', { name: 'Search in All notes' });
     await search.fill('teal');
     await page.locator('a.library-row').filter({ hasText: 'teal' }).first().click();
     await panel.getByRole('button', { name: 'Preview capture.png' }).press('Enter');
@@ -345,7 +345,8 @@ async function exercise() {
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     for (const path of ['/workspace', '/goals']) {
       await page.goto(origin + path);
-      await page.getByRole('button', { name: 'Reload', disabled: false }).waitFor();
+      await page.locator(path === '/workspace' ? '#projects' : '#requests').waitFor();
+      assert.equal(await page.getByRole('button', { name: /^(Reload|Sign out)$/ }).count(), 0);
       assert(!(await page.getByText('Reviewer token').count()));
     }
     assert.deepEqual(failures, []);
