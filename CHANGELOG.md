@@ -6,6 +6,8 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ### Added
 
+- Keep [attachments on a saved note](doc/knowledge-base.md#native-attachments), download the note and files together, or use the agent helper to upload and retrieve files through MCP.
+
 - Self-hosted owners can [sign in with OpenID Connect](deploy/README.md#optional-openid-connect-sign-in) while keeping local password recovery and separate MCP credentials.
 
 - Start Intelli with `docker compose up -d`. Create an owner account on localhost and manage expiring MCP tokens in Settings. Both clients share the same Knowledge Base.

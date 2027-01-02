@@ -1,6 +1,12 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { unzipSync } from 'fflate';
+import { encryptedCopy } from './postgres.ts';
 // Run with a fresh, uniquely named project. No .env, gateway, database client or host secrets.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
@@ -58,6 +64,39 @@ async function connect(token: string) {
     },
     close: () => client.close(),
   };
+}
+function transfer(noteId: string, read: string, write: string) {
+  const dir = mkdtempSync(join(tmpdir(), 'note-file-'));
+  const source = join(dir, 'example.bin');
+  const destination = join(dir, 'copy.bin');
+  const run = (token: string, ...args: string[]) =>
+    spawnSync(process.execPath, ['scripts/note-file.ts', ...args], {
+      env: { PATH: process.env.PATH, INTELLI_MCP_TOKEN: token, INTELLI_MCP_URL: origin + '/mcp' },
+      encoding: 'utf8',
+    });
+  try {
+    const bytes = randomBytes(1024 * 1024 + 1);
+    writeFileSync(source, bytes);
+    const sent = run(write, 'upload', noteId, source);
+    assert.equal(sent.status, 0, sent.stderr);
+    const { attachmentId, sha256, version } = JSON.parse(sent.stdout);
+    assert.equal(sha256, createHash('sha256').update(bytes).digest('hex'));
+    const requestId = sent.stderr.match(/retry arguments: ([a-f0-9-]+)/)?.[1];
+    assert(requestId);
+    const retry = run(write, 'upload', noteId, source, requestId, String(version - 1));
+    assert.equal(retry.status, 0, retry.stderr);
+    assert.equal(retry.stdout, sent.stdout);
+    const received = run(read, 'download', noteId, attachmentId, destination);
+    assert.equal(received.status, 0, received.stderr);
+    assert.deepEqual(readFileSync(destination), bytes);
+    const denied = run(read, 'upload', noteId, source);
+    assert.equal(denied.status, 1);
+    assert.match(denied.stderr, /forbidden/);
+    assert(!denied.stderr.includes(read));
+    assert(sent.stdout.length < 400);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 const password = randomUUID();
 async function login(page: Page, setup = false) {
@@ -146,6 +185,64 @@ async function exercise() {
     const note = await readonly.call('get_note', { id, view: 'markdown' });
     assert.equal(note.url, url);
     assert.match(String(note.markdown), /ultramarine/);
+    const filePath = '/attachments/' + id;
+    const bytes = randomBytes(40000);
+    const hash = createHash('sha256').update(bytes).digest('hex');
+    const part = (offset: number) => ({
+      noteId: id,
+      requestId: 'upload-one',
+      expectedVersion: 0,
+      name: 'field.bin',
+      size: bytes.length,
+      sha256: hash,
+      offset,
+      data: bytes.subarray(offset, offset + 16384).toString('base64'),
+    });
+    const attachments = (tools: string[]) => tools.filter((t) => t.includes('attachment')).sort();
+    const reading = ['list_note_attachments', 'read_note_attachment'];
+    assert.deepEqual(attachments(await readonly.tools()), reading);
+    assert.deepEqual(attachments(await next.tools()), [
+      ...reading,
+      'remove_note_attachment',
+      'upload_note_attachment',
+    ]);
+    await readonly.call('upload_note_attachment', part(0), 'forbidden');
+    assert.equal((await next.call('upload_note_attachment', part(0))).nextOffset, 16384);
+    assert.deepEqual((await readonly.call('list_note_attachments', { noteId: id })).files, []);
+    await next.call('upload_note_attachment', part(16384));
+    const { attachmentId } = await next.call('upload_note_attachment', part(32768));
+    const readFile = async (client: typeof next, file: unknown) => {
+      const pieces: Buffer[] = [];
+      let offset: number | null = 0;
+      while (offset !== null) {
+        const reply: Record<string, unknown> = await client.call('read_note_attachment', {
+          noteId: id,
+          attachmentId: file,
+          offset,
+        });
+        pieces.push(Buffer.from(String(reply.data), 'base64'));
+        offset = reply.nextOffset as number | null;
+      }
+      return Buffer.concat(pieces);
+    };
+    const other = await connect(read);
+    assert.deepEqual(await readFile(other, attachmentId), bytes);
+    await other.close();
+    await check(filePath, 401);
+    await check(filePath + '/download/' + attachmentId, 403, {
+      headers: { authorization: 'Bearer ' + write },
+    });
+    assert.equal(
+      (
+        await page.request.post(origin + filePath + '/remove', {
+          headers: { origin: 'https://other.invalid' },
+        })
+      ).status(),
+      403,
+    );
+    const current = await page.request.get(origin + filePath + '/download/' + attachmentId);
+    assert.match(current.headers()['cache-control'], /no-store/);
+    assert.deepEqual(await current.body(), bytes);
     const edit = {
       hold: false,
       requestId: 'change',
@@ -182,7 +279,67 @@ async function exercise() {
       .getByText(/bright teal kite/)
       .last()
       .waitFor();
+    const panel = page.getByRole('region', { name: 'Attachments' });
+    await page.getByRole('button', { name: 'Attachments', exact: true }).press('Enter');
+    await panel.getByText('field.bin').waitFor();
+    assert(await panel.evaluate((element) => document.activeElement === element));
+    const png = await page.locator('.note-preview').screenshot();
+    const select = async (name: string, buffer: Buffer) => {
+      const chooser = page.waitForEvent('filechooser');
+      await panel.getByRole('button', { name: 'Add file' }).press('Enter');
+      await (await chooser).setFiles({ name, buffer, mimeType: 'application/octet-stream' });
+    };
+    await select('empty', Buffer.alloc(0));
+    await panel.getByRole('alert').waitFor();
+    // Lose the browser response after publication. Retry must use the same operation ID.
+    await page.route(
+      '**' + filePath + '/upload',
+      async (route) => {
+        assert.equal((await route.fetch()).status(), 200);
+        await route.abort();
+      },
+      { times: 1 },
+    );
+    await select('capture.png', png);
+    await panel.getByRole('button', { name: 'Retry' }).press('Enter');
+    await panel.getByRole('button', { name: 'Preview capture.png' }).press('Enter');
+    const image = panel.getByRole('img', { name: 'capture.png' });
+    await image.evaluate((i: HTMLImageElement) => i.decode());
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    const pdf = await page.pdf();
+    await select('study.pdf', pdf);
+    await panel.getByRole('button', { name: 'Preview study.pdf' }).click();
+    await panel.locator('iframe').waitFor();
+    const listing = (await (await page.request.get(origin + filePath)).json()).files;
+    const pngId = listing.find((f: { name: string }) => f.name === 'capture.png').id;
+    const pdfId = listing.find((f: { name: string }) => f.name === 'study.pdf').id;
+    assert.deepEqual(await (await page.request.get(origin + filePath + '/preview/' + pdfId)).body(), pdf);
+    const archive = unzipSync(await (await page.request.get(origin + filePath + '/bundle')).body());
+    assert.deepEqual(Buffer.from(archive['files/' + pngId + '.png']), png);
+    assert.deepEqual(Buffer.from(archive['files/' + pdfId + '.pdf']), pdf);
+    assert.deepEqual(Buffer.from(archive['files/' + attachmentId + '.bin']), bytes);
+    assert.match(Buffer.from(archive['note.md']).toString(), /bright teal kite/);
+    await select('unsafe.svg', Buffer.from('<svg onload="alert(1)"/>'));
+    await panel.getByText('unsafe.svg').waitFor();
+    const unsafe = (await (await page.request.get(origin + filePath)).json()).files.at(-1);
+    assert.equal((await page.request.get(origin + filePath + '/preview/' + unsafe.id)).status(), 404);
+    page.once('dialog', (d) => void d.accept());
+    await panel.getByRole('button', { name: 'Remove unsafe.svg' }).click();
+    await panel.getByText('unsafe.svg').waitFor({ state: 'detached' });
+    assert.equal((await page.request.get(origin + filePath + '/download/' + unsafe.id)).status(), 404);
     await page.setViewportSize({ width: 1280, height: 800 });
+    await page.keyboard.press('Escape');
+    const search = page.getByRole('searchbox', { name: 'Search notes' });
+    await search.fill('teal');
+    await page.locator('a.library-row').filter({ hasText: 'teal' }).first().click();
+    await panel.getByRole('button', { name: 'Preview capture.png' }).press('Enter');
+    await image.evaluate((i: HTMLImageElement) => i.decode());
+    await page.keyboard.press('Escape');
+    assert.equal(await search.inputValue(), 'teal');
+    await search.fill('Welcome');
+    await page.locator('a.library-row').filter({ hasText: 'Welcome to Intelli' }).first().click();
+    await panel.getByText(/Up to 25 MiB/).waitFor();
+    assert.equal(await panel.getByText('capture.png').count(), 0);
     await page.goto(origin + '/settings');
     await page.getByLabel('Agent name').waitFor();
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -202,6 +359,34 @@ async function exercise() {
     await page.getByRole('button', { name: 'Sign out' }).click();
     await page.getByRole('button', { name: 'Sign in' }).waitFor();
     assert.equal((await page.request.get(origin + '/knowledge/list')).status(), 401);
+    assert.equal((await page.request.get(origin + filePath + '/preview/' + pngId)).status(), 401);
+    // Replace only this disposable project's synthetic personal database with an
+    // encrypted dump restored into an empty database before restarting the app.
+    compose('stop', 'app', 'worker');
+    const dump = execFileSync('docker', ['exec', db, 'pg_dump', '-Fc', '-U', 'postgres', 'intelli_personal']);
+    const sql = (statement: string) =>
+      compose(
+        'exec',
+        '-T',
+        'db',
+        'psql',
+        '-X',
+        '-U',
+        'postgres',
+        '-d',
+        'studio',
+        '-v',
+        'ON_ERROR_STOP=1',
+        '-c',
+        statement,
+      );
+    sql('ALTER DATABASE intelli_personal RENAME TO prior_test_copy');
+    sql('CREATE DATABASE intelli_personal OWNER intelli_personal_owner');
+    execFileSync(
+      'docker',
+      ['exec', '-i', db, 'pg_restore', '-e', '-U', 'postgres', '-d', 'intelli_personal'],
+      { input: encryptedCopy(dump) },
+    );
     compose('down', '--timeout', '5');
     compose(...start, '--no-build');
     await login(page);
@@ -209,13 +394,41 @@ async function exercise() {
     const restored = await after.call('get_note', { id, view: 'markdown' });
     assert.equal(restored.version, 2);
     assert.match(String(restored.markdown), /bright teal kite/);
+    await page.goto(url);
+    await panel.getByText('study.pdf').waitFor();
+    for (const [file, expected] of [
+      [attachmentId, bytes],
+      [pngId, png],
+      [pdfId, pdf],
+    ] as const) {
+      assert.deepEqual(await readFile(after, file), expected);
+      assert.deepEqual(
+        await (await page.request.get(origin + filePath + '/download/' + file)).body(),
+        expected,
+      );
+    }
+    assert.equal((await after.call('list_note_attachments', { noteId: id })).version, 5);
+    const editor = await connect(write);
+    await editor.call('remove_note_attachment', {
+      noteId: id,
+      attachmentId,
+      expectedVersion: 5,
+      requestId: 'remove-one',
+    });
+    await after.call('read_note_attachment', { noteId: id, attachmentId, offset: 0 }, 'not_found');
+    await editor.call('upload_note_attachment', { ...part(0), expectedVersion: 6, requestId: 'incomplete' });
+    transfer(id, read, write);
+    await editor.close();
+    await page.goto(origin + '/settings');
     await after.close();
     page.once('dialog', (dialog) => void dialog.accept());
     await page.getByRole('button', { name: 'Revoke Writer' }).click();
     await page.getByRole('button', { name: 'Revoke Writer' }).waitFor({ state: 'detached' });
     await check('/mcp', 401, { method: 'POST', headers: { authorization: 'Bearer ' + write } });
     assert.deepEqual(failures, []);
-    console.log('PASS first install, scopes, cross-session edits, browser, restart and revocation');
+    console.log(
+      'PASS first install, scopes, cross-session edits, browser, attachment transfer, offline ZIP, encrypted restore, restart and revocation',
+    );
   } finally {
     await browser.close();
   }
